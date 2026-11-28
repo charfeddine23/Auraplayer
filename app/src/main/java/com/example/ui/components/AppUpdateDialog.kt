@@ -25,10 +25,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +50,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -61,10 +66,16 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.BuildConfig
 import com.example.data.update.AppUpdateChecker
 import com.example.data.update.AppUpdateInfo
+import com.example.data.update.PlayInAppUpdateUiState
+import com.example.data.update.PlayUpdateCheckOutcome
 import com.example.ui.theme.aura
+import kotlinx.coroutines.launch
 
 private enum class UpdateModalPhase {
     PROMPT,
+    DOWNLOADING,
+    READY_TO_INSTALL,
+    INSTALLING,
     ERROR
 }
 
@@ -76,17 +87,34 @@ private enum class UpdateModalPhase {
 fun AppUpdateDialog(
     updateInfo: AppUpdateInfo,
     isArabic: Boolean = true,
+    playUpdateState: PlayInAppUpdateUiState = PlayInAppUpdateUiState(),
+    onStartInAppUpdate: (suspend () -> PlayUpdateCheckOutcome)? = null,
+    onCompleteInAppUpdate: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val aura = MaterialTheme.aura
+    val scope = rememberCoroutineScope()
 
     var phase by remember { mutableStateOf(UpdateModalPhase.PROMPT) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isTriggeringInApp by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         AppUpdateChecker.cleanupLegacyUpdateCache(context)
+    }
+
+    LaunchedEffect(playUpdateState) {
+        when {
+            playUpdateState.isDownloading -> phase = UpdateModalPhase.DOWNLOADING
+            playUpdateState.isDownloadedReadyToInstall -> phase = UpdateModalPhase.READY_TO_INSTALL
+            playUpdateState.isInstalling -> phase = UpdateModalPhase.INSTALLING
+            !playUpdateState.lastErrorMessage.isNullOrBlank() -> {
+                errorMessage = playUpdateState.lastErrorMessage
+                phase = UpdateModalPhase.ERROR
+            }
+        }
     }
 
     val openOfficialReleasePage: () -> Unit = {
@@ -100,6 +128,29 @@ fun AppUpdateDialog(
                 "Unable to open browser for the release page."
             }
             phase = UpdateModalPhase.ERROR
+        }
+    }
+
+    val startUpdateAction: () -> Unit = {
+        if (!isTriggeringInApp) {
+            if (onStartInAppUpdate != null) {
+                scope.launch {
+                    isTriggeringInApp = true
+                    val outcome = onStartInAppUpdate()
+                    isTriggeringInApp = false
+                    when (outcome) {
+                        PlayUpdateCheckOutcome.StartedInAppFlow -> onDismiss()
+                        PlayUpdateCheckOutcome.ReadyToInstall -> {
+                            phase = UpdateModalPhase.READY_TO_INSTALL
+                            onCompleteInAppUpdate()
+                        }
+                        PlayUpdateCheckOutcome.UpToDate -> onDismiss()
+                        is PlayUpdateCheckOutcome.UnavailableOnPlay -> openOfficialReleasePage()
+                    }
+                }
+            } else {
+                openOfficialReleasePage()
+            }
         }
     }
 
@@ -275,6 +326,25 @@ fun AppUpdateDialog(
                                         modifier = Modifier.size(42.dp)
                                     )
                                 }
+                                UpdateModalPhase.DOWNLOADING,
+                                UpdateModalPhase.INSTALLING -> {
+                                    Icon(
+                                        imageVector = Icons.Default.Download,
+                                        contentDescription = null,
+                                        tint = Color(0xFF29E3FF),
+                                        modifier = Modifier
+                                            .size(42.dp)
+                                            .offset(y = rocketFloatY.dp)
+                                    )
+                                }
+                                UpdateModalPhase.READY_TO_INSTALL -> {
+                                    Icon(
+                                        imageVector = Icons.Default.CloudDone,
+                                        contentDescription = null,
+                                        tint = Color(0xFF22C55E),
+                                        modifier = Modifier.size(44.dp)
+                                    )
+                                }
                                 UpdateModalPhase.PROMPT -> {
                                     Canvas(
                                         modifier = Modifier
@@ -383,7 +453,10 @@ fun AppUpdateDialog(
                         Text(
                             text = when (phase) {
                                 UpdateModalPhase.PROMPT -> if (isArabic) "تحديث جديد متاح" else "New Update Available"
-                                UpdateModalPhase.ERROR -> if (isArabic) "تعذر فتح الصفحة" else "Unable to Open Page"
+                                UpdateModalPhase.DOWNLOADING -> if (isArabic) "جاري تحميل التحديث" else "Downloading Update"
+                                UpdateModalPhase.READY_TO_INSTALL -> if (isArabic) "التحديث جاهز للتثبيت" else "Ready to Install"
+                                UpdateModalPhase.INSTALLING -> if (isArabic) "جاري تثبيت التحديث" else "Installing Update"
+                                UpdateModalPhase.ERROR -> if (isArabic) "تعذر إتمام التحديث" else "Update Failed"
                             },
                             style = MaterialTheme.typography.headlineSmall.copy(
                                 fontWeight = FontWeight.ExtraBold,
@@ -482,15 +555,113 @@ fun AppUpdateDialog(
                                 Spacer(modifier = Modifier.height(22.dp))
 
                                 PrimaryCrimsonPillButton(
-                                    label = if (isArabic) "تحديث" else "Update",
+                                    label = if (isTriggeringInApp) {
+                                        if (isArabic) "جاري التحضير..." else "Preparing..."
+                                    } else {
+                                        if (isArabic) "تحديث داخل التطبيق" else "Update In-App"
+                                    },
                                     crimsonBright = crimsonBright,
                                     crimsonPrimary = crimsonPrimary,
                                     crimsonDeep = crimsonDeep,
                                     testTag = "app_update_confirm_button",
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        openOfficialReleasePage()
+                                        startUpdateAction()
                                     }
+                                )
+                            }
+
+                            UpdateModalPhase.DOWNLOADING -> {
+                                val pct = playUpdateState.progressPercent
+                                val downloadedStr = AppUpdateChecker.formatBytes(playUpdateState.bytesDownloaded)
+                                val totalStr = AppUpdateChecker.formatBytes(playUpdateState.totalBytesToDownload)
+                                Text(
+                                    text = if (isArabic) {
+                                        "يتم التنزيل الآن داخل التطبيق ($pct%)"
+                                    } else {
+                                        "Downloading inside app ($pct%)"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        color = aura.textSecondary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    textAlign = TextAlign.Center
+                                )
+                                if (downloadedStr.isNotEmpty() && totalStr.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "$downloadedStr / $totalStr",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            color = aura.textSecondary,
+                                            fontSize = 11.5.sp
+                                        )
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(14.dp))
+                                LinearProgressIndicator(
+                                    progress = { playUpdateState.downloadProgress },
+                                    color = Color(0xFF29E3FF),
+                                    trackColor = aura.surfaceSubtle,
+                                    strokeCap = StrokeCap.Round,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp)
+                                        .clip(RoundedCornerShape(50))
+                                )
+                            }
+
+                            UpdateModalPhase.READY_TO_INSTALL -> {
+                                Text(
+                                    text = if (isArabic) {
+                                        "تم تحميل التحديث بالكامل. اضغط للتثبيت وإعادة التشغيل."
+                                    } else {
+                                        "Update downloaded. Tap to install and restart."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        color = aura.textSecondary,
+                                        fontSize = 13.sp,
+                                        lineHeight = 19.sp
+                                    ),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 6.dp)
+                                )
+                                Spacer(modifier = Modifier.height(20.dp))
+                                PrimaryCrimsonPillButton(
+                                    label = if (isArabic) "تثبيت وإعادة التشغيل" else "Install & Restart",
+                                    crimsonBright = Color(0xFF22C55E),
+                                    crimsonPrimary = Color(0xFF16A34A),
+                                    crimsonDeep = Color(0xFF15803D),
+                                    testTag = "app_update_install_button",
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onCompleteInAppUpdate()
+                                    }
+                                )
+                            }
+
+                            UpdateModalPhase.INSTALLING -> {
+                                Text(
+                                    text = if (isArabic) {
+                                        "جاري تثبيت التحديث..."
+                                    } else {
+                                        "Installing update..."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        color = aura.textSecondary,
+                                        fontSize = 13.sp
+                                    ),
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(14.dp))
+                                LinearProgressIndicator(
+                                    color = Color(0xFF22C55E),
+                                    trackColor = aura.surfaceSubtle,
+                                    strokeCap = StrokeCap.Round,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp)
+                                        .clip(RoundedCornerShape(50))
                                 )
                             }
 
@@ -516,7 +687,7 @@ fun AppUpdateDialog(
                                     testTag = "app_update_retry_button",
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        openOfficialReleasePage()
+                                        startUpdateAction()
                                     }
                                 )
                             }

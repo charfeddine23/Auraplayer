@@ -66,6 +66,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -225,6 +226,8 @@ fun ShortScreen(
     var watchedCycleKeys by remember { mutableStateOf(prefsRepo.getShortWatchedCycleKeys()) }
     var lastPlayedShortKey by remember { mutableStateOf(prefsRepo.getShortLastPlayedKey()) }
     var pendingScrollToTopTrigger by remember { mutableIntStateOf(0) }
+    var isAutoScrollEnabled by remember { mutableStateOf(prefsRepo.isShortAutoScrollEnabled()) }
+    var autoAdvanceTrigger by remember { mutableIntStateOf(0) }
 
     val rebuildRandomUnwatchedFeed: (List<LocalDeviceVideo>, Boolean) -> Unit = { sourceVideos, resetPage ->
         val strictShorts = sourceVideos
@@ -465,6 +468,8 @@ fun ShortScreen(
     var currentDurationMs by remember { mutableLongStateOf(0L) }
     var isScrubbing by remember { mutableStateOf(false) }
 
+    val latestAutoScrollEnabled by rememberUpdatedState(isAutoScrollEnabled)
+
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -490,6 +495,8 @@ fun ShortScreen(
                     } else if (dur > 0L) {
                         currentDurationMs = dur
                     }
+                } else if (playbackState == Player.STATE_ENDED && latestAutoScrollEnabled) {
+                    autoAdvanceTrigger++
                 }
             }
 
@@ -548,6 +555,39 @@ fun ShortScreen(
     LaunchedEffect(isSpeedBoost2x, isActiveTab) {
         val targetSpeed = if (isSpeedBoost2x && isActiveTab) 2.0f else 1.0f
         exoPlayer.playbackParameters = PlaybackParameters(targetSpeed)
+    }
+
+    LaunchedEffect(isAutoScrollEnabled, displayedVideos.size) {
+        val shouldAdvanceOnEnd = isAutoScrollEnabled && displayedVideos.size > 1
+        exoPlayer.repeatMode = if (shouldAdvanceOnEnd) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
+        if (!shouldAdvanceOnEnd && exoPlayer.playbackState == Player.STATE_ENDED) {
+            exoPlayer.seekTo(0L)
+            if (shouldPlayNow) {
+                exoPlayer.playWhenReady = true
+                exoPlayer.play()
+            }
+        }
+    }
+
+    LaunchedEffect(autoAdvanceTrigger) {
+        if (autoAdvanceTrigger > 0 &&
+            isAutoScrollEnabled &&
+            isActiveTab &&
+            isLifecycleResumed &&
+            !isScrubbing &&
+            !isLongPressPaused &&
+            displayedVideos.size > 1 &&
+            !pagerState.isScrollInProgress
+        ) {
+            val current = pagerState.settledPage
+            if (current < displayedVideos.lastIndex) {
+                pagerState.animateScrollToPage(current + 1)
+            } else if (activeFilter == ShortFeedFilter.ALL && allEligibleShorts.size > 1) {
+                rebuildRandomUnwatchedFeed(allEligibleShorts.toList(), true)
+            } else {
+                pagerState.animateScrollToPage(0)
+            }
+        }
     }
 
     // Mark active settled video as watched in the no-repeat random cycle
@@ -945,11 +985,25 @@ fun ShortScreen(
                 likedCount = likedCount,
                 activeFilter = activeFilter,
                 isMuted = isMuted,
+                isAutoScrollEnabled = isAutoScrollEnabled,
                 isScanning = isScanning,
                 onSelectFilter = { activeFilter = it },
                 onToggleMute = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     isMuted = !isMuted
+                },
+                onToggleAutoScroll = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val next = !isAutoScrollEnabled
+                    isAutoScrollEnabled = next
+                    prefsRepo.setShortAutoScrollEnabled(next)
+                    onShowMessage(
+                        if (isArabic) {
+                            if (next) "تم تفعيل التمرير التلقائي ↕️" else "تم إيقاف التمرير التلقائي"
+                        } else {
+                            if (next) "Auto-scroll enabled ↕️" else "Auto-scroll disabled"
+                        }
+                    )
                 },
                 onPickVideo = {
                     visualMediaPickerLauncher.launch(
@@ -977,9 +1031,11 @@ private fun ShortTopOverlayBar(
     likedCount: Int,
     activeFilter: ShortFeedFilter,
     isMuted: Boolean,
+    isAutoScrollEnabled: Boolean,
     isScanning: Boolean,
     onSelectFilter: (ShortFeedFilter) -> Unit,
     onToggleMute: () -> Unit,
+    onToggleAutoScroll: () -> Unit,
     onPickVideo: () -> Unit,
     onRescan: () -> Unit
 ) {
@@ -1066,6 +1122,15 @@ private fun ShortTopOverlayBar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 TopGlassCircleIconButton(
+                    icon = Icons.Filled.KeyboardDoubleArrowDown,
+                    contentDescription = if (isArabic) "التمرير التلقائي" else "Auto-scroll",
+                    tint = if (isAutoScrollEnabled) Color(0xFF00F2FE) else Color.White,
+                    containerColor = if (isAutoScrollEnabled) Color(0xFF00F2FE).copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.44f),
+                    borderColor = if (isAutoScrollEnabled) Color(0xFF00F2FE).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.20f),
+                    onClick = onToggleAutoScroll,
+                    modifier = Modifier.testTag("short_auto_scroll_button")
+                )
+                TopGlassCircleIconButton(
                     icon = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                     contentDescription = if (isMuted) "Unmute" else "Mute",
                     tint = if (isMuted) Color(0xFFFF6B6B) else Color.White,
@@ -1146,12 +1211,14 @@ private fun TopGlassCircleIconButton(
     contentDescription: String,
     tint: Color,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    containerColor: Color = Color.Black.copy(alpha = 0.44f),
+    borderColor: Color = Color.White.copy(alpha = 0.20f)
 ) {
     Surface(
         shape = CircleShape,
-        color = Color.Black.copy(alpha = 0.44f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f)),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier.size(38.dp)
     ) {
         IconButton(
@@ -1256,6 +1323,7 @@ private fun ShortReelPage(
                 animationSpec = tween(durationMillis = 180),
                 label = "reel_video_alpha"
             )
+            val shouldKeepScreenOn = isSettledActivePage && isPlaying
             key(video.uriString ?: video.id) {
                 AndroidView(
                     factory = { ctx ->
@@ -1266,6 +1334,7 @@ private fun ShortReelPage(
                         ) as PlayerView).apply {
                             useController = false
                             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                            keepScreenOn = shouldKeepScreenOn
                             player = exoPlayer
                         }
                     },
@@ -1273,8 +1342,12 @@ private fun ShortReelPage(
                         if (playerView.player !== exoPlayer) {
                             playerView.player = exoPlayer
                         }
+                        if (playerView.keepScreenOn != shouldKeepScreenOn) {
+                            playerView.keepScreenOn = shouldKeepScreenOn
+                        }
                     },
                     onRelease = { playerView ->
+                        playerView.keepScreenOn = false
                         playerView.player = null
                     },
                     modifier = Modifier

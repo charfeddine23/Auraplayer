@@ -21,8 +21,10 @@ import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -47,16 +49,32 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -90,10 +108,13 @@ import kotlinx.coroutines.isActive
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.model.MediaItem
 import com.example.data.update.AppUpdateChecker
 import com.example.data.update.AppUpdateInfo
+import com.example.data.update.PlayInAppUpdateController
+import com.example.data.update.PlayUpdateCheckOutcome
 import com.example.data.update.UpdateCheckResult
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.ExoVideoPlayer
@@ -455,15 +476,37 @@ fun VideoPulseApp(
     var showUpdateDialog by remember { mutableStateOf(false) }
     var isCheckingForUpdates by remember { mutableStateOf(false) }
 
+    val playUpdateController = remember { PlayInAppUpdateController(context) }
+    val playUpdateState by playUpdateController.uiState.collectAsStateWithLifecycle()
+    val playUpdateLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        playUpdateController.handleActivityResult(result.resultCode)
+    }
+
+    DisposableEffect(playUpdateController) {
+        playUpdateController.registerListener()
+        onDispose {
+            playUpdateController.unregisterListener()
+        }
+    }
+
     val isArabic = currentLanguage == AppLanguage.ARABIC
 
-    // Automatic in-app update check against GitHub releases on launch
+    // Automatic in-app update check (Play In-App Updates first, GitHub release info fallback)
     LaunchedEffect(Unit) {
         delay(1500L)
-        val result = AppUpdateChecker.checkForUpdates()
-        if (result is UpdateCheckResult.UpdateAvailable) {
-            availableUpdate = result.updateInfo
-            showUpdateDialog = true
+        when (playUpdateController.checkAndStartIfAvailable(playUpdateLauncher, isManualCheck = false)) {
+            PlayUpdateCheckOutcome.StartedInAppFlow,
+            PlayUpdateCheckOutcome.ReadyToInstall,
+            PlayUpdateCheckOutcome.UpToDate -> Unit
+            is PlayUpdateCheckOutcome.UnavailableOnPlay -> {
+                val result = AppUpdateChecker.checkForUpdates()
+                if (result is UpdateCheckResult.UpdateAvailable) {
+                    availableUpdate = result.updateInfo
+                    showUpdateDialog = true
+                }
+            }
         }
     }
 
@@ -471,22 +514,36 @@ fun VideoPulseApp(
         if (!isCheckingForUpdates) {
             scope.launch {
                 isCheckingForUpdates = true
-                when (val result = AppUpdateChecker.checkForUpdates()) {
-                    is UpdateCheckResult.UpdateAvailable -> {
-                        availableUpdate = result.updateInfo
-                        showUpdateDialog = true
+                when (playUpdateController.checkAndStartIfAvailable(playUpdateLauncher, isManualCheck = true)) {
+                    PlayUpdateCheckOutcome.StartedInAppFlow -> Unit
+                    PlayUpdateCheckOutcome.ReadyToInstall -> {
+                        playUpdateController.completeFlexibleUpdate()
                     }
-                    is UpdateCheckResult.UpToDate -> {
+                    PlayUpdateCheckOutcome.UpToDate -> {
                         snackbarHostState.showSnackbar(
                             if (isArabic) "أنت تستخدم أحدث إصدار بالفعل ✓"
                             else "You are already on the latest version ✓"
                         )
                     }
-                    is UpdateCheckResult.Error -> {
-                        snackbarHostState.showSnackbar(
-                            if (isArabic) "تعذر التحقق من التحديثات، تحقق من الاتصال"
-                            else "Unable to check for updates. Check connection."
-                        )
+                    is PlayUpdateCheckOutcome.UnavailableOnPlay -> {
+                        when (val result = AppUpdateChecker.checkForUpdates()) {
+                            is UpdateCheckResult.UpdateAvailable -> {
+                                availableUpdate = result.updateInfo
+                                showUpdateDialog = true
+                            }
+                            is UpdateCheckResult.UpToDate -> {
+                                snackbarHostState.showSnackbar(
+                                    if (isArabic) "أنت تستخدم أحدث إصدار بالفعل ✓"
+                                    else "You are already on the latest version ✓"
+                                )
+                            }
+                            is UpdateCheckResult.Error -> {
+                                snackbarHostState.showSnackbar(
+                                    if (isArabic) "تعذر التحقق من التحديثات، تحقق من الاتصال"
+                                    else "Unable to check for updates. Check connection."
+                                )
+                            }
+                        }
                     }
                 }
                 isCheckingForUpdates = false
@@ -501,6 +558,7 @@ fun VideoPulseApp(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 isAppInForeground = true
+                playUpdateController.resumeIfInProgressOrDownloaded(playUpdateLauncher)
             } else if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
                 isAppInForeground = false
             }
@@ -1100,15 +1158,155 @@ fun VideoPulseApp(
             }
         }
 
-        // Compact floating App Update Modal (never full-screen; downloads & installs fully in-app)
+        // Compact floating App Update Modal (downloads & installs in-app via Play Core)
         if (showUpdateDialog && availableUpdate != null && !isInSystemPipMode) {
             AppUpdateDialog(
                 updateInfo = availableUpdate!!,
                 isArabic = isArabic,
+                playUpdateState = playUpdateState,
+                onStartInAppUpdate = {
+                    playUpdateController.checkAndStartIfAvailable(playUpdateLauncher, isManualCheck = true)
+                },
+                onCompleteInAppUpdate = {
+                    playUpdateController.completeFlexibleUpdate()
+                },
                 onDismiss = {
                     showUpdateDialog = false
                 }
             )
+        }
+
+        // In-app Flexible Update Download Progress / Ready-to-Install Floating Banner
+        if (!isFullScreenVideoActive && !isInSystemPipMode &&
+            (playUpdateState.isDownloading ||
+                playUpdateState.isDownloadedReadyToInstall ||
+                playUpdateState.isInstalling ||
+                !playUpdateState.lastErrorMessage.isNullOrBlank())
+        ) {
+            val bannerTopPadding = if (activeThemeTrial != null) 46.dp else 8.dp
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = bannerTopPadding, start = 16.dp, end = 16.dp)
+                    .fillMaxWidth()
+                    .testTag("in_app_update_banner"),
+                shape = RoundedCornerShape(18.dp),
+                color = aura.surfaceElevated.copy(alpha = 0.96f),
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = when {
+                        playUpdateState.isDownloadedReadyToInstall -> Color(0xFF22C55E).copy(alpha = 0.7f)
+                        !playUpdateState.lastErrorMessage.isNullOrBlank() -> aura.accentDanger.copy(alpha = 0.7f)
+                        else -> aura.accentCyan.copy(alpha = 0.65f)
+                    }
+                ),
+                shadowElevation = 10.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (playUpdateState.isDownloadedReadyToInstall) {
+                                Icons.Default.CloudDone
+                            } else {
+                                Icons.Default.Download
+                            },
+                            contentDescription = null,
+                            tint = when {
+                                playUpdateState.isDownloadedReadyToInstall -> Color(0xFF22C55E)
+                                !playUpdateState.lastErrorMessage.isNullOrBlank() -> aura.accentDanger
+                                else -> aura.accentCyan
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = when {
+                                playUpdateState.isDownloadedReadyToInstall -> {
+                                    if (isArabic) "تم تحميل التحديث • جاهز للتثبيت"
+                                    else "Update downloaded • Ready to install"
+                                }
+                                playUpdateState.isInstalling -> {
+                                    if (isArabic) "جاري تثبيت التحديث..." else "Installing update..."
+                                }
+                                !playUpdateState.lastErrorMessage.isNullOrBlank() -> {
+                                    playUpdateState.lastErrorMessage!!
+                                }
+                                else -> {
+                                    val pct = playUpdateState.progressPercent
+                                    if (isArabic) "جاري تحميل التحديث ($pct%)"
+                                    else "Downloading update ($pct%)"
+                                }
+                            },
+                            color = aura.textPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (playUpdateState.isDownloadedReadyToInstall) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color(0xFF22C55E),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { playUpdateController.completeFlexibleUpdate() }
+                                    .testTag("in_app_update_install_button")
+                            ) {
+                                Text(
+                                    text = if (isArabic) "تثبيت الآن" else "Install",
+                                    color = Color.White,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        } else if (!playUpdateState.lastErrorMessage.isNullOrBlank()) {
+                            IconButton(
+                                onClick = { playUpdateController.dismissError() },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = if (isArabic) "إغلاق" else "Dismiss",
+                                    tint = aura.textSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (playUpdateState.isDownloading) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LinearProgressIndicator(
+                            progress = { playUpdateState.downloadProgress },
+                            color = aura.accentCyan,
+                            trackColor = aura.surfaceSubtle,
+                            strokeCap = StrokeCap.Round,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(50))
+                        )
+                    } else if (playUpdateState.isInstalling) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LinearProgressIndicator(
+                            color = Color(0xFF22C55E),
+                            trackColor = aura.surfaceSubtle,
+                            strokeCap = StrokeCap.Round,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(50))
+                        )
+                    }
+                }
+            }
         }
 
 

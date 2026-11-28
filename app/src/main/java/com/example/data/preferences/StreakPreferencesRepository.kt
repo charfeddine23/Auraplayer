@@ -178,6 +178,7 @@ class StreakPreferencesRepository private constructor(context: Context) {
         private const val KEY_SHORT_SAVED_VIDEO_KEYS = "key_short_saved_video_keys"
         private const val KEY_SHORT_WATCHED_CYCLE_KEYS = "key_short_watched_cycle_keys"
         private const val KEY_SHORT_LAST_PLAYED_KEY = "key_short_last_played_key"
+        private const val KEY_SHORT_AUTO_SCROLL = "key_short_auto_scroll"
 
         @Volatile
         private var instance: StreakPreferencesRepository? = null
@@ -1670,6 +1671,16 @@ class StreakPreferencesRepository private constructor(context: Context) {
             .putStringSet(KEY_SHORT_WATCHED_CYCLE_KEYS, keepKeys.toSet())
             .apply()
         return keepKeys.toSet()
+    }
+
+    fun isShortAutoScrollEnabled(): Boolean {
+        return prefs.getBoolean(KEY_SHORT_AUTO_SCROLL, false)
+    }
+
+    fun setShortAutoScrollEnabled(enabled: Boolean) {
+        prefs.edit()
+            .putBoolean(KEY_SHORT_AUTO_SCROLL, enabled)
+            .apply()
     }
 
     fun getWatchHistory(): List<VideoProgressInfo> {

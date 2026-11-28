@@ -1806,6 +1806,7 @@ fun ExoVideoPlayer(
                 )
             }
 
+            val shouldKeepScreenOn = (uiState.isPlaying || (uiState.isBuffering && exoPlayer.playWhenReady)) && !isInSystemPipMode
             AndroidView(
                 factory = { ctx ->
                     val inflated = LayoutInflater.from(ctx).inflate(
@@ -1817,7 +1818,7 @@ fun ExoVideoPlayer(
                         player = exoPlayer
                         useController = false
                         resizeMode = uiState.resizeMode.exoMode
-                        keepScreenOn = true
+                        keepScreenOn = shouldKeepScreenOn
                         setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                         setBackgroundColor(android.graphics.Color.TRANSPARENT)
                         layoutParams = ViewGroup.LayoutParams(
@@ -1831,12 +1832,18 @@ fun ExoVideoPlayer(
                     if (pv.player !== exoPlayer) {
                         pv.player = exoPlayer
                     }
+                    if (pv.keepScreenOn != shouldKeepScreenOn) {
+                        pv.keepScreenOn = shouldKeepScreenOn
+                    }
                     pv.resizeMode = when {
                         isMiniPipMode && !isInSystemPipMode -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                         isInSystemPipMode -> AspectRatioFrameLayout.RESIZE_MODE_FIT
                         isAutoCropBlackBars -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                         else -> uiState.resizeMode.exoMode
                     }
+                },
+                onRelease = { pv ->
+                    pv.keepScreenOn = false
                 },
                 modifier = Modifier.fillMaxSize()
             )

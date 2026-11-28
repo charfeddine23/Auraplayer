@@ -578,39 +578,16 @@ fun ExoVideoPlayer(
         }
     }
 
-    // Offline Features: Snapshot, Room Bookmarks, Auto-Crop, Boost & Subtitle Sync
-    var snapshotBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var showSnapshotToast by remember { mutableStateOf(false) }
-    var snapshotToastMessage by remember { mutableStateOf("تم حفظ اللقطة في المعرض 📷") }
+    // Offline Features: Room Bookmarks, Auto-Crop, Boost & Subtitle Sync
     val videoBookmarksFlow = remember(mediaItem.id, mediaItem.uriString) {
         playerAmbientViewModel.observeBookmarksForVideo(mediaItem.id, mediaItem.uriString)
     }
     val videoBookmarks by videoBookmarksFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val bookmarks = remember(videoBookmarks) { videoBookmarks.map { it.timestampMs } }
-    var bookmarkToastMessage by remember { mutableStateOf<String?>(null) }
     var isAutoCropBlackBars by remember { mutableStateOf(persistentConfig.isAutoCropBlackBars) }
     var audioBoostMultiplier by remember { mutableFloatStateOf(persistentConfig.audioBoostMultiplier) }
     var subtitleDelayOffsetMs by remember { mutableLongStateOf(persistentConfig.subtitleDelayOffsetMs.coerceIn(0L, 5000L)) }
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
-
-    LaunchedEffect(showSnapshotToast) {
-        if (showSnapshotToast) {
-            delay(3200)
-            showSnapshotToast = false
-            val stale = snapshotBitmap
-            snapshotBitmap = null
-            if (stale != null && !stale.isRecycled) {
-                stale.recycle()
-            }
-        }
-    }
-
-    LaunchedEffect(bookmarkToastMessage) {
-        if (bookmarkToastMessage != null) {
-            delay(2800)
-            bookmarkToastMessage = null
-        }
-    }
 
     fun takeFrameSnapshot() {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -632,43 +609,19 @@ fun ExoVideoPlayer(
         }.getOrNull()
 
         if (capturedFullBitmap == null || capturedFullBitmap.isRecycled) {
-            snapshotToastMessage = if (isRtlLayout) "تعذر التقاط إطار الفيديو حالياً" else "Unable to capture video frame"
-            showSnapshotToast = true
             return
         }
 
         scope.launch {
-            val previewBmp = withContext(Dispatchers.Default) {
-                runCatching {
-                    val maxDim = 160f
-                    val scale = (maxDim / maxOf(capturedFullBitmap.width, capturedFullBitmap.height).coerceAtLeast(1)).coerceAtMost(1f)
-                    val targetW = (capturedFullBitmap.width * scale).toInt().coerceAtLeast(1)
-                    val targetH = (capturedFullBitmap.height * scale).toInt().coerceAtLeast(1)
-                    Bitmap.createScaledBitmap(capturedFullBitmap, targetW, targetH, true)
-                }.getOrNull()
-            }
-
-            val savedToGallery = withContext(Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 try {
                     saveSnapshotBitmapToGallery(context, capturedFullBitmap)
                 } finally {
-                    if (capturedFullBitmap !== previewBmp && !capturedFullBitmap.isRecycled) {
+                    if (!capturedFullBitmap.isRecycled) {
                         capturedFullBitmap.recycle()
                     }
                 }
             }
-
-            val oldPreview = snapshotBitmap
-            snapshotBitmap = previewBmp
-            if (oldPreview != null && oldPreview !== previewBmp && !oldPreview.isRecycled) {
-                oldPreview.recycle()
-            }
-            snapshotToastMessage = if (savedToGallery) {
-                if (isRtlLayout) "تم حفظ اللقطة في المعرض 📷" else "Frame saved to Gallery 📷"
-            } else {
-                if (isRtlLayout) "تم الالتقاط (تعذر الحفظ في المعرض)" else "Frame captured (Gallery save failed)"
-            }
-            showSnapshotToast = true
         }
     }
 
@@ -1017,11 +970,6 @@ fun ExoVideoPlayer(
             delayedCueJob = null
             runCatching { loudnessEnhancerHolder[0]?.release() }
             loudnessEnhancerHolder[0] = null
-            val staleSnapshot = snapshotBitmap
-            snapshotBitmap = null
-            if (staleSnapshot != null && !staleSnapshot.isRecycled) {
-                staleSnapshot.recycle()
-            }
             com.example.data.local.MediaPlaybackActivityBus.setVideoPlaying(false)
             try {
                 val pos = exoPlayer.currentPosition
@@ -2247,7 +2195,6 @@ fun ExoVideoPlayer(
                                         onClick = {
                                             if (!prefsRepo.isPipModeEnabled()) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                bookmarkToastMessage = if (isRtlLayout) "وضع PiP متوقف من إعدادات النظام" else "PiP mode is turned off in System Settings"
                                             } else {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 latestOnEnterMiniPip()
@@ -2835,7 +2782,6 @@ fun ExoVideoPlayer(
                                                     .clickable {
                                                         if (!isPipEnabledInSettings) {
                                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                            bookmarkToastMessage = if (isRtlLayout) "وضع PiP متوقف من إعدادات النظام" else "PiP mode is turned off in System Settings"
                                                         } else {
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                             latestOnEnterMiniPip()
@@ -3016,13 +2962,7 @@ fun ExoVideoPlayer(
                                         timestampMs = pos,
                                         durationMs = dur,
                                         thumbnailRes = mediaItem.posterRes
-                                    ) { inserted ->
-                                        bookmarkToastMessage = if (inserted) {
-                                            "تم حفظ علامة مرجعية ⭐ (${formatDuration(pos)})"
-                                        } else {
-                                            "العلامة محفوظة مسبقاً (${formatDuration(pos)})"
-                                        }
-                                    }
+                                    ) {}
                                 },
                                 modifier = Modifier
                                     .size(38.dp)
@@ -3548,14 +3488,7 @@ fun ExoVideoPlayer(
                             uiState = uiState.copy(isAmbientGlowEnabled = true)
                             playerAmbientViewModel.selectBlackBlurMode(mode)
                         },
-                        onLockedModeAttempt = { mode ->
-                            val title = if (isRtlLayout) mode.titleAr else mode.titleEn
-                            bookmarkToastMessage = if (isRtlLayout) {
-                                "🔒 افتح «$title» من المتجر ← Ambient Video Fill"
-                            } else {
-                                "🔒 Unlock \"$title\" in Shop → Ambient Video Fill"
-                            }
-                        }
+                        onLockedModeAttempt = { _ -> }
                     )
 
                     // 2b. Auto-Crop Black Bars (Shader / Aspect ratio border crop)
@@ -3694,17 +3627,15 @@ fun ExoVideoPlayer(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             runCatching {
                                 val shareUri = LocalMediaScanner.resolveShareableUri(context, mediaItem.uriString)
-                                if (shareUri != null) {
-                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "video/*"
-                                        putExtra(Intent.EXTRA_STREAM, shareUri)
-                                        putExtra(Intent.EXTRA_SUBJECT, mediaItem.title)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    if (shareUri != null) {
+                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "video/*"
+                                            putExtra(Intent.EXTRA_STREAM, shareUri)
+                                            putExtra(Intent.EXTRA_SUBJECT, mediaItem.title)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        context.startActivity(Intent.createChooser(shareIntent, mediaItem.title))
                                     }
-                                    context.startActivity(Intent.createChooser(shareIntent, mediaItem.title))
-                                } else {
-                                    bookmarkToastMessage = if (isRtlLayout) "تعذر مشاركة هذا المصدر محلياً" else "This media source cannot be shared"
-                                }
                             }
                         }
                     )
@@ -3924,97 +3855,7 @@ fun ExoVideoPlayer(
             }
         }
 
-        // =========================================================================
-        // CINEMATIC FRAME SNAPSHOT NOTIFICATION PILL
-        // =========================================================================
-        AnimatedVisibility(
-            visible = showSnapshotToast,
-            enter = fadeIn(tween(200)) + slideInVertically { -it },
-            exit = fadeOut(tween(300)) + slideOutVertically { -it },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .stableStatusBarsPadding()
-                .padding(top = 18.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color(0xF20E1524),
-                border = BorderStroke(1.4.dp, NeonCyan),
-                shadowElevation = 16.dp
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    snapshotBitmap?.let { bmp ->
-                        Image(
-                            bitmap = bmp.asImageBitmap(),
-                            contentDescription = "Snapshot Preview",
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(8.dp)),
-                            contentScale = ContentScale.Crop
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                    }
-                    Icon(
-                        imageVector = Icons.Default.CameraAlt,
-                        contentDescription = null,
-                        tint = NeonCyan,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = snapshotToastMessage,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                }
-            }
-        }
-
-        // =========================================================================
-        // SMART BOOKMARK TOAST PILL
-        // =========================================================================
-        AnimatedVisibility(
-            visible = bookmarkToastMessage != null,
-            enter = fadeIn(tween(200)) + scaleIn(),
-            exit = fadeOut(tween(300)) + scaleOut(),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 120.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color(0xF20E1524),
-                border = BorderStroke(1.2.dp, Color(0xFFFFD700)),
-                shadowElevation = 12.dp
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.BookmarkBorder,
-                        contentDescription = null,
-                        tint = Color(0xFFFFD700),
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = bookmarkToastMessage ?: "",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp
-                        )
-                    )
-                }
-            }
-        }
+        // Explanatory toast pills intentionally omitted so video playback stays distraction-free.
 
         // =========================================================================
         // AURA PULSE PREMIUM UNLOCK DIALOG FOR LOCKED VIDEO PLAYER FEATURES
@@ -4137,14 +3978,7 @@ fun ExoVideoPlayer(
                 uiState = uiState.copy(isAmbientGlowEnabled = true)
                 playerAmbientViewModel.selectBlackBlurMode(mode)
             },
-            onLockedModeAttempt = { mode ->
-                val title = if (isRtlLayout) mode.titleAr else mode.titleEn
-                bookmarkToastMessage = if (isRtlLayout) {
-                    "🔒 افتح «$title» من المتجر ← Ambient Video Fill"
-                } else {
-                    "🔒 Unlock \"$title\" in Shop → Ambient Video Fill"
-                }
-            },
+            onLockedModeAttempt = { _ -> },
             onDismiss = { showAmbientModePicker = false }
         )
     }

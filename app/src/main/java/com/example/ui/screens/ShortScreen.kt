@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -42,9 +43,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -116,6 +120,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -134,6 +139,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -176,11 +182,6 @@ private enum class ShortFeedFilter(val titleEn: String, val titleAr: String) {
     LIKED("Liked", "المفضلة")
 }
 
-private data class FloatingHeartBurst(
-    val id: Long,
-    val offset: Offset
-)
-
 @OptIn(UnstableApi::class)
 @Composable
 fun ShortScreen(
@@ -188,8 +189,9 @@ fun ShortScreen(
     streakViewModel: StreakViewModel,
     isArabic: Boolean,
     bottomBarPadding: Dp,
-    onShowMessage: (String) -> Unit,
+    onShowMessage: (String) -> Unit = {},
     onClearScreenModeChange: (Boolean) -> Unit = {},
+    onClearScreenProgressChange: (Float) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -203,13 +205,34 @@ fun ShortScreen(
     var isScanning by remember { mutableStateOf(false) }
     var activeFilter by remember { mutableStateOf(ShortFeedFilter.ALL) }
     var isClearScreenMode by remember { mutableStateOf(false) }
+    val clearScreenAnim = remember { Animatable(0f) }
+    var isPinchingClear by remember { mutableStateOf(false) }
 
     LaunchedEffect(isClearScreenMode, isActiveTab) {
         onClearScreenModeChange(isClearScreenMode && isActiveTab)
+        if (!isPinchingClear) {
+            val target = if (isClearScreenMode && isActiveTab) 1f else 0f
+            if (abs(clearScreenAnim.value - target) > 0.001f) {
+                clearScreenAnim.animateTo(
+                    targetValue = target,
+                    animationSpec = tween(
+                        durationMillis = 420,
+                        easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                    )
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(clearScreenAnim.value, isActiveTab) {
+        onClearScreenProgressChange(if (isActiveTab) clearScreenAnim.value else 0f)
     }
 
     DisposableEffect(Unit) {
-        onDispose { onClearScreenModeChange(false) }
+        onDispose {
+            onClearScreenModeChange(false)
+            onClearScreenProgressChange(0f)
+        }
     }
 
     BackHandler(enabled = isClearScreenMode) {
@@ -225,7 +248,7 @@ fun ShortScreen(
     var savedVideoKeys by remember { mutableStateOf(prefsRepo.getShortSavedVideoKeys()) }
     var watchedCycleKeys by remember { mutableStateOf(prefsRepo.getShortWatchedCycleKeys()) }
     var lastPlayedShortKey by remember { mutableStateOf(prefsRepo.getShortLastPlayedKey()) }
-    var pendingScrollToTopTrigger by remember { mutableIntStateOf(0) }
+    var pendingScrollTarget by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var isAutoScrollEnabled by remember { mutableStateOf(prefsRepo.isShortAutoScrollEnabled()) }
     var autoAdvanceTrigger by remember { mutableIntStateOf(0) }
 
@@ -238,17 +261,38 @@ fun ShortScreen(
             randomUnwatchedFeed.clear()
         } else {
             val watchedSet = prefsRepo.getShortWatchedCycleKeys()
+            val historyOrder = prefsRepo.getShortWatchedHistoryOrder()
+            val byKey = strictShorts.associateBy { prefsRepo.canonicalVideoKey(it.id, it.uriString) }
+            val watchedHistoryOrdered = buildList {
+                val seen = mutableSetOf<String>()
+                for (k in historyOrder) {
+                    if (k in watchedSet && seen.add(k)) {
+                        byKey[k]?.let { add(it) }
+                    }
+                }
+                for (vid in strictShorts) {
+                    val k = prefsRepo.canonicalVideoKey(vid.id, vid.uriString)
+                    if (k in watchedSet && seen.add(k)) {
+                        add(vid)
+                    }
+                }
+            }
             val unwatched = strictShorts.filter { vid ->
                 prefsRepo.canonicalVideoKey(vid.id, vid.uriString) !in watchedSet
             }
 
+            val targetPageIndex: Int
             val nextFeed = if (unwatched.isNotEmpty()) {
-                unwatched.shuffled()
+                // Keep all previously watched videos stacked before the next random unwatched videos
+                // so swiping back/up ALWAYS lets the user revisit passed videos until all are finished.
+                targetPageIndex = watchedHistoryOrdered.size
+                watchedHistoryOrdered + unwatched.shuffled()
             } else {
                 // User finished all available videos -> start a fresh random round and avoid repeating the last video first
                 watchedCycleKeys = prefsRepo.resetShortWatchedCycle()
                 val shuffled = strictShorts.shuffled()
                 val lastKey = lastPlayedShortKey ?: prefsRepo.getShortLastPlayedKey()
+                targetPageIndex = 0
                 if (shuffled.size > 1 && lastKey != null &&
                     prefsRepo.canonicalVideoKey(shuffled.first().id, shuffled.first().uriString) == lastKey
                 ) {
@@ -260,8 +304,9 @@ fun ShortScreen(
 
             randomUnwatchedFeed.clear()
             randomUnwatchedFeed.addAll(nextFeed)
-            if (resetPage) {
-                pendingScrollToTopTrigger++
+            if (resetPage && nextFeed.isNotEmpty()) {
+                val prevNonce = pendingScrollTarget?.first ?: 0
+                pendingScrollTarget = (prevNonce + 1) to targetPageIndex.coerceIn(0, nextFeed.lastIndex)
             }
         }
     }
@@ -343,7 +388,6 @@ fun ShortScreen(
                     uris.map { uri -> LocalMediaScanner.parseUriToLocalVideo(context, uri) }
                 }
                 val eligible = parsed.filter { it.isEligibleShortVideo() }
-                val rejectedCount = parsed.size - eligible.size
                 var addedCount = 0
                 for (vid in eligible) {
                     if (allEligibleShorts.none { it.uriString == vid.uriString }) {
@@ -355,20 +399,8 @@ fun ShortScreen(
                 if (addedCount > 0) {
                     launchThumbExtraction(allEligibleShorts.toList())
                     activeFilter = ShortFeedFilter.ALL
-                    pendingScrollToTopTrigger++
-                }
-                if (rejectedCount > 0) {
-                    onShowMessage(
-                        if (isArabic) {
-                            "يتم عرض الفيديوهات الطولية التي لا تتعدى 30 دقيقة فقط (تم استبعاد $rejectedCount)"
-                        } else {
-                            "Only vertical videos (30 min max) are supported ($rejectedCount skipped)"
-                        }
-                    )
-                } else if (addedCount > 0) {
-                    onShowMessage(
-                        if (isArabic) "تمت إضافة $addedCount فيديو طولي" else "Added $addedCount vertical video(s)"
-                    )
+                    val prevNonce = pendingScrollTarget?.first ?: 0
+                    pendingScrollTarget = (prevNonce + 1) to 0
                 }
             }
         }
@@ -533,9 +565,10 @@ fun ShortScreen(
         pageCount = { displayedVideos.size }
     )
 
-    LaunchedEffect(pendingScrollToTopTrigger) {
-        if (pendingScrollToTopTrigger > 0 && displayedVideos.isNotEmpty()) {
-            pagerState.scrollToPage(0)
+    LaunchedEffect(pendingScrollTarget) {
+        val target = pendingScrollTarget
+        if (target != null && displayedVideos.isNotEmpty()) {
+            pagerState.scrollToPage(target.second.coerceIn(0, displayedVideos.lastIndex))
         }
     }
 
@@ -675,6 +708,13 @@ fun ShortScreen(
     }
 
     val currentClearScreenMode by rememberUpdatedState(isClearScreenMode)
+    val longPressCleanProgress by animateFloatAsState(
+        targetValue = if (isLongPressPaused) 1f else 0f,
+        animationSpec = tween(durationMillis = 300, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+        label = "short_long_press_clean_progress"
+    )
+    val clearProgress = clearScreenAnim.value.coerceIn(0f, 1f)
+    val chromeVisibility = ((1f - clearProgress) * (1f - longPressCleanProgress)).coerceIn(0f, 1f)
     val isChromeHidden = isLongPressPaused || isClearScreenMode
 
     Box(
@@ -686,45 +726,59 @@ fun ShortScreen(
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     var cumulativeZoom = 1f
                     var pinchEngaged = false
-                    var toggledInGesture = false
 
-                    do {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val pressedCount = event.changes.count { it.pressed }
-                        if (pressedCount >= 2) {
-                            val zoomChange = event.calculateZoom()
-                            if (zoomChange > 0f && !zoomChange.isNaN()) {
-                                cumulativeZoom *= zoomChange
-                                if (!pinchEngaged && abs(cumulativeZoom - 1f) > 0.06f) {
-                                    pinchEngaged = true
-                                }
-                                if (pinchEngaged) {
-                                    event.changes.forEach { it.consume() }
-                                    if (!toggledInGesture) {
-                                        if (!currentClearScreenMode && cumulativeZoom >= 1.16f) {
-                                            toggledInGesture = true
-                                            isClearScreenMode = true
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onShowMessage(
-                                                if (isArabic) "وضع الشاشة الصافية • اجمع إصبعيك لإظهار الأزرار"
-                                                else "Clear screen • Pinch in to show buttons"
-                                            )
-                                        } else if (currentClearScreenMode && cumulativeZoom <= 0.86f) {
-                                            toggledInGesture = true
-                                            isClearScreenMode = false
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onShowMessage(
-                                                if (isArabic) "تم إظهار الأزرار"
-                                                else "Buttons restored"
-                                            )
+                    try {
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val pressedCount = event.changes.count { it.pressed }
+                            if (pressedCount >= 2) {
+                                val zoomChange = event.calculateZoom()
+                                if (zoomChange > 0f && !zoomChange.isNaN()) {
+                                    cumulativeZoom *= zoomChange
+                                    if (!pinchEngaged && abs(cumulativeZoom - 1f) > 0.04f) {
+                                        pinchEngaged = true
+                                        isPinchingClear = true
+                                    }
+                                    if (pinchEngaged) {
+                                        event.changes.forEach { it.consume() }
+                                        val liveProgress = if (!currentClearScreenMode) {
+                                            ((cumulativeZoom - 1.02f) / 0.28f).coerceIn(0f, 1f)
+                                        } else {
+                                            (1f - ((1.0f - cumulativeZoom) / 0.28f).coerceIn(0f, 1f))
+                                        }
+                                        scope.launch {
+                                            clearScreenAnim.snapTo(liveProgress)
                                         }
                                     }
                                 }
+                            } else if (pinchEngaged) {
+                                break
                             }
-                        } else if (pinchEngaged) {
-                            break
+                        } while (event.changes.any { it.pressed })
+                    } finally {
+                        if (pinchEngaged) {
+                            val curProgress = clearScreenAnim.value
+                            val nextClear = if (!currentClearScreenMode) {
+                                curProgress >= 0.34f
+                            } else {
+                                curProgress > 0.66f
+                            }
+                            if (nextClear != currentClearScreenMode) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                            isClearScreenMode = nextClear
+                            isPinchingClear = false
+                            scope.launch {
+                                clearScreenAnim.animateTo(
+                                    targetValue = if (nextClear) 1f else 0f,
+                                    animationSpec = tween(
+                                        durationMillis = 420,
+                                        easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                                    )
+                                )
+                            }
                         }
-                    } while (event.changes.any { it.pressed })
+                    }
                 }
             }
             .testTag("short_screen_root")
@@ -815,7 +869,8 @@ fun ShortScreen(
                         isPlaying = isSettledPage && isPlayerActuallyPlaying,
                         isUserPaused = isSettledPage && isUserPaused,
                         isSpeedBoost2x = isSettledPage && isSpeedBoost2x,
-                        isChromeHidden = isChromeHidden,
+                        chromeVisibility = chromeVisibility,
+                        clearScreenProgress = clearProgress,
                         isClearScreenMode = isClearScreenMode,
                         showProgressScrubber = !(isSettledPage && isLongPressPaused),
                         showPlayPauseIndicator = isSettledPage && (isUserPaused || showPlayPausePulse),
@@ -832,11 +887,6 @@ fun ShortScreen(
                                 pulseIsPauseIcon = isUserPaused
                                 showPlayPausePulse = true
                             }
-                        },
-                        onDoubleTapLike = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            likedVideoKeys = prefsRepo.setShortLiked(video.id, video.uriString, liked = true)
-                            streakViewModel.ensureShortLiked(videoKey)
                         },
                         onSeekDeltaMs = { deltaMs ->
                             if (isSettledPage) {
@@ -875,25 +925,11 @@ fun ShortScreen(
                         },
                         onToggleSave = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            val updated = prefsRepo.toggleShortSaved(video.id, video.uriString)
-                            savedVideoKeys = updated
-                            val nowSaved = updated.contains(videoKey)
-                            onShowMessage(
-                                if (isArabic) {
-                                    if (nowSaved) "تم حفظ الفيديو في المحفوظات ✓" else "تمت الإزالة من المحفوظات"
-                                } else {
-                                    if (nowSaved) "Saved to Short collection ✓" else "Removed from Saved"
-                                }
-                            )
+                            savedVideoKeys = prefsRepo.toggleShortSaved(video.id, video.uriString)
                         },
                         onShare = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            val shared = LocalMediaScanner.shareVideo(context, video)
-                            if (!shared) {
-                                onShowMessage(
-                                    if (isArabic) "تعذر مشاركة هذا الفيديو" else "Unable to share this video"
-                                )
-                            }
+                            LocalMediaScanner.shareVideo(context, video)
                         },
                         onScrubStart = { isScrubbing = true },
                         onScrubProgress = { fraction ->
@@ -926,8 +962,8 @@ fun ShortScreen(
 
         AnimatedVisibility(
             visible = showNewRoundPill,
-            enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.92f),
-            exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.92f),
+            enter = fadeIn(tween(260, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) + scaleIn(initialScale = 0.92f),
+            exit = fadeOut(tween(220)) + scaleOut(targetScale = 0.92f),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .stableStatusBarsPadding()
@@ -971,54 +1007,56 @@ fun ShortScreen(
             }
         }
 
-        // Top Reels Floating Header (fades smoothly during clean long-press or Clear Screen mode)
-        AnimatedVisibility(
-            visible = !isChromeHidden,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(180)),
-            modifier = Modifier.align(Alignment.TopCenter)
-        ) {
-            ShortTopOverlayBar(
-                isArabic = isArabic,
-                totalCount = allEligibleShorts.count { it.isEligibleShortVideo() },
-                savedCount = savedCount,
-                likedCount = likedCount,
-                activeFilter = activeFilter,
-                isMuted = isMuted,
-                isAutoScrollEnabled = isAutoScrollEnabled,
-                isScanning = isScanning,
-                onSelectFilter = { activeFilter = it },
-                onToggleMute = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    isMuted = !isMuted
-                },
-                onToggleAutoScroll = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    val next = !isAutoScrollEnabled
-                    isAutoScrollEnabled = next
-                    prefsRepo.setShortAutoScrollEnabled(next)
-                    onShowMessage(
-                        if (isArabic) {
-                            if (next) "تم تفعيل التمرير التلقائي ↕️" else "تم إيقاف التمرير التلقائي"
-                        } else {
-                            if (next) "Auto-scroll enabled ↕️" else "Auto-scroll disabled"
-                        }
-                    )
-                },
-                onPickVideo = {
-                    visualMediaPickerLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                    )
-                },
-                onRescan = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    if (hasStoragePermission) {
-                        scanShortsJob()
-                    } else {
-                        permissionLauncher.launch(LocalMediaScanner.getRequiredPermissions())
+        // Top Reels Floating Header (glides & fades smoothly in sync with pinch/Clear Screen like Instagram)
+        if (chromeVisibility > 0.005f) {
+            val topSlidePx = with(LocalDensity.current) { 28.dp.toPx() }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .graphicsLayer {
+                        alpha = chromeVisibility
+                        translationY = -(1f - chromeVisibility) * topSlidePx
+                        val s = 0.96f + 0.04f * chromeVisibility
+                        scaleX = s
+                        scaleY = s
                     }
-                }
-            )
+            ) {
+                ShortTopOverlayBar(
+                    isArabic = isArabic,
+                    totalCount = allEligibleShorts.count { it.isEligibleShortVideo() },
+                    savedCount = savedCount,
+                    likedCount = likedCount,
+                    activeFilter = activeFilter,
+                    isMuted = isMuted,
+                    isAutoScrollEnabled = isAutoScrollEnabled,
+                    isScanning = isScanning,
+                    interactionsEnabled = chromeVisibility > 0.4f,
+                    onSelectFilter = { activeFilter = it },
+                    onToggleMute = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        isMuted = !isMuted
+                    },
+                    onToggleAutoScroll = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        val next = !isAutoScrollEnabled
+                        isAutoScrollEnabled = next
+                        prefsRepo.setShortAutoScrollEnabled(next)
+                    },
+                    onPickVideo = {
+                        visualMediaPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                        )
+                    },
+                    onRescan = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (hasStoragePermission) {
+                            scanShortsJob()
+                        } else {
+                            permissionLauncher.launch(LocalMediaScanner.getRequiredPermissions())
+                        }
+                    }
+                )
+            }
         }
     }
 }
@@ -1033,6 +1071,7 @@ private fun ShortTopOverlayBar(
     isMuted: Boolean,
     isAutoScrollEnabled: Boolean,
     isScanning: Boolean,
+    interactionsEnabled: Boolean = true,
     onSelectFilter: (ShortFeedFilter) -> Unit,
     onToggleMute: () -> Unit,
     onToggleAutoScroll: () -> Unit,
@@ -1127,28 +1166,28 @@ private fun ShortTopOverlayBar(
                     tint = if (isAutoScrollEnabled) Color(0xFF00F2FE) else Color.White,
                     containerColor = if (isAutoScrollEnabled) Color(0xFF00F2FE).copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.44f),
                     borderColor = if (isAutoScrollEnabled) Color(0xFF00F2FE).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.20f),
-                    onClick = onToggleAutoScroll,
+                    onClick = { if (interactionsEnabled) onToggleAutoScroll() },
                     modifier = Modifier.testTag("short_auto_scroll_button")
                 )
                 TopGlassCircleIconButton(
                     icon = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                     contentDescription = if (isMuted) "Unmute" else "Mute",
                     tint = if (isMuted) Color(0xFFFF6B6B) else Color.White,
-                    onClick = onToggleMute,
+                    onClick = { if (interactionsEnabled) onToggleMute() },
                     modifier = Modifier.testTag("short_mute_button")
                 )
                 TopGlassCircleIconButton(
                     icon = Icons.Filled.Add,
                     contentDescription = if (isArabic) "إضافة فيديو" else "Pick vertical video",
                     tint = Color.White,
-                    onClick = onPickVideo,
+                    onClick = { if (interactionsEnabled) onPickVideo() },
                     modifier = Modifier.testTag("short_pick_button")
                 )
                 TopGlassCircleIconButton(
                     icon = Icons.Filled.Refresh,
                     contentDescription = if (isArabic) "تحديث" else "Rescan",
                     tint = if (isScanning) Color(0xFF00F2FE) else Color.White,
-                    onClick = onRescan,
+                    onClick = { if (interactionsEnabled) onRescan() },
                     modifier = Modifier.testTag("short_rescan_button")
                 )
             }
@@ -1176,7 +1215,7 @@ private fun ShortTopOverlayBar(
                     ),
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .clickable { onSelectFilter(filter) }
+                        .clickable(enabled = interactionsEnabled) { onSelectFilter(filter) }
                         .testTag("short_filter_${filter.name.lowercase()}")
                 ) {
                     Row(
@@ -1246,7 +1285,8 @@ private fun ShortReelPage(
     isPlaying: Boolean,
     isUserPaused: Boolean,
     isSpeedBoost2x: Boolean,
-    isChromeHidden: Boolean,
+    chromeVisibility: Float,
+    clearScreenProgress: Float,
     isClearScreenMode: Boolean,
     showProgressScrubber: Boolean,
     showPlayPauseIndicator: Boolean,
@@ -1258,7 +1298,6 @@ private fun ShortReelPage(
     currentDurationMs: Long,
     bottomBarPadding: Dp,
     onSingleTap: () -> Unit,
-    onDoubleTapLike: () -> Unit,
     onSeekDeltaMs: (Long) -> Unit,
     onSpeed2xStart: () -> Unit,
     onSpeed2xEnd: () -> Unit,
@@ -1271,7 +1310,6 @@ private fun ShortReelPage(
     onScrubProgress: (Float) -> Unit,
     onScrubEnd: (Float) -> Unit
 ) {
-    val heartBursts = remember { mutableStateListOf<FloatingHeartBurst>() }
     val latestOnLongPressEnd by rememberUpdatedState(onLongPressEnd)
     val latestOnSpeed2xEnd by rememberUpdatedState(onSpeed2xEnd)
     var isHoldingLongPress by remember { mutableStateOf(false) }
@@ -1357,7 +1395,7 @@ private fun ShortReelPage(
             }
         }
 
-        // 3. Reels Gesture Overlay (Tap = Play/Pause, Left/Right Double-Tap = -10s/+10s, Center Double-Tap = Like, Left/Right Long-Press = 2x Speed, Center Long-Press = Clean Preview)
+        // 3. Reels Gesture Overlay (Tap = Play/Pause, Left/Right Double-Tap = -10s/+10s, Left/Right Long-Press = 2x Speed, Center Long-Press = Clean Preview)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1380,15 +1418,7 @@ private fun ShortReelPage(
                                     seekFlashIsForward = false
                                     seekFlashNonce++
                                 }
-                                else -> {
-                                    heartBursts.add(
-                                        FloatingHeartBurst(
-                                            id = System.nanoTime(),
-                                            offset = tapOffset
-                                        )
-                                    )
-                                    onDoubleTapLike()
-                                }
+                                else -> onSingleTap()
                             }
                         },
                         onLongPress = { pressOffset ->
@@ -1415,18 +1445,6 @@ private fun ShortReelPage(
                     )
                 }
         )
-
-        // 4. Double-Tap Floating Heart Bursts
-        heartBursts.forEach { burst ->
-            key(burst.id) {
-                DoubleTapHeartAnimation(
-                    offset = burst.offset,
-                    onFinished = {
-                        heartBursts.removeAll { it.id == burst.id }
-                    }
-                )
-            }
-        }
 
         // 4b. Left/Right Double-Tap ±10s Visual Feedback Pill
         AnimatedVisibility(
@@ -1512,7 +1530,7 @@ private fun ShortReelPage(
 
         // 5. Center Play / Pause Feedback Badge
         AnimatedVisibility(
-            visible = showPlayPauseIndicator && !isChromeHidden && !isSpeedBoost2x,
+            visible = showPlayPauseIndicator && chromeVisibility > 0.5f && !isSpeedBoost2x,
             enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.72f, animationSpec = spring(dampingRatio = 0.65f)),
             exit = fadeOut(tween(220)) + scaleOut(targetScale = 0.86f),
             modifier = Modifier.align(Alignment.Center)
@@ -1535,39 +1553,42 @@ private fun ShortReelPage(
         }
 
         // 6. Bottom Reels Metadata, Right-Side Action Bar, and Progress Scrubber
-        // In Clear Screen mode, everything hides except ReelsProgressScrubber positioned at the bottom screen edge.
-        val animatedBottomGap by animateDpAsState(
-            targetValue = if (isClearScreenMode) 0.dp else bottomBarPadding,
-            animationSpec = tween(durationMillis = 220),
-            label = "short_scrubber_bottom_gap"
+        // Uses continuous graphicsLayer + interpolated bottom gap for silky-smooth Instagram-style transitions
+        val navBarBottomPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val interpolatedScrubberBottomPad = lerp(bottomBarPadding, navBarBottomPad, clearScreenProgress)
+        val scrubberAlpha by animateFloatAsState(
+            targetValue = if (showProgressScrubber) 1f else 0f,
+            animationSpec = tween(durationMillis = 260, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+            label = "reels_scrubber_alpha"
         )
-        val bottomBackdropAlpha by animateFloatAsState(
-            targetValue = if (!isChromeHidden) 1f else 0f,
-            animationSpec = tween(durationMillis = 180),
-            label = "short_bottom_backdrop_alpha"
-        )
+        val density = LocalDensity.current
+        val metaSlidePx = with(density) { 26.dp.toPx() }
+        val actionSlidePx = with(density) { 30.dp.toPx() }
 
-        Column(
+        Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color.Transparent,
-                            0.35f to Color.Black.copy(alpha = 0.42f * bottomBackdropAlpha),
-                            0.75f to Color.Black.copy(alpha = 0.78f * bottomBackdropAlpha),
-                            1.0f to Color.Black.copy(alpha = 0.90f * bottomBackdropAlpha)
-                        )
-                    )
-                )
         ) {
-            AnimatedVisibility(
-                visible = !isChromeHidden,
-                enter = fadeIn(tween(180)),
-                exit = fadeOut(tween(180)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            // Smooth bottom scrim synced to chromeVisibility
+            if (chromeVisibility > 0.005f) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to Color.Transparent,
+                                    0.35f to Color.Black.copy(alpha = 0.42f * chromeVisibility),
+                                    0.75f to Color.Black.copy(alpha = 0.78f * chromeVisibility),
+                                    1.0f to Color.Black.copy(alpha = 0.90f * chromeVisibility)
+                                )
+                            )
+                        )
+                )
+            }
+
+            if (chromeVisibility > 0.005f) {
                 val (effW, effH) = video.effectiveDisplayDimensions()
                 val cleanTitle = remember(video.title) { formatCleanTitle(video.title, hideExt = true) }
                 val durationLabel = remember(currentDurationMs, video.durationText) {
@@ -1576,207 +1597,220 @@ private fun ShortReelPage(
                 val dimsLabel = remember(effW, effH) {
                     if (effW > 0 && effH > 0) "${effW}×${effH}" else "9:16"
                 }
+                val canClickChrome = chromeVisibility > 0.4f
 
-                // Use consistent Reels layout: Info on Start, Action Stack on End (or Right side)
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 16.dp, end = 12.dp, top = 40.dp, bottom = 10.dp),
+                            .padding(
+                                start = 16.dp,
+                                end = 12.dp,
+                                top = 40.dp,
+                                bottom = bottomBarPadding + 32.dp
+                            ),
                         verticalAlignment = Alignment.Bottom
                     ) {
-                            // Left/Bottom Metadata Column (Instagram Reels Style)
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 14.dp, bottom = 4.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                        // Left/Bottom Metadata Column (glides downward and fades smoothly)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 14.dp, bottom = 4.dp)
+                                .graphicsLayer {
+                                    alpha = chromeVisibility
+                                    translationY = (1f - chromeVisibility) * metaSlidePx
+                                    val s = 0.97f + 0.03f * chromeVisibility
+                                    scaleX = s
+                                    scaleY = s
+                                },
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                // Creator / Folder Row
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.linearGradient(
+                                                listOf(
+                                                    Color(0xFFF58529),
+                                                    Color(0xFFDD2A7B),
+                                                    Color(0xFF8134AF)
+                                                )
+                                            )
+                                        )
+                                        .padding(2.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF141824)),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                Brush.linearGradient(
-                                                    listOf(
-                                                        Color(0xFFF58529),
-                                                        Color(0xFFDD2A7B),
-                                                        Color(0xFF8134AF)
-                                                    )
-                                                )
-                                            )
-                                            .padding(2.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(0xFF141824)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Folder,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-
-                                    Column(modifier = Modifier.weight(1f, fill = false)) {
-                                        Text(
-                                            text = "@${video.folderName.replace(" ", "_").lowercase()}",
-                                            color = Color.White,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            style = MaterialTheme.typography.titleSmall.copy(
-                                                shadow = Shadow(
-                                                    color = Color.Black.copy(alpha = 0.65f),
-                                                    offset = Offset(0f, 1f),
-                                                    blurRadius = 4f
-                                                )
-                                            )
-                                        )
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            ReelTagPill(text = "9:16")
-                                            ReelTagPill(text = "$durationLabel • $dimsLabel")
-                                        }
-                                    }
+                                    Icon(
+                                        imageVector = Icons.Filled.Folder,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
 
-                                // Expandable Reel Caption / Title
-                                var expandedTitle by remember(video.id) { mutableStateOf(false) }
-                                Text(
-                                    text = cleanTitle,
-                                    color = Color.White.copy(alpha = 0.95f),
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    lineHeight = 19.sp,
-                                    maxLines = if (expandedTitle) 5 else 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        shadow = Shadow(
-                                            color = Color.Black.copy(alpha = 0.7f),
-                                            offset = Offset(0f, 1f),
-                                            blurRadius = 5f
+                                Column(modifier = Modifier.weight(1f, fill = false)) {
+                                    Text(
+                                        text = "@${video.folderName.replace(" ", "_").lowercase()}",
+                                        color = Color.White,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            shadow = Shadow(
+                                                color = Color.Black.copy(alpha = 0.65f),
+                                                offset = Offset(0f, 1f),
+                                                blurRadius = 4f
+                                            )
                                         )
-                                    ),
-                                    modifier = Modifier.clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) { expandedTitle = !expandedTitle }
-                                )
-
-                                // Audio / Sound Ticker Pill
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = Color.Black.copy(alpha = 0.40f),
-                                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.16f))
-                                ) {
+                                    )
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.GraphicEq,
-                                            contentDescription = null,
-                                            tint = if (isPlaying) Color(0xFF00F2FE) else Color.White.copy(alpha = 0.7f),
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Text(
-                                            text = if (isArabic) {
-                                                "الصوت الأصلي • ${video.folderName}"
-                                            } else {
-                                                "Original Audio • ${video.folderName}"
-                                            },
-                                            color = Color.White.copy(alpha = 0.9f),
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        ReelTagPill(text = "9:16")
+                                        ReelTagPill(text = "$durationLabel • $dimsLabel")
                                     }
                                 }
                             }
 
-                            // Right-Side Instagram Reels Action Bar (Like, Save, Share + Rotating Vinyl)
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(16.dp),
-                                modifier = Modifier.padding(bottom = 2.dp)
+                            var expandedTitle by remember(video.id) { mutableStateOf(false) }
+                            Text(
+                                text = cleanTitle,
+                                color = Color.White.copy(alpha = 0.95f),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                lineHeight = 19.sp,
+                                maxLines = if (expandedTitle) 5 else 2,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    shadow = Shadow(
+                                        color = Color.Black.copy(alpha = 0.7f),
+                                        offset = Offset(0f, 1f),
+                                        blurRadius = 5f
+                                    )
+                                ),
+                                modifier = Modifier.clickable(
+                                    enabled = canClickChrome,
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { expandedTitle = !expandedTitle }
+                            )
+
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color.Black.copy(alpha = 0.40f),
+                                border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.16f))
                             ) {
-                                // 1. Like Button (زر الإعجاب)
-                                ReelsActionButton(
-                                    icon = if (isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                    label = if (isArabic) {
-                                        if (isLiked) "أعجبني" else "إعجاب"
-                                    } else {
-                                        if (isLiked) "Liked" else "Like"
-                                    },
-                                    tint = if (isLiked) Color(0xFFFF2D55) else Color.White,
-                                    isActive = isLiked,
-                                    onClick = onToggleLike,
-                                    testTag = "short_like_button"
-                                )
-
-                                // 2. Save Button (زر الحفظ)
-                                ReelsActionButton(
-                                    icon = if (isSaved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                                    label = if (isArabic) {
-                                        if (isSaved) "محفوظ" else "حفظ"
-                                    } else {
-                                        if (isSaved) "Saved" else "Save"
-                                    },
-                                    tint = if (isSaved) Color(0xFFFFD60A) else Color.White,
-                                    isActive = isSaved,
-                                    onClick = onToggleSave,
-                                    testTag = "short_save_button"
-                                )
-
-                                // 3. Share Button (زر المشاركة)
-                                ReelsActionButton(
-                                    icon = Icons.Filled.Share,
-                                    label = if (isArabic) "مشاركة" else "Share",
-                                    tint = Color.White,
-                                    isActive = false,
-                                    onClick = onShare,
-                                    testTag = "short_share_button"
-                                )
-
-                                // 4. Rotating Reels Audio Disc
-                                ReelsRotatingAudioDisc(
-                                    thumbBitmap = thumbBitmap,
-                                    isSpinning = isPlaying && !isUserPaused
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.GraphicEq,
+                                        contentDescription = null,
+                                        tint = if (isPlaying) Color(0xFF00F2FE) else Color.White.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = if (isArabic) {
+                                            "الصوت الأصلي • ${video.folderName}"
+                                        } else {
+                                            "Original Audio • ${video.folderName}"
+                                        },
+                                        color = Color.White.copy(alpha = 0.9f),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
+                        }
+
+                        // Right-Side Instagram Reels Action Bar (glides gently toward edge & fades)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            modifier = Modifier
+                                .padding(bottom = 2.dp)
+                                .graphicsLayer {
+                                    alpha = chromeVisibility
+                                    translationX = (1f - chromeVisibility) * actionSlidePx
+                                    val s = 0.93f + 0.07f * chromeVisibility
+                                    scaleX = s
+                                    scaleY = s
+                                }
+                        ) {
+                            ReelsActionButton(
+                                icon = if (isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                label = if (isArabic) {
+                                    if (isLiked) "أعجبني" else "إعجاب"
+                                } else {
+                                    if (isLiked) "Liked" else "Like"
+                                },
+                                tint = if (isLiked) Color(0xFFFF2D55) else Color.White,
+                                isActive = isLiked,
+                                onClick = { if (canClickChrome) onToggleLike() },
+                                testTag = "short_like_button"
+                            )
+
+                            ReelsActionButton(
+                                icon = if (isSaved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                                label = if (isArabic) {
+                                    if (isSaved) "محفوظ" else "حفظ"
+                                } else {
+                                    if (isSaved) "Saved" else "Save"
+                                },
+                                tint = if (isSaved) Color(0xFFFFD60A) else Color.White,
+                                isActive = isSaved,
+                                onClick = { if (canClickChrome) onToggleSave() },
+                                testTag = "short_save_button"
+                            )
+
+                            ReelsActionButton(
+                                icon = Icons.Filled.Share,
+                                label = if (isArabic) "مشاركة" else "Share",
+                                tint = Color.White,
+                                isActive = false,
+                                onClick = { if (canClickChrome) onShare() },
+                                testTag = "short_share_button"
+                            )
+
+                            ReelsRotatingAudioDisc(
+                                thumbBitmap = thumbBitmap,
+                                isSpinning = isPlaying && !isUserPaused
+                            )
+                        }
                     }
                 }
             }
 
-            AnimatedVisibility(
-                visible = showProgressScrubber,
-                enter = fadeIn(tween(180)),
-                exit = fadeOut(tween(180)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (isClearScreenMode) Modifier.navigationBarsPadding() else Modifier)
-                    .padding(bottom = animatedBottomGap)
-            ) {
-                // Slim Interactive Scrubber (above floating nav bar normally, or at bottom screen edge in Clear Screen mode)
-                ReelsProgressScrubber(
-                    positionMs = currentPositionMs,
-                    durationMs = currentDurationMs,
-                    isClearScreenMode = isClearScreenMode,
-                    onScrubStart = onScrubStart,
-                    onScrubProgress = onScrubProgress,
-                    onScrubEnd = onScrubEnd
-                )
+            if (scrubberAlpha > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(bottom = interpolatedScrubberBottomPad)
+                        .graphicsLayer { alpha = scrubberAlpha }
+                ) {
+                    ReelsProgressScrubber(
+                        positionMs = currentPositionMs,
+                        durationMs = currentDurationMs,
+                        clearScreenProgress = clearScreenProgress,
+                        onScrubStart = onScrubStart,
+                        onScrubProgress = onScrubProgress,
+                        onScrubEnd = onScrubEnd
+                    )
+                }
             }
         }
     }
@@ -1920,55 +1954,10 @@ private fun ReelsRotatingAudioDisc(
 }
 
 @Composable
-private fun DoubleTapHeartAnimation(
-    offset: Offset,
-    onFinished: () -> Unit
-) {
-    val scale = remember { Animatable(0.3f) }
-    val alpha = remember { Animatable(1f) }
-    val floatY = remember { Animatable(0f) }
-    val density = LocalDensity.current
-    val heartSizePx = with(density) { 96.dp.toPx() }
-
-    LaunchedEffect(Unit) {
-        scale.animateTo(
-            targetValue = 1.2f,
-            animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium)
-        )
-        scale.animateTo(
-            targetValue = 1.0f,
-            animationSpec = tween(120)
-        )
-        delay(180L)
-        launch {
-            floatY.animateTo(-120f, animationSpec = tween(360, easing = FastOutSlowInEasing))
-        }
-        alpha.animateTo(0f, animationSpec = tween(360))
-        onFinished()
-    }
-
-    Icon(
-        imageVector = Icons.Filled.Favorite,
-        contentDescription = null,
-        tint = Color(0xFFFF2D55),
-        modifier = Modifier
-            .offset {
-                IntOffset(
-                    x = (offset.x - heartSizePx / 2f).roundToInt(),
-                    y = (offset.y - heartSizePx / 2f + floatY.value).roundToInt()
-                )
-            }
-            .size(96.dp)
-            .scale(scale.value)
-            .alpha(alpha.value)
-    )
-}
-
-@Composable
 private fun ReelsProgressScrubber(
     positionMs: Long,
     durationMs: Long,
-    isClearScreenMode: Boolean = false,
+    clearScreenProgress: Float = 0f,
     onScrubStart: () -> Unit,
     onScrubProgress: (Float) -> Unit,
     onScrubEnd: (Float) -> Unit
@@ -1994,8 +1983,8 @@ private fun ReelsProgressScrubber(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = if (isClearScreenMode) 6.dp else 14.dp)
-            .padding(bottom = if (isClearScreenMode) 2.dp else 8.dp)
+            .padding(horizontal = lerp(14.dp, 6.dp, clearScreenProgress))
+            .padding(bottom = lerp(8.dp, 2.dp, clearScreenProgress))
             .testTag("short_progress_scrubber"),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

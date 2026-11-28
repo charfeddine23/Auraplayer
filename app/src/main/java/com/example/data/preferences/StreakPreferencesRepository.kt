@@ -177,6 +177,7 @@ class StreakPreferencesRepository private constructor(context: Context) {
         private const val KEY_SHORT_LIKED_VIDEO_KEYS = "key_short_liked_video_keys"
         private const val KEY_SHORT_SAVED_VIDEO_KEYS = "key_short_saved_video_keys"
         private const val KEY_SHORT_WATCHED_CYCLE_KEYS = "key_short_watched_cycle_keys"
+        private const val KEY_SHORT_WATCHED_HISTORY_ORDER = "key_short_watched_history_order"
         private const val KEY_SHORT_LAST_PLAYED_KEY = "key_short_last_played_key"
         private const val KEY_SHORT_AUTO_SCROLL = "key_short_auto_scroll"
 
@@ -1651,6 +1652,10 @@ class StreakPreferencesRepository private constructor(context: Context) {
         return prefs.getStringSet(KEY_SHORT_WATCHED_CYCLE_KEYS, emptySet())?.toSet() ?: emptySet()
     }
 
+    fun getShortWatchedHistoryOrder(): List<String> {
+        return readOrderedStringList(KEY_SHORT_WATCHED_HISTORY_ORDER)
+    }
+
     fun getShortLastPlayedKey(): String? {
         return prefs.getString(KEY_SHORT_LAST_PLAYED_KEY, null)?.takeIf { it.isNotBlank() }
     }
@@ -1659,6 +1664,11 @@ class StreakPreferencesRepository private constructor(context: Context) {
         val key = canonicalVideoKey(id, uriString)
         val current = getShortWatchedCycleKeys().toMutableSet()
         current.add(key)
+        val history = getShortWatchedHistoryOrder().toMutableList()
+        if (!history.contains(key)) {
+            history.add(key)
+            saveOrderedStringList(KEY_SHORT_WATCHED_HISTORY_ORDER, history)
+        }
         prefs.edit()
             .putStringSet(KEY_SHORT_WATCHED_CYCLE_KEYS, current)
             .putString(KEY_SHORT_LAST_PLAYED_KEY, key)
@@ -1667,6 +1677,12 @@ class StreakPreferencesRepository private constructor(context: Context) {
     }
 
     fun resetShortWatchedCycle(keepKeys: Set<String> = emptySet()): Set<String> {
+        val filteredHistory = if (keepKeys.isEmpty()) {
+            emptyList()
+        } else {
+            getShortWatchedHistoryOrder().filter { it in keepKeys }
+        }
+        saveOrderedStringList(KEY_SHORT_WATCHED_HISTORY_ORDER, filteredHistory)
         prefs.edit()
             .putStringSet(KEY_SHORT_WATCHED_CYCLE_KEYS, keepKeys.toSet())
             .apply()

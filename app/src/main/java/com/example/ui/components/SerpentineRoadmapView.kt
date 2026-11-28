@@ -1,11 +1,11 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -60,9 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -76,6 +74,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -89,9 +88,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -101,6 +102,7 @@ import com.example.data.model.VaultProgressionRegistry
 import com.example.ui.theme.aura
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sin
 
 private data class AmbientParticle(
@@ -248,42 +250,81 @@ fun SerpentineRoadmapView(
     } else {
         176.dp
     }
-    var isHudCollapsed by remember { mutableStateOf(false) }
-    var scrollDirectionAccum by remember { mutableFloatStateOf(0f) }
+    val extraHideSlidePx = remember(density) { with(density) { 12.dp.toPx() } }
+    val maxCollapsePx = if (hudHeightPx > 0) {
+        hudHeightPx.toFloat() + extraHideSlidePx
+    } else {
+        with(density) { 188.dp.toPx() }
+    }
+    val collapseOffsetPx = remember { Animatable(0f) }
+    val smoothCollapseSpec = remember {
+        tween<Float>(
+            durationMillis = 380,
+            easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+        )
+    }
 
-    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
-        if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
-            isHudCollapsed = false
+    LaunchedEffect(maxCollapsePx) {
+        if (collapseOffsetPx.value > maxCollapsePx) {
+            collapseOffsetPx.snapTo(maxCollapsePx)
         }
     }
 
-    val hudCollapseProgress by animateFloatAsState(
-        targetValue = if (isHudCollapsed) 1f else 0f,
-        animationSpec = tween(
-            durationMillis = 360,
-            easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-        ),
-        label = "roadmap_hud_collapse_progress"
-    )
+    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+        if (listState.firstVisibleItemIndex == 0 &&
+            listState.firstVisibleItemScrollOffset == 0 &&
+            collapseOffsetPx.targetValue > 0f
+        ) {
+            collapseOffsetPx.animateTo(0f, animationSpec = smoothCollapseSpec)
+        }
+    }
 
-    val hudNestedScrollConnection = remember(listState) {
+    LaunchedEffect(listState.isScrollInProgress, maxCollapsePx) {
+        if (!listState.isScrollInProgress && maxCollapsePx > 0f && !collapseOffsetPx.isRunning) {
+            val current = collapseOffsetPx.value
+            if (current > 0.5f && current < maxCollapsePx - 0.5f) {
+                val atVeryTop = listState.firstVisibleItemIndex == 0 &&
+                    listState.firstVisibleItemScrollOffset < maxCollapsePx
+                val target = if (atVeryTop || current < maxCollapsePx * 0.45f) 0f else maxCollapsePx
+                collapseOffsetPx.animateTo(target, animationSpec = smoothCollapseSpec)
+            }
+        }
+    }
+
+    val hudNestedScrollConnection = remember(maxCollapsePx, smoothCollapseSpec) {
         object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput) {
-                    val dy = available.y
-                    if (dy < -1.5f) {
-                        scrollDirectionAccum = if (scrollDirectionAccum > 0f) dy else scrollDirectionAccum + dy
-                        if (scrollDirectionAccum < -22f && !isHudCollapsed) {
-                            isHudCollapsed = true
-                        }
-                    } else if (dy > 1.5f) {
-                        scrollDirectionAccum = if (scrollDirectionAccum < 0f) dy else scrollDirectionAccum + dy
-                        if (scrollDirectionAccum > 22f && isHudCollapsed) {
-                            isHudCollapsed = false
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (source == NestedScrollSource.UserInput && consumed.y != 0f && maxCollapsePx > 0f) {
+                    val next = (collapseOffsetPx.value - consumed.y).coerceIn(0f, maxCollapsePx)
+                    if (abs(next - collapseOffsetPx.value) > 0.25f) {
+                        scope.launch {
+                            collapseOffsetPx.snapTo(next)
                         }
                     }
                 }
                 return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (maxCollapsePx > 0f) {
+                    when {
+                        available.y < -280f -> {
+                            scope.launch {
+                                collapseOffsetPx.animateTo(maxCollapsePx, animationSpec = smoothCollapseSpec)
+                            }
+                        }
+                        available.y > 280f -> {
+                            scope.launch {
+                                collapseOffsetPx.animateTo(0f, animationSpec = smoothCollapseSpec)
+                            }
+                        }
+                    }
+                }
+                return Velocity.Zero
             }
         }
     }
@@ -356,43 +397,47 @@ fun SerpentineRoadmapView(
             }
         }
 
-        // Overlaid XP Roadmap HUD Header — slides & fades out ultra-smoothly on swipe up, returns on swipe down
-        if (hudCollapseProgress < 0.99f) {
-            RoadmapHudBar(
-                xpState = xpState,
-                streakDays = streakDays,
-                unclaimedCount = readyToClaim.size,
-                isArabic = isArabic,
-                onJumpToLevel = { targetLvl ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    val exact = (targetLvl - 1).coerceIn(0, allMilestones.lastIndex)
-                    val scrollIdx = if (targetLvl == activeFocusLevel && exact > 0) exact - 1 else exact
-                    scope.launch {
-                        listState.animateScrollToItem(scrollIdx)
+        val isHudHidden = maxCollapsePx > 0f && collapseOffsetPx.value >= maxCollapsePx - 1f
+        // Overlaid XP Roadmap HUD Header — solid opaque card that glides smoothly with scroll
+        RoadmapHudBar(
+            xpState = xpState,
+            streakDays = streakDays,
+            unclaimedCount = readyToClaim.size,
+            isArabic = isArabic,
+            onJumpToLevel = { targetLvl ->
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                val exact = (targetLvl - 1).coerceIn(0, allMilestones.lastIndex)
+                val scrollIdx = if (targetLvl == activeFocusLevel && exact > 0) exact - 1 else exact
+                scope.launch {
+                    if (targetLvl == 1) {
+                        collapseOffsetPx.animateTo(0f, animationSpec = smoothCollapseSpec)
                     }
-                },
-                onClaimAllReady = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onClaimAllReady(readyToClaim)
-                },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .zIndex(2f)
-                    .onSizeChanged { size ->
-                        if (size.height > 0 && hudHeightPx != size.height) {
-                            hudHeightPx = size.height
-                        }
+                    listState.animateScrollToItem(scrollIdx)
+                }
+            },
+            onClaimAllReady = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onClaimAllReady(readyToClaim)
+            },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .zIndex(2f)
+                .onSizeChanged { size ->
+                    if (size.height > 0 && hudHeightPx != size.height) {
+                        hudHeightPx = size.height
                     }
-                    .graphicsLayer {
-                        val slideDistance = (if (hudHeightPx > 0) hudHeightPx.toFloat() else size.height) + 20f
-                        translationY = -hudCollapseProgress * slideDistance
-                        alpha = (1f - hudCollapseProgress * 1.15f).coerceIn(0f, 1f)
-                        val s = 1f - hudCollapseProgress * 0.035f
-                        scaleX = s
-                        scaleY = s
+                }
+                .then(
+                    if (isHudHidden) {
+                        Modifier.clearAndSetSemantics {}
+                    } else {
+                        Modifier
                     }
-            )
-        }
+                )
+                .graphicsLayer {
+                    translationY = -collapseOffsetPx.value
+                }
+        )
     }
 }
 
@@ -419,6 +464,10 @@ private fun RoadmapHudBar(
     val currentXpText = VaultProgressionRegistry.formatXpNumber(xpState.currentLevelXp)
     val reqXpText = VaultProgressionRegistry.formatXpNumber(xpState.requiredLevelXp)
 
+    val solidHudContainerColor = aura.surfaceCard
+        .compositeOver(aura.background.copy(alpha = 1f))
+        .copy(alpha = 1f)
+
     Card(
         modifier = modifier
             .fillMaxWidth()
@@ -427,15 +476,16 @@ private fun RoadmapHudBar(
                 1.1.dp,
                 Brush.horizontalGradient(
                     listOf(
-                        aura.accentCyan.copy(alpha = 0.45f),
-                        aura.accentGold.copy(alpha = 0.45f),
-                        aura.accentViolet.copy(alpha = 0.4f)
+                        aura.accentCyan.copy(alpha = 0.55f),
+                        aura.accentGold.copy(alpha = 0.55f),
+                        aura.accentViolet.copy(alpha = 0.5f)
                     )
                 ),
                 RoundedCornerShape(20.dp)
             ),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = aura.surfaceCard)
+        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+        colors = CardDefaults.cardColors(containerColor = solidHudContainerColor)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(

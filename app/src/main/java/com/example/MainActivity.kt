@@ -81,6 +81,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -678,6 +679,7 @@ fun VideoPulseApp(
     var isWatchBottomBarHidden by remember { mutableStateOf(false) }
     var isListenFullPlayerOpen by remember { mutableStateOf(false) }
     var isShortClearScreen by remember { mutableStateOf(false) }
+    var shortClearProgress by remember { mutableFloatStateOf(0f) }
     var bottomBarHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val fallbackBottomBarDp = 80.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -696,6 +698,7 @@ fun VideoPulseApp(
         }
         if (currentDestination != NavDestination.SHORT) {
             isShortClearScreen = false
+            shortClearProgress = 0f
         }
     }
 
@@ -706,11 +709,16 @@ fun VideoPulseApp(
     val bottomBarHideProgress by animateFloatAsState(
         targetValue = if (shouldHideBottomBar) 1f else 0f,
         animationSpec = tween(
-            durationMillis = 360,
+            durationMillis = 400,
             easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
         ),
         label = "watch_bottom_bar_hide_progress"
     )
+    val effectiveBottomBarHideProgress = if (currentDestination == NavDestination.SHORT && !isInSystemPipMode) {
+        shortClearProgress.coerceIn(0f, 1f)
+    } else {
+        bottomBarHideProgress
+    }
 
     CompositionLocalProvider(
         LocalStableStatusBarTop provides stableStatusBarTop,
@@ -847,6 +855,9 @@ fun VideoPulseApp(
                                     },
                                     onClearScreenModeChange = { hidden ->
                                         isShortClearScreen = hidden
+                                    },
+                                    onClearScreenProgressChange = { progress ->
+                                        shortClearProgress = progress
                                     }
                                 )
                             }
@@ -897,12 +908,15 @@ fun VideoPulseApp(
 
             val bottomFadeHeight = (bottomBarHeightDp - 18.dp).coerceAtLeast(62.dp)
             val bottomFadeGlassAlpha by animateFloatAsState(
-                targetValue = if (currentDestination == NavDestination.WATCH || currentDestination == NavDestination.LISTEN) {
-                    (1f - bottomBarHideProgress).coerceIn(0f, 1f)
+                targetValue = if (currentDestination == NavDestination.WATCH ||
+                    currentDestination == NavDestination.LISTEN ||
+                    currentDestination == NavDestination.SHORT
+                ) {
+                    (1f - effectiveBottomBarHideProgress).coerceIn(0f, 1f)
                 } else {
                     1f
                 },
-                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                animationSpec = tween(durationMillis = 280, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
                 label = "bottom_fade_glass_alpha"
             )
             if (bottomFadeGlassAlpha > 0.01f) {
@@ -919,8 +933,8 @@ fun VideoPulseApp(
                 )
             }
 
-            // Overlaid bottom navigation bar; smoothly slides away during Listen full player and Watch scrolling
-            if (bottomBarHideProgress < 0.99f) {
+            // Overlaid bottom navigation bar; smoothly slides away during Listen full player, Watch scrolling, and Short Clear Screen
+            if (effectiveBottomBarHideProgress < 0.99f) {
                 VideoPulseBottomBar(
                     currentDestination = currentDestination,
                     onDestinationSelected = { dest ->
@@ -942,8 +956,8 @@ fun VideoPulseApp(
                             }
                         }
                         .graphicsLayer {
-                            translationY = bottomBarHideProgress * (size.height + 32f)
-                            alpha = (1f - bottomBarHideProgress * 1.15f).coerceIn(0f, 1f)
+                            translationY = effectiveBottomBarHideProgress * (size.height + 32f)
+                            alpha = (1f - effectiveBottomBarHideProgress * 1.15f).coerceIn(0f, 1f)
                         }
                 )
             }

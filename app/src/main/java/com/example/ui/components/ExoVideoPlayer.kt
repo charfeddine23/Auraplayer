@@ -1,9 +1,11 @@
 package com.example.ui.components
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.PictureInPictureParams
 import android.content.ContentValues
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
@@ -55,6 +57,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -63,6 +66,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import com.example.ui.theme.stableStatusBarsPadding
@@ -77,6 +81,7 @@ import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.BrightnessHigh
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
@@ -86,8 +91,10 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPicture
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Rotate90DegreesCw
@@ -145,6 +152,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -165,6 +173,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -176,11 +186,17 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -206,6 +222,7 @@ import com.example.data.model.VaultProgressionRegistry
 import com.example.data.util.LocalMediaScanner
 import com.example.data.util.SecurityUtils
 import com.example.ui.theme.Charcoal950
+import com.example.ui.theme.LocalStableStatusBarTop
 import com.example.ui.viewmodel.PlayerAmbientViewModel
 import com.example.ui.viewmodel.StreakViewModel
 import com.example.ui.viewmodel.WatchXpNotice
@@ -224,6 +241,7 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 // Design Tokens for Liquid Glass Dark Mode
@@ -266,9 +284,28 @@ fun ExoVideoPlayer(
     mediaItem: MediaItem,
     streakViewModel: StreakViewModel?,
     onClose: () -> Unit,
+    onScreenLockChanged: (Boolean) -> Unit = {},
+    isMiniPipMode: Boolean = false,
+    isInSystemPipMode: Boolean = false,
+    bottomBarPadding: Dp = 96.dp,
+    onEnterMiniPip: () -> Unit = {},
+    onExitMiniPip: () -> Unit = {},
+    onTriggerSystemPip: () -> Unit = {},
+    onVideoAspectChanged: (Int, Int) -> Unit = { _, _ -> },
+    onPlayerPlayingChanged: (Boolean) -> Unit = {},
+    onPipSourceRectChanged: (android.graphics.Rect) -> Unit = {},
+    pipRemoteCommandTrigger: Pair<Int, String>? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val hostView = LocalView.current
+    val latestOnScreenLockChanged by rememberUpdatedState(onScreenLockChanged)
+    val latestOnEnterMiniPip by rememberUpdatedState(onEnterMiniPip)
+    val latestOnExitMiniPip by rememberUpdatedState(onExitMiniPip)
+    val latestOnTriggerSystemPip by rememberUpdatedState(onTriggerSystemPip)
+    val latestOnVideoAspectChanged by rememberUpdatedState(onVideoAspectChanged)
+    val latestOnPlayerPlayingChanged by rememberUpdatedState(onPlayerPlayingChanged)
+    val latestOnPipSourceRectChanged by rememberUpdatedState(onPipSourceRectChanged)
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
@@ -374,6 +411,39 @@ fun ExoVideoPlayer(
     var lockedPremiumFeatureName by remember { mutableStateOf("") }
     var isBackgroundPlayActive by remember { mutableStateOf(prefsRepo.isBackgroundPlayEnabled()) }
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    val isCompactPip = isMiniPipMode || isInSystemPipMode
+
+    LaunchedEffect(uiState.isScreenLocked) {
+        latestOnScreenLockChanged(uiState.isScreenLocked)
+    }
+
+    LaunchedEffect(
+        uiState.isScreenLocked,
+        showSettingsSheet,
+        showAudioSubtitleSheet,
+        isLandscape,
+        isMiniPipMode,
+        isInSystemPipMode
+    ) {
+        if (isMiniPipMode && !isInSystemPipMode) return@LaunchedEffect
+        val act = context.findHostActivity() ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(act.window, hostView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (uiState.isScreenLocked || isInSystemPipMode) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.hide(WindowInsetsCompat.Type.statusBars())
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            latestOnScreenLockChanged(false)
+            context.findHostActivity()?.exitScreenPinning()
+        }
+    }
 
     var gestureOverlayType by remember { mutableStateOf<String?>(null) }
     var seekPreviewText by remember { mutableStateOf("") }
@@ -718,7 +788,10 @@ fun ExoVideoPlayer(
     var isClosing by remember(mediaItem.id) { mutableStateOf(false) }
 
     val handleClose: () -> Unit = {
-        if (!isClosing) {
+        if (uiState.isScreenLocked) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            showUnlockButton = true
+        } else if (!isClosing) {
             isClosing = true
             try {
                 exoPlayer.pause()
@@ -739,8 +812,12 @@ fun ExoVideoPlayer(
         }
     }
 
-    BackHandler(enabled = !isClosing) {
+    BackHandler(enabled = (!isClosing && !isMiniPipMode && !isInSystemPipMode) || uiState.isScreenLocked) {
         when {
+            uiState.isScreenLocked -> {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                showUnlockButton = true
+            }
             showStrikeLockPopup -> showStrikeLockPopup = false
             showPremiumUnlockDialog -> showPremiumUnlockDialog = false
             showAmbientModePicker -> showAmbientModePicker = false
@@ -966,19 +1043,69 @@ fun ExoVideoPlayer(
         }
     }
 
-    // Pause playback on backgrounding unless Background Play is active with Premium (or in PiP)
-    DisposableEffect(lifecycleOwner, exoPlayer, isBackgroundPlayActive, isPremiumActivated) {
+    // Sync aspect ratio, playing state, and handle Android System PiP RemoteAction commands
+    LaunchedEffect(videoWidth, videoHeight) {
+        latestOnVideoAspectChanged(videoWidth, videoHeight)
+    }
+
+    LaunchedEffect(uiState.isPlaying) {
+        latestOnPlayerPlayingChanged(uiState.isPlaying)
+    }
+
+    LaunchedEffect(pipRemoteCommandTrigger) {
+        val cmd = pipRemoteCommandTrigger ?: return@LaunchedEffect
+        if (cmd.first <= 0) return@LaunchedEffect
+        when (cmd.second) {
+            "TOGGLE_PLAY" -> togglePlayPauseWithFeedback(fromDoubleTap = false)
+            "REWIND_10" -> if (!uiState.isAntiCheatLocked) {
+                val target = (exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)
+                exoPlayer.seekTo(target)
+                smoothPositionMs = target
+                uiState = uiState.copy(currentPositionMs = target)
+            }
+            "FORWARD_10" -> if (!uiState.isAntiCheatLocked) {
+                val dur = exoPlayer.duration.coerceAtLeast(uiState.durationMs)
+                val target = (exoPlayer.currentPosition + 10_000L).coerceAtMost(dur)
+                exoPlayer.seekTo(target)
+                smoothPositionMs = target
+                uiState = uiState.copy(currentPositionMs = target)
+            }
+        }
+    }
+
+    // Pause playback on backgrounding unless Background Play is active with Premium (or in PiP),
+    // and re-enforce hidden system bars on resume
+    DisposableEffect(lifecycleOwner, exoPlayer, isBackgroundPlayActive, isPremiumActivated, isMiniPipMode, isInSystemPipMode) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) {
-                val inPip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    (context as? Activity)?.isInPictureInPictureMode == true
-                } else {
-                    false
+            when (event) {
+                Lifecycle.Event.ON_PAUSE,
+                Lifecycle.Event.ON_STOP -> {
+                    val act = context.findHostActivity()
+                    val inPip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        act?.isInPictureInPictureMode == true
+                    } else {
+                        false
+                    }
+                    val allowBackground = isPremiumActivated && isBackgroundPlayActive
+                    if (!allowBackground && !inPip && exoPlayer.isPlaying) {
+                        exoPlayer.pause()
+                    }
                 }
-                val allowBackground = isPremiumActivated && isBackgroundPlayActive
-                if (!allowBackground && !inPip && exoPlayer.isPlaying) {
-                    exoPlayer.pause()
+                Lifecycle.Event.ON_RESUME -> {
+                    if (!isMiniPipMode || isInSystemPipMode) {
+                        context.findHostActivity()?.let { act ->
+                            val controller = WindowCompat.getInsetsController(act.window, hostView)
+                            controller.systemBarsBehavior =
+                                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                            if (uiState.isScreenLocked || isInSystemPipMode) {
+                                controller.hide(WindowInsetsCompat.Type.systemBars())
+                            } else {
+                                controller.hide(WindowInsetsCompat.Type.statusBars())
+                            }
+                        }
+                    }
                 }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -1149,17 +1276,181 @@ fun ExoVideoPlayer(
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Charcoal950)
-            .testTag("high_end_exo_video_player")
-            // Unified gesture recognizer:
-            // - Single Tap: toggle controls
-            // - Double Tap: skip +/- doubleTapSeekSeconds
-            // - Immediate Swipe (<280ms): Left Brightness / Right Volume / Horizontal Seek
-            // - Press & Hold (280ms+): Instant 2.0x speed, Drag Right to step 2.0x -> 2.5x -> 3.0x -> 3.5x -> 4.0x
-            .pointerInput(Unit) {
+    var showMiniPipControls by remember { mutableStateOf(true) }
+
+    LaunchedEffect(isMiniPipMode) {
+        if (isMiniPipMode) {
+            showMiniPipControls = true
+            showSettingsSheet = false
+            showAudioSubtitleSheet = false
+            showAmbientModePicker = false
+            showStrikeLockPopup = false
+            showPremiumUnlockDialog = false
+            if (uiState.areControlsVisible || uiState.isScreenLocked) {
+                uiState = uiState.copy(areControlsVisible = false, isScreenLocked = false)
+            }
+            context.findHostActivity()?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
+    LaunchedEffect(isMiniPipMode, showMiniPipControls, uiState.isPlaying) {
+        if (isMiniPipMode && showMiniPipControls && uiState.isPlaying) {
+            delay(3200L)
+            showMiniPipControls = false
+        }
+    }
+
+    // Outer pass-through BoxWithConstraints: outside Mini-PiP card bounds, touches pass straight
+    // through to the underlying app screens while video continues playing seamlessly.
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val parentWidthPx = with(density) { maxWidth.toPx() }
+        val parentHeightPx = with(density) { maxHeight.toPx() }
+        val safeTopPx = with(density) { ((LocalStableStatusBarTop.current ?: 28.dp) + 8.dp).toPx() }
+        val safeBottomPx = with(density) { (bottomBarPadding + 14.dp).toPx() }
+        val sideMarginPx = with(density) { 14.dp.toPx() }
+
+        val effectiveAspectRatio = if (videoWidth > 0 && videoHeight > 0) {
+            (videoWidth.toFloat() / videoHeight.toFloat()).coerceIn(0.62f, 2.0f)
+        } else {
+            16f / 9f
+        }
+        val pipCardWidthDp = minOf(218.dp, maxWidth * 0.56f)
+        val pipCardHeightDp = (pipCardWidthDp / effectiveAspectRatio).coerceIn(116.dp, 260.dp)
+        val pipCardWidthPx = with(density) { pipCardWidthDp.toPx() }
+        val pipCardHeightPx = with(density) { pipCardHeightDp.toPx() }
+
+        val pipMinX = sideMarginPx
+        val pipMaxX = (parentWidthPx - pipCardWidthPx - sideMarginPx).coerceAtLeast(pipMinX)
+        val pipMinY = safeTopPx
+        val pipMaxY = (parentHeightPx - pipCardHeightPx - safeBottomPx).coerceAtLeast(pipMinY)
+
+        val pipOffsetX = remember { Animatable(pipMaxX) }
+        val pipOffsetY = remember { Animatable(pipMaxY) }
+        var hasInitializedPipOrigin by remember { mutableStateOf(false) }
+
+        LaunchedEffect(isMiniPipMode, pipMaxX, pipMaxY, pipMinX, pipMinY) {
+            if (isMiniPipMode) {
+                if (!hasInitializedPipOrigin) {
+                    pipOffsetX.snapTo(pipMaxX)
+                    pipOffsetY.snapTo(pipMaxY)
+                    hasInitializedPipOrigin = true
+                } else {
+                    pipOffsetX.snapTo(pipOffsetX.value.coerceIn(pipMinX, pipMaxX))
+                    pipOffsetY.snapTo(pipOffsetY.value.coerceIn(pipMinY, pipMaxY))
+                }
+            } else {
+                hasInitializedPipOrigin = false
+            }
+        }
+
+        val playerFrameModifier = when {
+            isMiniPipMode && !isInSystemPipMode -> {
+                Modifier
+                    .offset {
+                        IntOffset(
+                            pipOffsetX.value.roundToInt(),
+                            pipOffsetY.value.roundToInt()
+                        )
+                    }
+                    .size(pipCardWidthDp, pipCardHeightDp)
+                    .shadow(20.dp, RoundedCornerShape(18.dp), clip = false)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color.Black)
+                    .border(
+                        width = 1.4.dp,
+                        brush = Brush.linearGradient(
+                            listOf(
+                                NeonCyan.copy(alpha = 0.88f),
+                                NeonBlue.copy(alpha = 0.78f)
+                            )
+                        ),
+                        shape = RoundedCornerShape(18.dp)
+                    )
+                    .onGloballyPositioned { coords ->
+                        val b = coords.boundsInWindow()
+                        latestOnPipSourceRectChanged(
+                            android.graphics.Rect(
+                                b.left.roundToInt(),
+                                b.top.roundToInt(),
+                                b.right.roundToInt(),
+                                b.bottom.roundToInt()
+                            )
+                        )
+                    }
+                    .pointerInput(pipMinX, pipMaxX, pipMinY, pipMaxY) {
+                        detectDragGestures(
+                            onDragEnd = {
+                                val midX = (pipMinX + pipMaxX) / 2f
+                                val targetX = if (pipOffsetX.value < midX) pipMinX else pipMaxX
+                                scope.launch {
+                                    pipOffsetX.animateTo(
+                                        targetValue = targetX,
+                                        animationSpec = spring(
+                                            dampingRatio = 0.78f,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        )
+                                    )
+                                }
+                            },
+                            onDragCancel = {
+                                val midX = (pipMinX + pipMaxX) / 2f
+                                val targetX = if (pipOffsetX.value < midX) pipMinX else pipMaxX
+                                scope.launch {
+                                    pipOffsetX.animateTo(
+                                        targetValue = targetX,
+                                        animationSpec = spring(
+                                            dampingRatio = 0.78f,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        )
+                                    )
+                                }
+                            }
+                        ) { change, dragAmount ->
+                            change.consume()
+                            scope.launch {
+                                pipOffsetX.snapTo((pipOffsetX.value + dragAmount.x).coerceIn(pipMinX, pipMaxX))
+                                pipOffsetY.snapTo((pipOffsetY.value + dragAmount.y).coerceIn(pipMinY, pipMaxY))
+                            }
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = { showMiniPipControls = !showMiniPipControls },
+                            onDoubleTap = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                latestOnExitMiniPip()
+                            }
+                        )
+                    }
+                    .testTag("video_player_mini_pip_window")
+            }
+            isInSystemPipMode -> {
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .testTag("video_player_system_pip_window")
+            }
+            else -> {
+                modifier
+                    .fillMaxSize()
+                    .background(Charcoal950)
+                    .onGloballyPositioned { coords ->
+                        val b = coords.boundsInWindow()
+                        latestOnPipSourceRectChanged(
+                            android.graphics.Rect(
+                                b.left.roundToInt(),
+                                b.top.roundToInt(),
+                                b.right.roundToInt(),
+                                b.bottom.roundToInt()
+                            )
+                        )
+                    }
+                    .testTag("high_end_exo_video_player")
+            }
+        }
+
+        val fullScreenGestureModifier = if (!isCompactPip) {
+            Modifier.pointerInput(Unit) {
                 val baseStepPx = with(density) { 44.dp.toPx() }
                 val minStepPx = with(density) { 22.dp.toPx() }
                 val edgeMarginPx = with(density) { 20.dp.toPx() }
@@ -1470,25 +1761,33 @@ fun ExoVideoPlayer(
                     }
                 }
             }
+        } else {
+            Modifier
+        }
+
+    Box(
+        modifier = playerFrameModifier.then(fullScreenGestureModifier)
     ) {
         // =========================================================================
         // 5-MODE PURE CINEMA "BLACK BLUR" AMBIENT VIDEO GLOW FILL SYSTEM
         // =========================================================================
 
-        // LAYER 1 (Background): Hardware-accelerated Black Blur RenderEffect + Canvas
-        BlackBlurAmbientBackdrop(
-            isEnabled = persistentConfig.isAmbientGlowEnabled && (effectiveAmbientMode in unlockedAmbientModes),
-            mode = effectiveAmbientMode,
-            edgeSample = cinemaEdgeSample,
-            isCroppedFullScreen = uiState.resizeMode == VideoResizeMode.CROP || isAutoCropBlackBars
-        )
+        if (!isCompactPip) {
+            // LAYER 1 (Background): Hardware-accelerated Black Blur RenderEffect + Canvas
+            BlackBlurAmbientBackdrop(
+                isEnabled = persistentConfig.isAmbientGlowEnabled && (effectiveAmbientMode in unlockedAmbientModes),
+                mode = effectiveAmbientMode,
+                edgeSample = cinemaEdgeSample,
+                isCroppedFullScreen = uiState.resizeMode == VideoResizeMode.CROP || isAutoCropBlackBars
+            )
+        }
 
-        // LAYER 2 (Foreground): Main video surface centered with soft cinema framing
+        // LAYER 2 (Foreground): Persistent PlayerView shared seamlessly across Full-Screen & PiP
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            if (uiState.resizeMode != VideoResizeMode.CROP) {
+            if (!isCompactPip && uiState.resizeMode != VideoResizeMode.CROP) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1528,7 +1827,45 @@ fun ExoVideoPlayer(
                         playerViewRef = this
                     }
                 },
+                update = { pv ->
+                    if (pv.player !== exoPlayer) {
+                        pv.player = exoPlayer
+                    }
+                    pv.resizeMode = when {
+                        isMiniPipMode && !isInSystemPipMode -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        isInSystemPipMode -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        isAutoCropBlackBars -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        else -> uiState.resizeMode.exoMode
+                    }
+                },
                 modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // IN-APP FLOATING MINI-PIP COMPACT CONTROLS & LIVE PROGRESS
+        if (isMiniPipMode && !isInSystemPipMode) {
+            MiniPipControlsOverlay(
+                isPlaying = uiState.isPlaying,
+                positionMs = smoothPositionMs,
+                durationMs = uiState.durationMs,
+                controlsVisible = showMiniPipControls,
+                isRtl = isRtlLayout,
+                onTogglePlayPause = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    togglePlayPauseWithFeedback(fromDoubleTap = false)
+                },
+                onExpand = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    latestOnExitMiniPip()
+                },
+                onClose = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    handleClose()
+                },
+                onTriggerSystemPip = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    latestOnTriggerSystemPip()
+                }
             )
         }
 
@@ -1803,7 +2140,7 @@ fun ExoVideoPlayer(
         // CLEAN NON-OVERLAPPING ARCHITECTURE (Single Column with Arrangement.SpaceBetween)
         // =========================================================================
         AnimatedVisibility(
-            visible = uiState.areControlsVisible && !uiState.isScreenLocked,
+            visible = !isCompactPip && uiState.areControlsVisible && !uiState.isScreenLocked,
             enter = fadeIn(animationSpec = tween(280, easing = FastOutSlowInEasing)),
             exit = fadeOut(animationSpec = tween(350, easing = FastOutSlowInEasing)),
             modifier = Modifier.fillMaxSize()
@@ -1894,10 +2231,37 @@ fun ExoVideoPlayer(
 
                                 Spacer(modifier = Modifier.width(12.dp))
 
-                                // Right Side: Quality Badge (دقة الفيديو في الجهة اليمنى)
-                                QualityBadgeChip(
-                                    qualityText = mediaItem.qualityTag.ifBlank { "4K HDR" }
-                                )
+                                // Right Side: Minimize to PiP + Quality Badge
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    IconButton(
+                                        onClick = {
+                                            if (!prefsRepo.isPipModeEnabled()) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                bookmarkToastMessage = if (isRtlLayout) "وضع PiP متوقف من إعدادات النظام" else "PiP mode is turned off in System Settings"
+                                            } else {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                latestOnEnterMiniPip()
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .testTag("video_player_top_pip_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.PictureInPictureAlt,
+                                            contentDescription = "Picture in Picture",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+
+                                    QualityBadgeChip(
+                                        qualityText = mediaItem.qualityTag.ifBlank { "4K HDR" }
+                                    )
+                                }
                             }
                         }
                     }
@@ -2457,19 +2821,17 @@ fun ExoVideoPlayer(
                                                 )
                                             }
 
-                                            val isPipLocked = !isPremiumActivated
+                                            val isPipEnabledInSettings = prefsRepo.isPipModeEnabled()
                                             Box(
                                                 modifier = Modifier
                                                     .size(30.dp)
                                                     .clickable {
-                                                        if (isPipLocked) {
-                                                            triggerPremiumFeatureLock("وضع صورة داخل صورة (PiP)")
-                                                        } else if (!prefsRepo.isPipModeEnabled()) {
+                                                        if (!isPipEnabledInSettings) {
                                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                             bookmarkToastMessage = if (isRtlLayout) "وضع PiP متوقف من إعدادات النظام" else "PiP mode is turned off in System Settings"
                                                         } else {
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            triggerPictureInPicture(context)
+                                                            latestOnEnterMiniPip()
                                                         }
                                                     }
                                                     .testTag("pip_trigger_button"),
@@ -2478,19 +2840,9 @@ fun ExoVideoPlayer(
                                                 Icon(
                                                     imageVector = Icons.Default.PictureInPicture,
                                                     contentDescription = "Picture in Picture",
-                                                    tint = if (isPipLocked) Color(0xFF64748B) else Color.White,
-                                                    modifier = Modifier.size(17.dp)
+                                                    tint = if (isPipEnabledInSettings) NeonCyan else Color(0xFF64748B),
+                                                    modifier = Modifier.size(18.dp)
                                                 )
-                                                if (isPipLocked) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Lock,
-                                                        contentDescription = "Locked",
-                                                        tint = Color(0xFFFFD700),
-                                                        modifier = Modifier
-                                                            .size(10.dp)
-                                                            .align(Alignment.TopEnd)
-                                                    )
-                                                }
                                             }
                                         }
                                     }
@@ -2708,7 +3060,7 @@ fun ExoVideoPlayer(
                                 }
                             )
 
-                            // 5. Screen Lock (زر قفل شاشة العرض)
+                            // 5. Screen Lock + Pin to Screen (زر قفل وتثبيت شاشة العرض)
                             ScreenLockButton(
                                 isLocked = uiState.isScreenLocked,
                                 onToggle = {
@@ -2719,7 +3071,14 @@ fun ExoVideoPlayer(
                                         areControlsVisible = false
                                     )
                                     if (newLock) {
+                                        showSettingsSheet = false
+                                        showAudioSubtitleSheet = false
+                                        showAmbientModePicker = false
                                         showUnlockButton = true
+                                        context.findHostActivity()?.enterScreenPinning()
+                                    } else {
+                                        showUnlockButton = false
+                                        context.findHostActivity()?.exitScreenPinning()
                                     }
                                 }
                             )
@@ -2995,6 +3354,7 @@ fun ExoVideoPlayer(
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         uiState = uiState.copy(isScreenLocked = false, areControlsVisible = true)
                         showUnlockButton = false
+                        context.findHostActivity()?.exitScreenPinning()
                     }
                     .testTag("video_player_floating_unlock_button")
             ) {
@@ -3010,7 +3370,7 @@ fun ExoVideoPlayer(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "انقر لفك قفل الشاشة",
+                        text = if (isRtlLayout) "الشاشة مقفلة ومثبتة • انقر لفك القفل" else "Screen pinned • Tap to unlock",
                         style = MaterialTheme.typography.labelMedium.copy(
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
@@ -3781,6 +4141,159 @@ fun ExoVideoPlayer(
             onDismiss = { showAmbientModePicker = false }
         )
     }
+    }
+}
+
+@Composable
+private fun MiniPipControlsOverlay(
+    isPlaying: Boolean,
+    positionMs: Long,
+    durationMs: Long,
+    controlsVisible: Boolean,
+    isRtl: Boolean,
+    onTogglePlayPause: () -> Unit,
+    onExpand: () -> Unit,
+    onClose: () -> Unit,
+    onTriggerSystemPip: () -> Unit
+) {
+    val progress = if (durationMs > 0L) {
+        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = controlsVisible,
+            enter = fadeIn(tween(150)),
+            exit = fadeOut(tween(200)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.42f))
+                    .padding(6.dp)
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.TopCenter),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.62f),
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onClose)
+                                .testTag("mini_pip_close_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = if (isRtl) "إغلاق" else "Close PiP",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color.Black.copy(alpha = 0.62f),
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .clickable(onClick = onTriggerSystemPip)
+                                        .testTag("mini_pip_system_pip_button")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.PictureInPictureAlt,
+                                            contentDescription = if (isRtl) "نافذة النظام العائمة" else "System PiP",
+                                            tint = NeonCyan,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.62f),
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onExpand)
+                                    .testTag("mini_pip_expand_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.OpenInFull,
+                                        contentDescription = if (isRtl) "تكبير المشغل" else "Expand player",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.68f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onTogglePlayPause)
+                        .testTag("mini_pip_play_pause_button")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Slim live bottom progress strip
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .background(Color.White.copy(alpha = 0.22f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(progress)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(NeonCyan, NeonBlue)
+                            )
+                        )
+                )
+            }
+        }
+    }
 }
 
 // -----------------------------------------------------------------------------
@@ -3976,19 +4489,6 @@ private fun PlayerSettingItem(
                     )
                 )
             }
-        }
-    }
-}
-
-private fun triggerPictureInPicture(context: Context) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        (context as? Activity)?.let { activity ->
-            try {
-                val params = PictureInPictureParams.Builder()
-                    .setAspectRatio(Rational(16, 9))
-                    .build()
-                activity.enterPictureInPictureMode(params)
-            } catch (_: Exception) {}
         }
     }
 }
@@ -5514,6 +6014,38 @@ private fun saveSnapshotBitmapToGallery(context: Context, bitmap: Bitmap): Boole
         }
     } catch (_: Throwable) {
         false
+    }
+}
+
+private tailrec fun Context.findHostActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findHostActivity()
+    else -> null
+}
+
+private fun Activity.isInScreenPinningMode(): Boolean = runCatching {
+    val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+    } else {
+        @Suppress("DEPRECATION")
+        am.isInLockTaskMode
+    }
+}.getOrDefault(false)
+
+private fun Activity.enterScreenPinning() {
+    runCatching {
+        if (!isInScreenPinningMode()) {
+            startLockTask()
+        }
+    }
+}
+
+private fun Activity.exitScreenPinning() {
+    runCatching {
+        if (isInScreenPinningMode()) {
+            stopLockTask()
+        }
     }
 }
 

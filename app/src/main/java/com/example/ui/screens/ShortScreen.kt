@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.net.Uri
 import android.view.LayoutInflater
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,6 +30,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -41,6 +45,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -55,6 +60,8 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Folder
@@ -66,6 +73,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -109,6 +117,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -132,6 +141,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem as ExoMediaItem
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
@@ -156,6 +166,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private enum class ShortFeedFilter(val titleEn: String, val titleAr: String) {
@@ -177,6 +188,7 @@ fun ShortScreen(
     isArabic: Boolean,
     bottomBarPadding: Dp,
     onShowMessage: (String) -> Unit,
+    onClearScreenModeChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -189,13 +201,67 @@ fun ShortScreen(
     }
     var isScanning by remember { mutableStateOf(false) }
     var activeFilter by remember { mutableStateOf(ShortFeedFilter.ALL) }
+    var isClearScreenMode by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isClearScreenMode, isActiveTab) {
+        onClearScreenModeChange(isClearScreenMode && isActiveTab)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { onClearScreenModeChange(false) }
+    }
+
+    BackHandler(enabled = isClearScreenMode) {
+        isClearScreenMode = false
+    }
 
     val allEligibleShorts = remember { mutableStateListOf<LocalDeviceVideo>() }
+    val randomUnwatchedFeed = remember { mutableStateListOf<LocalDeviceVideo>() }
     val thumbnailBitmaps = remember { mutableStateMapOf<String, ImageBitmap>() }
     var activeThumbJob by remember { mutableStateOf<Job?>(null) }
 
     var likedVideoKeys by remember { mutableStateOf(prefsRepo.getShortLikedVideoKeys()) }
     var savedVideoKeys by remember { mutableStateOf(prefsRepo.getShortSavedVideoKeys()) }
+    var watchedCycleKeys by remember { mutableStateOf(prefsRepo.getShortWatchedCycleKeys()) }
+    var lastPlayedShortKey by remember { mutableStateOf(prefsRepo.getShortLastPlayedKey()) }
+    var pendingScrollToTopTrigger by remember { mutableIntStateOf(0) }
+
+    val rebuildRandomUnwatchedFeed: (List<LocalDeviceVideo>, Boolean) -> Unit = { sourceVideos, resetPage ->
+        val strictShorts = sourceVideos
+            .filter { it.isEligibleShortVideo() }
+            .distinctBy { it.uriString ?: it.id }
+
+        if (strictShorts.isEmpty()) {
+            randomUnwatchedFeed.clear()
+        } else {
+            val watchedSet = prefsRepo.getShortWatchedCycleKeys()
+            val unwatched = strictShorts.filter { vid ->
+                prefsRepo.canonicalVideoKey(vid.id, vid.uriString) !in watchedSet
+            }
+
+            val nextFeed = if (unwatched.isNotEmpty()) {
+                unwatched.shuffled()
+            } else {
+                // User finished all available videos -> start a fresh random round and avoid repeating the last video first
+                watchedCycleKeys = prefsRepo.resetShortWatchedCycle()
+                val shuffled = strictShorts.shuffled()
+                val lastKey = lastPlayedShortKey ?: prefsRepo.getShortLastPlayedKey()
+                if (shuffled.size > 1 && lastKey != null &&
+                    prefsRepo.canonicalVideoKey(shuffled.first().id, shuffled.first().uriString) == lastKey
+                ) {
+                    shuffled.drop(1) + shuffled.first()
+                } else {
+                    shuffled
+                }
+            }
+
+            randomUnwatchedFeed.clear()
+            randomUnwatchedFeed.addAll(nextFeed)
+            if (resetPage) {
+                pendingScrollToTopTrigger++
+            }
+        }
+    }
 
     val launchThumbExtraction: (List<LocalDeviceVideo>) -> Unit = { targets ->
         val pending = targets.filter {
@@ -248,8 +314,9 @@ fun ShortScreen(
             thumbnailBitmaps.putAll(cachedThumbs)
             allEligibleShorts.clear()
             allEligibleShorts.addAll(combined)
+            rebuildRandomUnwatchedFeed(combined, true)
             isScanning = false
-            launchThumbExtraction(combined)
+            launchThumbExtraction(randomUnwatchedFeed.toList().ifEmpty { combined })
         }
     }
 
@@ -278,12 +345,14 @@ fun ShortScreen(
                 for (vid in eligible) {
                     if (allEligibleShorts.none { it.uriString == vid.uriString }) {
                         allEligibleShorts.add(0, vid)
+                        randomUnwatchedFeed.add(0, vid)
                         addedCount++
                     }
                 }
                 if (addedCount > 0) {
                     launchThumbExtraction(allEligibleShorts.toList())
                     activeFilter = ShortFeedFilter.ALL
+                    pendingScrollToTopTrigger++
                 }
                 if (rejectedCount > 0) {
                     onShowMessage(
@@ -308,11 +377,23 @@ fun ShortScreen(
         }
     }
 
-    // Filter feed according to selected chip (All / Saved / Liked), preserving strict vertical <= 30m rule
-    val displayedVideos = remember(allEligibleShorts.toList(), activeFilter, savedVideoKeys, likedVideoKeys) {
+    // Filter feed according to selected chip (All uses non-repeating random unwatched cycle)
+    val displayedVideos = remember(
+        allEligibleShorts.toList(),
+        randomUnwatchedFeed.toList(),
+        activeFilter,
+        savedVideoKeys,
+        likedVideoKeys
+    ) {
         val strictShorts = allEligibleShorts.filter { it.isEligibleShortVideo() }
         when (activeFilter) {
-            ShortFeedFilter.ALL -> strictShorts
+            ShortFeedFilter.ALL -> {
+                if (randomUnwatchedFeed.isNotEmpty()) {
+                    randomUnwatchedFeed.filter { it.isEligibleShortVideo() }
+                } else {
+                    strictShorts
+                }
+            }
             ShortFeedFilter.SAVED -> {
                 val savedSet = savedVideoKeys.toSet()
                 strictShorts.filter { vid ->
@@ -324,6 +405,13 @@ fun ShortScreen(
                     likedVideoKeys.contains(prefsRepo.canonicalVideoKey(vid.id, vid.uriString))
                 }
             }
+        }
+    }
+
+    val unwatchedRemainingCount = remember(allEligibleShorts.toList(), watchedCycleKeys) {
+        allEligibleShorts.count { vid ->
+            vid.isEligibleShortVideo() &&
+                prefsRepo.canonicalVideoKey(vid.id, vid.uriString) !in watchedCycleKeys
         }
     }
 
@@ -369,6 +457,7 @@ fun ShortScreen(
     var isMuted by remember { mutableStateOf(false) }
     var isUserPaused by remember { mutableStateOf(false) }
     var isLongPressPaused by remember { mutableStateOf(false) }
+    var isSpeedBoost2x by remember { mutableStateOf(false) }
     var isPlayerActuallyPlaying by remember { mutableStateOf(false) }
     var hasRenderedFirstFrame by remember { mutableStateOf(false) }
     var activeLoadedUri by remember { mutableStateOf<String?>(null) }
@@ -394,6 +483,7 @@ fun ShortScreen(
                         val badUri = activeLoadedUri
                         if (!badUri.isNullOrBlank()) {
                             allEligibleShorts.removeAll { it.uriString == badUri }
+                            randomUnwatchedFeed.removeAll { it.uriString == badUri }
                             activeLoadedUri = null
                         }
                         exoPlayer.stop()
@@ -412,6 +502,7 @@ fun ShortScreen(
                     val dispH = if (rot == 90 || rot == 270) videoSize.width else videoSize.height
                     if (dispH <= dispW) {
                         allEligibleShorts.removeAll { it.uriString == badUri }
+                        randomUnwatchedFeed.removeAll { it.uriString == badUri }
                         activeLoadedUri = null
                         exoPlayer.stop()
                     }
@@ -435,6 +526,12 @@ fun ShortScreen(
         pageCount = { displayedVideos.size }
     )
 
+    LaunchedEffect(pendingScrollToTopTrigger) {
+        if (pendingScrollToTopTrigger > 0 && displayedVideos.isNotEmpty()) {
+            pagerState.scrollToPage(0)
+        }
+    }
+
     // Keep settled page in bounds when filter changes
     LaunchedEffect(displayedVideos.size, activeFilter) {
         if (displayedVideos.isNotEmpty() && pagerState.currentPage >= displayedVideos.size) {
@@ -443,12 +540,30 @@ fun ShortScreen(
     }
 
     val settledVideo = displayedVideos.getOrNull(pagerState.settledPage)
-    val shouldPlayNow = isActiveTab && isLifecycleResumed && !isUserPaused && !isLongPressPaused && settledVideo != null
+    val shouldPlayNow = isActiveTab &&
+        isLifecycleResumed &&
+        ((!isUserPaused && !isLongPressPaused) || isSpeedBoost2x) &&
+        settledVideo != null
 
-    // Reset manual pause when swiping to a new reel
+    LaunchedEffect(isSpeedBoost2x, isActiveTab) {
+        val targetSpeed = if (isSpeedBoost2x && isActiveTab) 2.0f else 1.0f
+        exoPlayer.playbackParameters = PlaybackParameters(targetSpeed)
+    }
+
+    // Mark active settled video as watched in the no-repeat random cycle
+    LaunchedEffect(isActiveTab, settledVideo?.id, settledVideo?.uriString) {
+        if (isActiveTab && settledVideo != null) {
+            val key = prefsRepo.canonicalVideoKey(settledVideo.id, settledVideo.uriString)
+            watchedCycleKeys = prefsRepo.markShortWatchedInCycle(settledVideo.id, settledVideo.uriString)
+            lastPlayedShortKey = key
+        }
+    }
+
+    // Reset manual pause and 2x speed when swiping to a new reel
     LaunchedEffect(pagerState.settledPage, settledVideo?.id) {
         isUserPaused = false
         isLongPressPaused = false
+        isSpeedBoost2x = false
     }
 
     // Bind settled video URI to the shared ExoPlayer
@@ -519,10 +634,59 @@ fun ShortScreen(
         }
     }
 
+    val currentClearScreenMode by rememberUpdatedState(isClearScreenMode)
+    val isChromeHidden = isLongPressPaused || isClearScreenMode
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    var cumulativeZoom = 1f
+                    var pinchEngaged = false
+                    var toggledInGesture = false
+
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val pressedCount = event.changes.count { it.pressed }
+                        if (pressedCount >= 2) {
+                            val zoomChange = event.calculateZoom()
+                            if (zoomChange > 0f && !zoomChange.isNaN()) {
+                                cumulativeZoom *= zoomChange
+                                if (!pinchEngaged && abs(cumulativeZoom - 1f) > 0.06f) {
+                                    pinchEngaged = true
+                                }
+                                if (pinchEngaged) {
+                                    event.changes.forEach { it.consume() }
+                                    if (!toggledInGesture) {
+                                        if (!currentClearScreenMode && cumulativeZoom >= 1.16f) {
+                                            toggledInGesture = true
+                                            isClearScreenMode = true
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onShowMessage(
+                                                if (isArabic) "وضع الشاشة الصافية • اجمع إصبعيك لإظهار الأزرار"
+                                                else "Clear screen • Pinch in to show buttons"
+                                            )
+                                        } else if (currentClearScreenMode && cumulativeZoom <= 0.86f) {
+                                            toggledInGesture = true
+                                            isClearScreenMode = false
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onShowMessage(
+                                                if (isArabic) "تم إظهار الأزرار"
+                                                else "Buttons restored"
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (pinchEngaged) {
+                            break
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
             .testTag("short_screen_root")
     ) {
         when {
@@ -610,7 +774,10 @@ fun ShortScreen(
                         hasRenderedFirstFrame = hasRenderedFirstFrame && activeLoadedUri == video.uriString,
                         isPlaying = isSettledPage && isPlayerActuallyPlaying,
                         isUserPaused = isSettledPage && isUserPaused,
-                        isLongPressPreview = isSettledPage && isLongPressPaused,
+                        isSpeedBoost2x = isSettledPage && isSpeedBoost2x,
+                        isChromeHidden = isChromeHidden,
+                        isClearScreenMode = isClearScreenMode,
+                        showProgressScrubber = !(isSettledPage && isLongPressPaused),
                         showPlayPauseIndicator = isSettledPage && (isUserPaused || showPlayPausePulse),
                         playPauseIsPaused = isSettledPage && isUserPaused,
                         isLiked = isLiked,
@@ -630,6 +797,27 @@ fun ShortScreen(
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             likedVideoKeys = prefsRepo.setShortLiked(video.id, video.uriString, liked = true)
                             streakViewModel.ensureShortLiked(videoKey)
+                        },
+                        onSeekDeltaMs = { deltaMs ->
+                            if (isSettledPage) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                val dur = exoPlayer.duration.takeIf { it > 0L }
+                                    ?: currentDurationMs.takeIf { it > 0L }
+                                    ?: video.durationMs.coerceAtLeast(1L)
+                                val basePos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                                val targetPos = (basePos + deltaMs).coerceIn(0L, dur)
+                                currentPositionMs = targetPos
+                                exoPlayer.seekTo(targetPos)
+                            }
+                        },
+                        onSpeed2xStart = {
+                            if (isSettledPage) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                isSpeedBoost2x = true
+                            }
+                        },
+                        onSpeed2xEnd = {
+                            isSpeedBoost2x = false
                         },
                         onLongPressStart = {
                             if (isSettledPage) {
@@ -688,9 +876,64 @@ fun ShortScreen(
             }
         }
 
-        // Top Reels Floating Header (fades smoothly during clean long-press preview)
+        // Cycle completed pill when user reaches the last unwatched reel in ALL feed
+        val showNewRoundPill = activeFilter == ShortFeedFilter.ALL &&
+            !isChromeHidden &&
+            displayedVideos.isNotEmpty() &&
+            pagerState.settledPage == displayedVideos.lastIndex &&
+            allEligibleShorts.size > 1 &&
+            unwatchedRemainingCount == 0
+
         AnimatedVisibility(
-            visible = !isLongPressPaused,
+            visible = showNewRoundPill,
+            enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.92f),
+            exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.92f),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .stableStatusBarsPadding()
+                .padding(top = 104.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = Color(0xFF141824).copy(alpha = 0.86f),
+                border = BorderStroke(1.dp, Color(0xFF00F2FE).copy(alpha = 0.55f)),
+                shadowElevation = 8.dp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        rebuildRandomUnwatchedFeed(allEligibleShorts.toList(), true)
+                    }
+                    .testTag("short_new_round_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = null,
+                        tint = Color(0xFF00F2FE),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (isArabic) {
+                            "أكملت جميع الفيديوهات (${allEligibleShorts.size}) • جولة عشوائية جديدة"
+                        } else {
+                            "Watched all ${allEligibleShorts.size} videos • Start new random round"
+                        },
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+
+        // Top Reels Floating Header (fades smoothly during clean long-press or Clear Screen mode)
+        AnimatedVisibility(
+            visible = !isChromeHidden,
             enter = fadeIn(tween(180)),
             exit = fadeOut(tween(180)),
             modifier = Modifier.align(Alignment.TopCenter)
@@ -935,7 +1178,10 @@ private fun ShortReelPage(
     hasRenderedFirstFrame: Boolean,
     isPlaying: Boolean,
     isUserPaused: Boolean,
-    isLongPressPreview: Boolean,
+    isSpeedBoost2x: Boolean,
+    isChromeHidden: Boolean,
+    isClearScreenMode: Boolean,
+    showProgressScrubber: Boolean,
     showPlayPauseIndicator: Boolean,
     playPauseIsPaused: Boolean,
     isLiked: Boolean,
@@ -946,6 +1192,9 @@ private fun ShortReelPage(
     bottomBarPadding: Dp,
     onSingleTap: () -> Unit,
     onDoubleTapLike: () -> Unit,
+    onSeekDeltaMs: (Long) -> Unit,
+    onSpeed2xStart: () -> Unit,
+    onSpeed2xEnd: () -> Unit,
     onLongPressStart: () -> Unit,
     onLongPressEnd: () -> Unit,
     onToggleLike: () -> Unit,
@@ -957,7 +1206,19 @@ private fun ShortReelPage(
 ) {
     val heartBursts = remember { mutableStateListOf<FloatingHeartBurst>() }
     val latestOnLongPressEnd by rememberUpdatedState(onLongPressEnd)
+    val latestOnSpeed2xEnd by rememberUpdatedState(onSpeed2xEnd)
     var isHoldingLongPress by remember { mutableStateOf(false) }
+    var isHolding2xSpeed by remember { mutableStateOf(false) }
+    var seekFlashNonce by remember { mutableIntStateOf(0) }
+    var seekFlashIsForward by remember { mutableStateOf(true) }
+    var seekFlashAccumulatorSec by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(seekFlashNonce) {
+        if (seekFlashNonce > 0) {
+            delay(750L)
+            seekFlashAccumulatorSec = 0
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -1023,31 +1284,59 @@ private fun ShortReelPage(
             }
         }
 
-        // 3. Instagram Reels Gesture Overlay (Single Tap = Play/Pause, Double Tap = Like, Long Press = Clean Preview)
+        // 3. Reels Gesture Overlay (Tap = Play/Pause, Left/Right Double-Tap = -10s/+10s, Center Double-Tap = Like, Left/Right Long-Press = 2x Speed, Center Long-Press = Clean Preview)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(video.id, isSettledActivePage) {
+                    val widthPx = size.width.toFloat().coerceAtLeast(1f)
                     detectTapGestures(
                         onTap = { onSingleTap() },
                         onDoubleTap = { tapOffset ->
-                            heartBursts.add(
-                                FloatingHeartBurst(
-                                    id = System.nanoTime(),
-                                    offset = tapOffset
-                                )
-                            )
-                            onDoubleTapLike()
+                            val ratio = tapOffset.x / widthPx
+                            when {
+                                ratio > 0.70f -> {
+                                    onSeekDeltaMs(10_000L)
+                                    seekFlashAccumulatorSec = if (seekFlashIsForward) seekFlashAccumulatorSec + 10 else 10
+                                    seekFlashIsForward = true
+                                    seekFlashNonce++
+                                }
+                                ratio < 0.30f -> {
+                                    onSeekDeltaMs(-10_000L)
+                                    seekFlashAccumulatorSec = if (!seekFlashIsForward) seekFlashAccumulatorSec + 10 else 10
+                                    seekFlashIsForward = false
+                                    seekFlashNonce++
+                                }
+                                else -> {
+                                    heartBursts.add(
+                                        FloatingHeartBurst(
+                                            id = System.nanoTime(),
+                                            offset = tapOffset
+                                        )
+                                    )
+                                    onDoubleTapLike()
+                                }
+                            }
                         },
-                        onLongPress = {
-                            isHoldingLongPress = true
-                            onLongPressStart()
+                        onLongPress = { pressOffset ->
+                            val ratio = pressOffset.x / widthPx
+                            if (ratio > 0.70f || ratio < 0.30f) {
+                                isHolding2xSpeed = true
+                                onSpeed2xStart()
+                            } else {
+                                isHoldingLongPress = true
+                                onLongPressStart()
+                            }
                         },
                         onPress = {
                             tryAwaitRelease()
                             if (isHoldingLongPress) {
                                 isHoldingLongPress = false
                                 latestOnLongPressEnd()
+                            }
+                            if (isHolding2xSpeed) {
+                                isHolding2xSpeed = false
+                                latestOnSpeed2xEnd()
                             }
                         }
                     )
@@ -1066,9 +1355,91 @@ private fun ShortReelPage(
             }
         }
 
+        // 4b. Left/Right Double-Tap ±10s Visual Feedback Pill
+        AnimatedVisibility(
+            visible = seekFlashAccumulatorSec > 0,
+            enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.8f),
+            exit = fadeOut(tween(220)) + scaleOut(targetScale = 0.9f),
+            modifier = Modifier
+                .align(if (seekFlashIsForward) Alignment.CenterEnd else Alignment.CenterStart)
+                .padding(horizontal = 28.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = Color.Black.copy(alpha = 0.65f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (!seekFlashIsForward) {
+                        Icon(
+                            imageVector = Icons.Filled.FastRewind,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Text(
+                        text = if (seekFlashIsForward) "+${seekFlashAccumulatorSec}s" else "-${seekFlashAccumulatorSec}s",
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (seekFlashIsForward) {
+                        Icon(
+                            imageVector = Icons.Filled.FastForward,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 4c. 2x Speed Active Hold Pill
+        AnimatedVisibility(
+            visible = isSpeedBoost2x,
+            enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.85f),
+            exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.9f),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .stableStatusBarsPadding()
+                .padding(top = 62.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = Color.Black.copy(alpha = 0.72f),
+                border = BorderStroke(1.dp, Color(0xFF00F2FE).copy(alpha = 0.65f)),
+                shadowElevation = 6.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Speed,
+                        contentDescription = null,
+                        tint = Color(0xFF00F2FE),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "2.0x >>",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+        }
+
         // 5. Center Play / Pause Feedback Badge
         AnimatedVisibility(
-            visible = showPlayPauseIndicator && !isLongPressPreview,
+            visible = showPlayPauseIndicator && !isChromeHidden && !isSpeedBoost2x,
             enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.72f, animationSpec = spring(dampingRatio = 0.65f)),
             exit = fadeOut(tween(220)) + scaleOut(targetScale = 0.86f),
             modifier = Modifier.align(Alignment.Center)
@@ -1090,48 +1461,57 @@ private fun ShortReelPage(
             }
         }
 
-        // 6. Bottom Reels Metadata, Scrubber, and Right-Side Action Bar (fades out on clean long-press)
-        AnimatedVisibility(
-            visible = !isLongPressPreview,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(180)),
-            modifier = Modifier.align(Alignment.BottomCenter)
-        ) {
-            val (effW, effH) = video.effectiveDisplayDimensions()
-            val cleanTitle = remember(video.title) { formatCleanTitle(video.title, hideExt = true) }
-            val durationLabel = remember(currentDurationMs, video.durationText) {
-                if (currentDurationMs > 0L) LocalMediaScanner.formatDuration(currentDurationMs) else video.durationText
-            }
-            val dimsLabel = remember(effW, effH) {
-                if (effW > 0 && effH > 0) "${effW}×${effH}" else "9:16"
-            }
+        // 6. Bottom Reels Metadata, Right-Side Action Bar, and Progress Scrubber
+        // In Clear Screen mode, everything hides except ReelsProgressScrubber positioned at the bottom screen edge.
+        val animatedBottomGap by animateDpAsState(
+            targetValue = if (isClearScreenMode) 0.dp else bottomBarPadding,
+            animationSpec = tween(durationMillis = 220),
+            label = "short_scrubber_bottom_gap"
+        )
+        val bottomBackdropAlpha by animateFloatAsState(
+            targetValue = if (!isChromeHidden) 1f else 0f,
+            animationSpec = tween(durationMillis = 180),
+            label = "short_bottom_backdrop_alpha"
+        )
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to Color.Transparent,
-                                0.35f to Color.Black.copy(alpha = 0.42f),
-                                0.75f to Color.Black.copy(alpha = 0.78f),
-                                1.0f to Color.Black.copy(alpha = 0.90f)
-                            )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.Transparent,
+                            0.35f to Color.Black.copy(alpha = 0.42f * bottomBackdropAlpha),
+                            0.75f to Color.Black.copy(alpha = 0.78f * bottomBackdropAlpha),
+                            1.0f to Color.Black.copy(alpha = 0.90f * bottomBackdropAlpha)
                         )
                     )
-                    .padding(bottom = bottomBarPadding)
+                )
+        ) {
+            AnimatedVisibility(
+                visible = !isChromeHidden,
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(180)),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    // Use consistent Reels layout: Info on Start, Action Stack on End (or Right side)
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, end = 12.dp, top = 40.dp, bottom = 10.dp),
-                            verticalAlignment = Alignment.Bottom
-                        ) {
+                val (effW, effH) = video.effectiveDisplayDimensions()
+                val cleanTitle = remember(video.title) { formatCleanTitle(video.title, hideExt = true) }
+                val durationLabel = remember(currentDurationMs, video.durationText) {
+                    if (currentDurationMs > 0L) LocalMediaScanner.formatDuration(currentDurationMs) else video.durationText
+                }
+                val dimsLabel = remember(effW, effH) {
+                    if (effW > 0 && effH > 0) "${effW}×${effH}" else "9:16"
+                }
+
+                // Use consistent Reels layout: Info on Start, Action Stack on End (or Right side)
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 12.dp, top = 40.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
                             // Left/Bottom Metadata Column (Instagram Reels Style)
                             Column(
                                 modifier = Modifier
@@ -1302,18 +1682,28 @@ private fun ShortReelPage(
                                     isSpinning = isPlaying && !isUserPaused
                                 )
                             }
-                        }
                     }
-
-                    // Slim Instagram Reels Interactive Scrubber above the floating bottom bar
-                    ReelsProgressScrubber(
-                        positionMs = currentPositionMs,
-                        durationMs = currentDurationMs,
-                        onScrubStart = onScrubStart,
-                        onScrubProgress = onScrubProgress,
-                        onScrubEnd = onScrubEnd
-                    )
                 }
+            }
+
+            AnimatedVisibility(
+                visible = showProgressScrubber,
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(180)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (isClearScreenMode) Modifier.navigationBarsPadding() else Modifier)
+                    .padding(bottom = animatedBottomGap)
+            ) {
+                // Slim Interactive Scrubber (above floating nav bar normally, or at bottom screen edge in Clear Screen mode)
+                ReelsProgressScrubber(
+                    positionMs = currentPositionMs,
+                    durationMs = currentDurationMs,
+                    isClearScreenMode = isClearScreenMode,
+                    onScrubStart = onScrubStart,
+                    onScrubProgress = onScrubProgress,
+                    onScrubEnd = onScrubEnd
+                )
             }
         }
     }
@@ -1505,6 +1895,7 @@ private fun DoubleTapHeartAnimation(
 private fun ReelsProgressScrubber(
     positionMs: Long,
     durationMs: Long,
+    isClearScreenMode: Boolean = false,
     onScrubStart: () -> Unit,
     onScrubProgress: (Float) -> Unit,
     onScrubEnd: (Float) -> Unit
@@ -1530,8 +1921,9 @@ private fun ReelsProgressScrubber(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp)
-            .padding(bottom = 8.dp),
+            .padding(horizontal = if (isClearScreenMode) 6.dp else 14.dp)
+            .padding(bottom = if (isClearScreenMode) 2.dp else 8.dp)
+            .testTag("short_progress_scrubber"),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (isDragging && durationMs > 0L) {

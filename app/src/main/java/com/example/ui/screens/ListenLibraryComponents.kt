@@ -617,9 +617,7 @@ private fun LibraryMenuRow(
 internal fun LibraryPlaylistsSection(
     isArabic: Boolean,
     playlists: List<UserAudioPlaylist>,
-    favoritesCount: Int,
     onNewPlaylistClick: () -> Unit,
-    onOpenFavoritesPlaylist: () -> Unit,
     onOpenUserPlaylist: (UserAudioPlaylist) -> Unit
 ) {
     val aura = MaterialTheme.aura
@@ -696,20 +694,9 @@ internal fun LibraryPlaylistsSection(
             Spacer(modifier = Modifier.weight(1f))
         }
 
-        // Smart Favorites Row + User Created Playlists
-        if (favoritesCount > 0 || playlists.isNotEmpty()) {
+        // User Created Playlists
+        if (playlists.isNotEmpty()) {
             Spacer(modifier = Modifier.height(18.dp))
-        }
-
-        if (favoritesCount > 0) {
-            PlaylistSummaryRow(
-                icon = Icons.Default.Favorite,
-                iconTint = aura.accentFlame,
-                title = if (isArabic) "المقاطع المفضلة" else "Favorites",
-                subtitle = if (isArabic) "$favoritesCount مقطع" else "$favoritesCount tracks",
-                onClick = onOpenFavoritesPlaylist
-            )
-            Spacer(modifier = Modifier.height(8.dp))
         }
 
         playlists.forEach { userPlaylist ->

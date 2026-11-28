@@ -1,13 +1,23 @@
 package com.example
 
 import android.app.Activity
+import android.app.PendingIntent
+import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
+import android.graphics.Rect
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import android.view.WindowManager
+import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -114,13 +124,46 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val ACTION_PIP_CONTROL = "com.example.action.PIP_CONTROL"
+        const val EXTRA_PIP_CONTROL_TYPE = "control_type"
+        const val PIP_CMD_TOGGLE_PLAY = "TOGGLE_PLAY"
+        const val PIP_CMD_REWIND_10 = "REWIND_10"
+        const val PIP_CMD_FORWARD_10 = "FORWARD_10"
+    }
+
     private var openListenPlayerNonce by mutableIntStateOf(0)
+    private var windowFocusNonce by mutableIntStateOf(0)
+    private var isInSystemPipState by mutableStateOf(false)
+    private var pipRemoteCommandTrigger by mutableStateOf<Pair<Int, String>?>(null)
+    private var pipRemoteCommandNonce = 0
+
+    private var canAutoEnterSystemPipState: Boolean = false
+    private var systemPipIsPlayingState: Boolean = true
+    private var systemPipAspectW: Int = 16
+    private var systemPipAspectH: Int = 9
+    private var systemPipSourceRect: Rect? = null
+
+    private val pipControlReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ACTION_PIP_CONTROL) return
+            val cmd = intent.getStringExtra(EXTRA_PIP_CONTROL_TYPE) ?: return
+            pipRemoteCommandNonce++
+            pipRemoteCommandTrigger = pipRemoteCommandNonce to cmd
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (intent?.getBooleanExtra(com.example.media.MusicPlaybackService.EXTRA_OPEN_LISTEN_PLAYER, false) == true) {
             openListenPlayerNonce++
         }
+        ContextCompat.registerReceiver(
+            this,
+            pipControlReceiver,
+            IntentFilter(ACTION_PIP_CONTROL),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -168,10 +211,128 @@ class MainActivity : ComponentActivity() {
                             prefsRepo.saveLanguage(it)
                         },
                         openListenPlayerTrigger = openListenPlayerNonce,
+                        windowFocusTrigger = windowFocusNonce,
+                        isInSystemPipMode = isInSystemPipState,
+                        pipRemoteCommandTrigger = pipRemoteCommandTrigger,
+                        onSyncSystemPipConfig = { canAuto, isPlaying, aspectW, aspectH, sourceRect ->
+                            canAutoEnterSystemPipState = canAuto
+                            systemPipIsPlayingState = isPlaying
+                            systemPipAspectW = aspectW
+                            systemPipAspectH = aspectH
+                            systemPipSourceRect = sourceRect
+                            syncSystemPipParams()
+                        },
+                        onEnterSystemPipNow = {
+                            enterSystemPipNow()
+                        },
                         streakViewModel = streakViewModel
                     )
                 }
             }
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun createPipRemoteAction(
+        requestCode: Int,
+        iconRes: Int,
+        title: String,
+        command: String
+    ): RemoteAction {
+        val intent = Intent(ACTION_PIP_CONTROL)
+            .setPackage(packageName)
+            .putExtra(EXTRA_PIP_CONTROL_TYPE, command)
+        val pendingIntent = PendingIntent.getBroadcast(
+            this,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return RemoteAction(Icon.createWithResource(this, iconRes), title, title, pendingIntent)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun buildSystemPipParams(): PictureInPictureParams {
+        val safeW = systemPipAspectW.coerceAtLeast(1)
+        val safeH = systemPipAspectH.coerceAtLeast(1)
+        val ratio = (safeW.toFloat() / safeH.toFloat()).coerceIn(0.45f, 2.35f)
+        val rational = Rational((ratio * 1000f).toInt().coerceAtLeast(450), 1000)
+
+        val actions = listOf(
+            createPipRemoteAction(
+                requestCode = 101,
+                iconRes = android.R.drawable.ic_media_rew,
+                title = "Rewind 10s",
+                command = PIP_CMD_REWIND_10
+            ),
+            createPipRemoteAction(
+                requestCode = 102,
+                iconRes = if (systemPipIsPlayingState) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+                title = if (systemPipIsPlayingState) "Pause" else "Play",
+                command = PIP_CMD_TOGGLE_PLAY
+            ),
+            createPipRemoteAction(
+                requestCode = 103,
+                iconRes = android.R.drawable.ic_media_ff,
+                title = "Forward 10s",
+                command = PIP_CMD_FORWARD_10
+            )
+        )
+
+        val builder = PictureInPictureParams.Builder()
+            .setAspectRatio(rational)
+            .setActions(actions)
+
+        val rect = systemPipSourceRect
+        if (rect != null && !rect.isEmpty) {
+            builder.setSourceRectHint(rect)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(canAutoEnterSystemPipState)
+            builder.setSeamlessResizeEnabled(true)
+        }
+        return builder.build()
+    }
+
+    private fun syncSystemPipParams() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching {
+                setPictureInPictureParams(buildSystemPipParams())
+            }
+        }
+    }
+
+    private fun enterSystemPipNow() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !isInSystemPipState) {
+            runCatching {
+                enterPictureInPictureMode(buildSystemPipParams())
+            }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        isInSystemPipState = isInPictureInPictureMode
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
+            canAutoEnterSystemPipState &&
+            !isInSystemPipState
+        ) {
+            enterSystemPipNow()
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            windowFocusNonce++
         }
     }
 
@@ -181,6 +342,16 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(com.example.media.MusicPlaybackService.EXTRA_OPEN_LISTEN_PLAYER, false)) {
             openListenPlayerNonce++
         }
+    }
+
+    override fun onStop() {
+        com.example.media.ListenPlaybackManager.persistIfInitialized()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(pipControlReceiver) }
+        super.onDestroy()
     }
 }
 
@@ -193,6 +364,11 @@ fun VideoPulseApp(
     currentLanguage: AppLanguage,
     onLanguageChange: (AppLanguage) -> Unit,
     openListenPlayerTrigger: Int = 0,
+    windowFocusTrigger: Int = 0,
+    isInSystemPipMode: Boolean = false,
+    pipRemoteCommandTrigger: Pair<Int, String>? = null,
+    onSyncSystemPipConfig: (Boolean, Boolean, Int, Int, Rect?) -> Unit = { _, _, _, _, _ -> },
+    onEnterSystemPipNow: () -> Unit = {},
     streakViewModel: StreakViewModel = viewModel()
 ) {
     val scope = rememberCoroutineScope()
@@ -207,12 +383,35 @@ fun VideoPulseApp(
     val tabBackStack = remember { mutableStateListOf(NavDestination.HOME) }
     val currentDestination = tabBackStack.lastOrNull() ?: NavDestination.HOME
     var activePlayerMedia by remember { mutableStateOf<MediaItem?>(null) }
+    var isPlayerInMiniPip by remember { mutableStateOf(false) }
+    var isPlayerScreenLocked by remember { mutableStateOf(false) }
+    var playerAspectWidth by remember { mutableIntStateOf(16) }
+    var playerAspectHeight by remember { mutableIntStateOf(9) }
+    var isPlayerCurrentlyPlaying by remember { mutableStateOf(false) }
+    var playerPipSourceRect by remember { mutableStateOf<Rect?>(null) }
+
+    val isFullScreenVideoActive = activePlayerMedia != null && !isPlayerInMiniPip && !isInSystemPipMode
 
     LaunchedEffect(openListenPlayerTrigger) {
-        if (openListenPlayerTrigger > 0) {
-            activePlayerMedia = null
+        if (openListenPlayerTrigger > 0 && !isPlayerScreenLocked) {
+            if (activePlayerMedia != null) {
+                isPlayerInMiniPip = true
+            }
             tabBackStack.remove(NavDestination.LISTEN)
             tabBackStack.add(NavDestination.LISTEN)
+        }
+    }
+    LaunchedEffect(activePlayerMedia) {
+        if (activePlayerMedia == null) {
+            isPlayerScreenLocked = false
+            isPlayerInMiniPip = false
+            isPlayerCurrentlyPlaying = false
+            playerPipSourceRect = null
+        }
+    }
+    LaunchedEffect(isInSystemPipMode) {
+        if (!isInSystemPipMode && isPlayerInMiniPip && activePlayerMedia != null) {
+            isPlayerInMiniPip = false
         }
     }
     var lastPlayerMedia by remember { mutableStateOf<MediaItem?>(null) }
@@ -220,6 +419,28 @@ fun VideoPulseApp(
         if (activePlayerMedia != null) {
             lastPlayerMedia = activePlayerMedia
         }
+    }
+    val prefsRepo = remember { com.example.data.preferences.StreakPreferencesRepository.getInstance(context) }
+    LaunchedEffect(
+        activePlayerMedia,
+        isPlayerScreenLocked,
+        isPlayerCurrentlyPlaying,
+        playerAspectWidth,
+        playerAspectHeight,
+        playerPipSourceRect,
+        isInSystemPipMode
+    ) {
+        val canAutoEnterPip = activePlayerMedia != null &&
+            !isPlayerScreenLocked &&
+            prefsRepo.isPipModeEnabled() &&
+            isPlayerCurrentlyPlaying
+        onSyncSystemPipConfig(
+            canAutoEnterPip,
+            isPlayerCurrentlyPlaying,
+            playerAspectWidth,
+            playerAspectHeight,
+            playerPipSourceRect
+        )
     }
     var isEditingProfile by remember { mutableStateOf(false) }
     var isShieldFarmingOpen by remember { mutableStateOf(false) }
@@ -293,9 +514,19 @@ fun VideoPulseApp(
     val configuration = LocalConfiguration.current
     val aura = MaterialTheme.aura
 
-    // Apply Full Screen mode (hide/show top phone status bar) without resizing/shrinking window
-    // and ensure backgrounds & system bar icons adapt to active Light/Dark theme
-    LaunchedEffect(isFullScreenMode, isAppInForeground, configuration.orientation, aura.isDark, activePlayerMedia, currentDestination, isRoadmapOpen) {
+    // Apply Full Screen mode & permanently hide phone status bar while watching full-screen video
+    LaunchedEffect(
+        isFullScreenMode,
+        isAppInForeground,
+        configuration.orientation,
+        aura.isDark,
+        isFullScreenVideoActive,
+        isInSystemPipMode,
+        currentDestination,
+        isRoadmapOpen,
+        isPlayerScreenLocked,
+        windowFocusTrigger
+    ) {
         val window = context.findActivity()?.window ?: return@LaunchedEffect
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -317,15 +548,24 @@ fun VideoPulseApp(
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
 
         val controller = WindowCompat.getInsetsController(window, view)
-        val useLightSystemBars = !aura.isDark && activePlayerMedia == null && (currentDestination != NavDestination.SHORT || isRoadmapOpen)
+        val useLightSystemBars = !aura.isDark && !isFullScreenVideoActive && !isInSystemPipMode && (currentDestination != NavDestination.SHORT || isRoadmapOpen)
         controller.isAppearanceLightStatusBars = useLightSystemBars
         controller.isAppearanceLightNavigationBars = useLightSystemBars
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (isFullScreenMode) {
-            controller.hide(WindowInsetsCompat.Type.statusBars())
-        } else {
-            controller.show(WindowInsetsCompat.Type.statusBars())
+        val hideStatusBar = isFullScreenMode || isFullScreenVideoActive || isInSystemPipMode
+        val hideSystemNavBar = (isFullScreenVideoActive && isPlayerScreenLocked) || isInSystemPipMode
+        when {
+            hideStatusBar && hideSystemNavBar -> {
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            }
+            hideStatusBar -> {
+                controller.show(WindowInsetsCompat.Type.navigationBars())
+                controller.hide(WindowInsetsCompat.Type.statusBars())
+            }
+            else -> {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
         }
     }
 
@@ -356,13 +596,15 @@ fun VideoPulseApp(
         }
     }
 
-    // Android System Back Navigation Handling (always 1 step back across overlays and tab history)
+    // Android System Back Navigation Handling (always 1 step back across overlays and tab history;
+    // when Mini-PiP is active, Back navigates the rest of the app naturally while video keeps playing)
     BackHandler(
-        enabled = showUpdateDialog || activePlayerMedia != null || isFlameShieldLabsOpen || isKeyWorkshopsOpen || isRoadmapOpen || isVaultOpen || isSystemSettingsOpen || isStatisticsOpen || isShieldFarmingOpen || isEditingProfile || tabBackStack.size > 1
+        enabled = !isPlayerScreenLocked && (showUpdateDialog || isFullScreenVideoActive || isFlameShieldLabsOpen || isKeyWorkshopsOpen || isRoadmapOpen || isVaultOpen || isSystemSettingsOpen || isStatisticsOpen || isShieldFarmingOpen || isEditingProfile || tabBackStack.size > 1)
     ) {
+        if (isPlayerScreenLocked) return@BackHandler
         when {
             showUpdateDialog -> showUpdateDialog = false
-            activePlayerMedia != null -> activePlayerMedia = null
+            isFullScreenVideoActive -> activePlayerMedia = null
             isFlameShieldLabsOpen -> isFlameShieldLabsOpen = false
             isKeyWorkshopsOpen -> isKeyWorkshopsOpen = false
             isRoadmapOpen -> isRoadmapOpen = false
@@ -377,6 +619,7 @@ fun VideoPulseApp(
 
     var isWatchBottomBarHidden by remember { mutableStateOf(false) }
     var isListenFullPlayerOpen by remember { mutableStateOf(false) }
+    var isShortClearScreen by remember { mutableStateOf(false) }
     var bottomBarHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val fallbackBottomBarDp = 80.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -393,10 +636,15 @@ fun VideoPulseApp(
         if (currentDestination != NavDestination.LISTEN) {
             isListenFullPlayerOpen = false
         }
+        if (currentDestination != NavDestination.SHORT) {
+            isShortClearScreen = false
+        }
     }
 
-    val shouldHideBottomBar = (isListenFullPlayerOpen && currentDestination == NavDestination.LISTEN) ||
-        (isWatchBottomBarHidden && currentDestination == NavDestination.WATCH)
+    val shouldHideBottomBar = isInSystemPipMode ||
+        (isListenFullPlayerOpen && currentDestination == NavDestination.LISTEN) ||
+        (isWatchBottomBarHidden && currentDestination == NavDestination.WATCH) ||
+        (isShortClearScreen && currentDestination == NavDestination.SHORT)
     val bottomBarHideProgress by animateFloatAsState(
         targetValue = if (shouldHideBottomBar) 1f else 0f,
         animationSpec = tween(
@@ -471,6 +719,7 @@ fun VideoPulseApp(
                                         isVaultOpen = true
                                     },
                                     onPlayMedia = { media ->
+                                        isPlayerInMiniPip = false
                                         activePlayerMedia = media
                                     },
                                     onNavigateToWatch = {
@@ -487,6 +736,7 @@ fun VideoPulseApp(
                             NavDestination.WATCH -> {
                                 WatchScreen(
                                     onPlayMedia = { media ->
+                                        isPlayerInMiniPip = false
                                         activePlayerMedia = media
                                     },
                                     isArabic = isArabic,
@@ -519,7 +769,8 @@ fun VideoPulseApp(
 
                             NavDestination.SHORT -> {
                                 val isShortActive = currentDestination == NavDestination.SHORT &&
-                                    activePlayerMedia == null &&
+                                    !isFullScreenVideoActive &&
+                                    !isInSystemPipMode &&
                                     !isRoadmapOpen &&
                                     !isVaultOpen &&
                                     !isSystemSettingsOpen &&
@@ -535,6 +786,9 @@ fun VideoPulseApp(
                                     bottomBarPadding = bottomBarHeightDp,
                                     onShowMessage = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }
+                                    },
+                                    onClearScreenModeChange = { hidden ->
+                                        isShortClearScreen = hidden
                                     }
                                 )
                             }
@@ -565,6 +819,7 @@ fun VideoPulseApp(
                                     onCheckForUpdates = onCheckForUpdates,
                                     isCheckingForUpdates = isCheckingForUpdates,
                                     onPlayMedia = { media ->
+                                        isPlayerInMiniPip = false
                                         activePlayerMedia = media
                                     },
                                     onNavigateToWatch = {
@@ -717,36 +972,6 @@ fun VideoPulseApp(
         }
 
 
-        // Dedicated 2-Lab Flame Shield Chamber (opened from The Flame Shield card or Home pill)
-        AnimatedVisibility(
-            visible = isFlameShieldLabsOpen,
-            enter = overlayEnterSpec,
-            exit = overlayExitSpec
-        ) {
-            com.example.ui.screens.FlameShieldLabsScreen(
-                streakViewModel = streakViewModel,
-                onBack = {
-                    isFlameShieldLabsOpen = false
-                },
-                isArabic = isArabic
-            )
-        }
-
-        // Dedicated 4-Workshop Key Smelting Foundry (opened from Key Workshops card inside THE FORGE)
-        AnimatedVisibility(
-            visible = isKeyWorkshopsOpen,
-            enter = overlayEnterSpec,
-            exit = overlayExitSpec
-        ) {
-            com.example.ui.screens.KeyWorkshopsScreen(
-                streakViewModel = streakViewModel,
-                onBack = {
-                    isKeyWorkshopsOpen = false
-                },
-                isArabic = isArabic
-            )
-        }
-
         // Vault Screen (opened via 1-second long press on the Home flame)
         AnimatedVisibility(
             visible = isVaultOpen,
@@ -791,7 +1016,37 @@ fun VideoPulseApp(
             )
         }
 
-        // Full-screen ExoPlayer playback component
+        // Dedicated 2-Lab Flame Shield Chamber (rendered above MilestoneRoadmapScreen when opened from Lab or Home)
+        AnimatedVisibility(
+            visible = isFlameShieldLabsOpen,
+            enter = overlayEnterSpec,
+            exit = overlayExitSpec
+        ) {
+            com.example.ui.screens.FlameShieldLabsScreen(
+                streakViewModel = streakViewModel,
+                onBack = {
+                    isFlameShieldLabsOpen = false
+                },
+                isArabic = isArabic
+            )
+        }
+
+        // Dedicated 4-Workshop Key Smelting Foundry (rendered above MilestoneRoadmapScreen when opened from Lab)
+        AnimatedVisibility(
+            visible = isKeyWorkshopsOpen,
+            enter = overlayEnterSpec,
+            exit = overlayExitSpec
+        ) {
+            com.example.ui.screens.KeyWorkshopsScreen(
+                streakViewModel = streakViewModel,
+                onBack = {
+                    isKeyWorkshopsOpen = false
+                },
+                isArabic = isArabic
+            )
+        }
+
+        // Full-screen & In-App Mini-PiP ExoPlayer playback component
         AnimatedVisibility(
             visible = activePlayerMedia != null,
             enter = fadeIn(tween(240, easing = overlayEnterEasing)) +
@@ -805,14 +1060,48 @@ fun VideoPulseApp(
                     mediaItem = playerMedia,
                     streakViewModel = streakViewModel,
                     onClose = {
-                        activePlayerMedia = null
-                    }
+                        if (!isPlayerScreenLocked) {
+                            isPlayerScreenLocked = false
+                            isPlayerInMiniPip = false
+                            activePlayerMedia = null
+                        }
+                    },
+                    onScreenLockChanged = { locked ->
+                        isPlayerScreenLocked = locked
+                    },
+                    isMiniPipMode = isPlayerInMiniPip,
+                    isInSystemPipMode = isInSystemPipMode,
+                    bottomBarPadding = bottomBarHeightDp,
+                    onEnterMiniPip = {
+                        if (!isPlayerScreenLocked) {
+                            isPlayerInMiniPip = true
+                        }
+                    },
+                    onExitMiniPip = {
+                        isPlayerInMiniPip = false
+                    },
+                    onTriggerSystemPip = {
+                        if (!isPlayerScreenLocked) {
+                            onEnterSystemPipNow()
+                        }
+                    },
+                    onVideoAspectChanged = { w, h ->
+                        playerAspectWidth = w
+                        playerAspectHeight = h
+                    },
+                    onPlayerPlayingChanged = { playing ->
+                        isPlayerCurrentlyPlaying = playing
+                    },
+                    onPipSourceRectChanged = { rect ->
+                        playerPipSourceRect = rect
+                    },
+                    pipRemoteCommandTrigger = pipRemoteCommandTrigger
                 )
             }
         }
 
         // Compact floating App Update Modal (never full-screen; downloads & installs fully in-app)
-        if (showUpdateDialog && availableUpdate != null) {
+        if (showUpdateDialog && availableUpdate != null && !isInSystemPipMode) {
             AppUpdateDialog(
                 updateInfo = availableUpdate!!,
                 isArabic = isArabic,
@@ -826,7 +1115,7 @@ fun VideoPulseApp(
 
         // Compact live indicator when a free 1-minute theme trial is running across the app
         val runningTrial = activeThemeTrial
-        if (runningTrial != null && activePlayerMedia == null) {
+        if (runningTrial != null && !isFullScreenVideoActive && !isInSystemPipMode) {
             val secText = runningTrial.remainingSeconds.toString().padStart(2, '0')
             Surface(
                 modifier = Modifier

@@ -16,6 +16,7 @@ import androidx.media3.session.SessionToken
 import com.example.R
 import com.example.data.local.MediaPlaybackActivityBus
 import com.example.data.model.LocalAudioTrack
+import com.example.data.preferences.AudioTrackProgress
 import com.example.data.preferences.StreakPreferencesRepository
 import com.example.data.preferences.UserAudioPlaylist
 import com.example.data.util.LocalMediaScanner
@@ -144,6 +145,9 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
     private val _userPlaylists = MutableStateFlow(prefsRepo.getUserAudioPlaylists())
     val userPlaylists: StateFlow<List<UserAudioPlaylist>> = _userPlaylists.asStateFlow()
 
+    private val _trackProgressMap = MutableStateFlow(prefsRepo.getAllAudioTrackProgress())
+    val trackProgressMap: StateFlow<Map<String, AudioTrackProgress>> = _trackProgressMap.asStateFlow()
+
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
@@ -161,6 +165,7 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
     private var sleepTimerJob: Job? = null
     private var snackbarJob: Job? = null
     private var suppressNextAutoTransitionTelemetry = false
+    private var isManualPlayTrackTransition = false
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(playing: Boolean) {
@@ -170,6 +175,7 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
                 startActiveLoopers()
             } else {
                 stopActiveLoopers()
+                persistCurrentPlaybackState()
             }
         }
 
@@ -186,6 +192,7 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
                 _isPlaying.value = false
                 _sleepTimerMinutes.value = 0
                 _sleepTimerRemainingSeconds.value = 0
+                persistTrackProgress(getCurrentTrack(), 0L, ctrl.duration.coerceAtLeast(0L))
                 showMessage("Track ended. Sleep timer stopped playback")
             }
         }
@@ -199,11 +206,48 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
 
             if (matchedIndex in list.indices) {
                 val previousIndex = _currentTrackIndex.value
+                val previousTrack = list.getOrNull(previousIndex)
+                val outgoingPositionMs = _currentPositionMs.value.toLong().coerceAtLeast(0L)
+                val outgoingDurationMs = _currentDurationMs.value.toLong()
+                    .coerceAtLeast((previousTrack?.durationSeconds ?: 0) * 1000L)
+
+                if (previousTrack != null && matchedIndex != previousIndex) {
+                    if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                        // Track finished naturally -> reset its saved progress so next play starts from 0:00
+                        persistTrackProgress(previousTrack, 0L, outgoingDurationMs)
+                    } else if (!isManualPlayTrackTransition) {
+                        persistTrackProgress(previousTrack, outgoingPositionMs, outgoingDurationMs)
+                    }
+                }
+
                 _currentTrackIndex.value = matchedIndex
+                _hasSelectedTrackForSession.value = true
                 val track = list[matchedIndex]
-                _currentPositionMs.value = ctrl.currentPosition.coerceAtLeast(0L).toFloat()
                 val dur = ctrl.duration
-                _currentDurationMs.value = if (dur > 0L) dur.toFloat() else track.durationSeconds * 1000f
+                val effectiveDurationMs = if (dur > 0L) dur else track.durationSeconds * 1000L
+                _currentDurationMs.value = effectiveDurationMs.toFloat()
+
+                val resumeMs = if (!isManualPlayTrackTransition &&
+                    (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK || reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+                ) {
+                    resolveResumePositionMs(track, effectiveDurationMs)
+                } else {
+                    0L
+                }
+
+                if (resumeMs > 1500L && kotlin.math.abs(ctrl.currentPosition - resumeMs) > 1500L) {
+                    ctrl.seekTo(resumeMs)
+                    _currentPositionMs.value = resumeMs.toFloat()
+                } else {
+                    _currentPositionMs.value = ctrl.currentPosition.coerceAtLeast(0L).toFloat()
+                }
+                isManualPlayTrackTransition = false
+
+                persistTrackProgress(
+                    track = track,
+                    positionMs = _currentPositionMs.value.toLong().coerceAtLeast(0L),
+                    durationMs = effectiveDurationMs
+                )
 
                 if (_sleepTimerMinutes.value == -1 && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                     ctrl.pause()
@@ -212,6 +256,7 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
                     _isPlaying.value = false
                     _sleepTimerMinutes.value = 0
                     _sleepTimerRemainingSeconds.value = 0
+                    persistTrackProgress(track, 0L, effectiveDurationMs)
                     showMessage("Track ended. Sleep timer stopped playback")
                     return
                 }
@@ -234,6 +279,7 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
     }
 
     init {
+        restoreLastPlayedTrack()
         connectControllerAsync()
     }
 
@@ -312,14 +358,21 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
     private fun startActiveLoopers() {
         if (positionTickerJob?.isActive != true) {
             positionTickerJob = scope.launch {
+                var ticksSinceSave = 0
                 while (isActive && _isPlaying.value) {
                     if (!isDraggingSlider) {
                         val ctrl = mediaController
                         if (ctrl != null && ctrl.isConnected) {
-                            _currentPositionMs.value = ctrl.currentPosition.coerceAtLeast(0L).toFloat()
+                            val pos = ctrl.currentPosition.coerceAtLeast(0L)
+                            _currentPositionMs.value = pos.toFloat()
                             val dur = ctrl.duration
                             if (dur > 0L) {
                                 _currentDurationMs.value = dur.toFloat()
+                            }
+                            ticksSinceSave++
+                            if (ticksSinceSave >= 8) {
+                                ticksSinceSave = 0
+                                persistCurrentPlaybackState()
                             }
                         }
                     }
@@ -357,6 +410,113 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
         listenSecondsJob = null
     }
 
+    private fun restoreLastPlayedTrack() {
+        val savedLast = prefsRepo.getLastPlayedAudioTrack() ?: return
+        val restoredTrack = savedLast.track
+        val currentList = _playlist.value
+        val existingIdx = currentList.indexOfFirst { candidate ->
+            candidate.id == restoredTrack.id ||
+                (!candidate.audioUri.isNullOrBlank() && candidate.audioUri == restoredTrack.audioUri)
+        }
+        if (existingIdx >= 0) {
+            _currentTrackIndex.value = existingIdx
+        } else {
+            _playlist.value = listOf(restoredTrack) + currentList
+            _currentTrackIndex.value = 0
+        }
+        val effectiveDurMs = maxOf(savedLast.durationMs, restoredTrack.durationSeconds * 1000L)
+        val resumePosMs = resolveResumePositionMs(restoredTrack, effectiveDurMs).let { fromMap ->
+            if (fromMap > 0L) {
+                fromMap
+            } else if (savedLast.positionMs > 0L && (effectiveDurMs <= 3000L || savedLast.positionMs < effectiveDurMs - 1500L)) {
+                savedLast.positionMs
+            } else {
+                0L
+            }
+        }
+        _currentDurationMs.value = effectiveDurMs.toFloat()
+        _currentPositionMs.value = resumePosMs.toFloat()
+        _hasSelectedTrackForSession.value = true
+    }
+
+    fun getSavedProgressMs(track: LocalAudioTrack): Long {
+        val map = _trackProgressMap.value
+        val primaryKey = prefsRepo.audioProgressKey(track.id, track.audioUri)
+        val entry = map[primaryKey] ?: map["id:${track.id}"]
+        return entry?.positionMs?.coerceAtLeast(0L) ?: 0L
+    }
+
+    private fun resolveResumePositionMs(
+        track: LocalAudioTrack,
+        knownDurationMs: Long = track.durationSeconds * 1000L
+    ): Long {
+        val map = _trackProgressMap.value
+        val primaryKey = prefsRepo.audioProgressKey(track.id, track.audioUri)
+        val entry = map[primaryKey] ?: map["id:${track.id}"] ?: return 0L
+        val dur = maxOf(knownDurationMs, entry.durationMs)
+        if (entry.positionMs <= 0L) return 0L
+        if (dur > 3000L && entry.positionMs >= dur - 1500L) return 0L
+        return if (dur > 0L) entry.positionMs.coerceIn(0L, (dur - 500L).coerceAtLeast(0L)) else entry.positionMs
+    }
+
+    private fun persistTrackProgress(
+        track: LocalAudioTrack,
+        positionMs: Long,
+        durationMs: Long,
+        flushSync: Boolean = false
+    ) {
+        val safeDur = durationMs.coerceAtLeast(track.durationSeconds * 1000L)
+        val normalizedPos = if (safeDur > 3000L && positionMs >= safeDur - 1500L) {
+            0L
+        } else {
+            positionMs.coerceAtLeast(0L)
+        }
+        _trackProgressMap.value = prefsRepo.saveAudioTrackProgress(
+            trackId = track.id,
+            audioUri = track.audioUri,
+            positionMs = normalizedPos,
+            durationMs = safeDur,
+            flushSync = flushSync
+        )
+        prefsRepo.saveLastPlayedAudioTrack(
+            track = track,
+            positionMs = normalizedPos,
+            durationMs = safeDur,
+            flushSync = flushSync
+        )
+    }
+
+    fun persistCurrentPlaybackState(flushSync: Boolean = false) {
+        val list = _playlist.value
+        val track = list.getOrElse(_currentTrackIndex.value) { return }
+        val ctrl = mediaController
+        val posMs = if (ctrl != null && ctrl.isConnected && ctrl.mediaItemCount > 0) {
+            ctrl.currentPosition.coerceAtLeast(0L)
+        } else {
+            _currentPositionMs.value.toLong().coerceAtLeast(0L)
+        }
+        val durMs = if (ctrl != null && ctrl.isConnected && ctrl.duration > 0L) {
+            ctrl.duration
+        } else {
+            _currentDurationMs.value.toLong().coerceAtLeast(track.durationSeconds * 1000L)
+        }
+        if (_hasSelectedTrackForSession.value || posMs > 0L) {
+            persistTrackProgress(track, posMs, durMs, flushSync)
+        }
+    }
+
+    fun persistFromServicePlayer(mediaId: String?, positionMs: Long, durationMs: Long) {
+        val list = _playlist.value
+        val matchedTrack = mediaId?.let { id -> list.firstOrNull { it.id == id } }
+            ?: list.getOrNull(_currentTrackIndex.value)
+            ?: return
+        val safePos = positionMs.coerceAtLeast(0L)
+        val safeDur = durationMs.takeIf { it > 0L } ?: (matchedTrack.durationSeconds * 1000L)
+        _currentPositionMs.value = safePos.toFloat()
+        _currentDurationMs.value = safeDur.toFloat()
+        persistTrackProgress(matchedTrack, safePos, safeDur, flushSync = true)
+    }
+
     fun getCurrentTrack(): LocalAudioTrack {
         val list = _playlist.value
         return list.getOrElse(_currentTrackIndex.value) { starterTracks[0] }
@@ -370,10 +530,27 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
             val deviceAudios = withContext(Dispatchers.IO) {
                 LocalMediaScanner.scanDeviceAudios(appContext)
             }
-            if (deviceAudios.isNotEmpty() && !_hasSelectedTrackForSession.value) {
-                _playlist.value = deviceAudios
-                _currentTrackIndex.value = 0
-                _currentDurationMs.value = deviceAudios[0].durationSeconds * 1000f
+            if (deviceAudios.isNotEmpty()) {
+                val activeTrack = getCurrentTrack()
+                val matchIdx = deviceAudios.indexOfFirst { candidate ->
+                    candidate.id == activeTrack.id ||
+                        (!candidate.audioUri.isNullOrBlank() && candidate.audioUri == activeTrack.audioUri)
+                }
+                if (_hasSelectedTrackForSession.value) {
+                    val updatedList = if (matchIdx >= 0) {
+                        deviceAudios
+                    } else {
+                        listOf(activeTrack) + deviceAudios
+                    }
+                    _playlist.value = updatedList
+                    _currentTrackIndex.value = if (matchIdx >= 0) matchIdx else 0
+                } else {
+                    _playlist.value = deviceAudios
+                    _currentTrackIndex.value = 0
+                    val firstDur = deviceAudios[0].durationSeconds * 1000L
+                    _currentDurationMs.value = firstDur.toFloat()
+                    _currentPositionMs.value = resolveResumePositionMs(deviceAudios[0], firstDur).toFloat()
+                }
             }
         }
     }
@@ -431,12 +608,33 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
     fun playTrack(index: Int, isArabic: Boolean = false) {
         val list = _playlist.value
         if (index !in list.indices) return
+
+        val previousIndex = _currentTrackIndex.value
+        if (_hasSelectedTrackForSession.value && previousIndex in list.indices && previousIndex != index) {
+            val previousTrack = list[previousIndex]
+            val liveCtrl = mediaController
+            val outgoingPos = if (liveCtrl != null && liveCtrl.isConnected && liveCtrl.mediaItemCount > 0) {
+                liveCtrl.currentPosition.coerceAtLeast(0L)
+            } else {
+                _currentPositionMs.value.toLong().coerceAtLeast(0L)
+            }
+            val outgoingDur = if (liveCtrl != null && liveCtrl.isConnected && liveCtrl.duration > 0L) {
+                liveCtrl.duration
+            } else {
+                _currentDurationMs.value.toLong().coerceAtLeast(previousTrack.durationSeconds * 1000L)
+            }
+            persistTrackProgress(previousTrack, outgoingPos, outgoingDur)
+        }
+
         val track = list[index]
+        val trackDurationMs = track.durationSeconds * 1000L
+        val resumePosMs = resolveResumePositionMs(track, trackDurationMs)
         _hasSelectedTrackForSession.value = true
         _currentTrackIndex.value = index
-        _currentPositionMs.value = 0f
-        _currentDurationMs.value = track.durationSeconds * 1000f
+        _currentPositionMs.value = resumePosMs.toFloat()
+        _currentDurationMs.value = trackDurationMs.toFloat()
         recordPlayTelemetry(track)
+        prefsRepo.saveLastPlayedAudioTrack(track, resumePosMs, trackDurationMs)
 
         playbackJob?.cancel()
         playbackJob = scope.launch {
@@ -466,11 +664,12 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
 
             if (queueMatches) {
                 suppressNextAutoTransitionTelemetry = true
+                isManualPlayTrackTransition = true
                 if (targetArtBytes != null && index != controller.currentMediaItemIndex) {
                     val uri = resolvePlayableTrackUri(track)
                     controller.replaceMediaItem(index, buildMediaItem(track, uri, targetArtBytes))
                 }
-                controller.seekToDefaultPosition(index)
+                controller.seekTo(index, resumePosMs)
                 controller.prepare()
                 controller.play()
                 preloadAdjacentArtwork(index)
@@ -486,7 +685,8 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
             }
 
             suppressNextAutoTransitionTelemetry = true
-            controller.setMediaItems(mediaItems, index, 0L)
+            isManualPlayTrackTransition = true
+            controller.setMediaItems(mediaItems, index, resumePosMs)
             controller.prepare()
             controller.play()
             preloadAdjacentArtwork(index)
@@ -495,7 +695,10 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
 
     fun playTrackObject(track: LocalAudioTrack, isArabic: Boolean = false) {
         val current = _playlist.value
-        val existingIdx = current.indexOfFirst { it.id == track.id }
+        val existingIdx = current.indexOfFirst { candidate ->
+            candidate.id == track.id ||
+                (!candidate.audioUri.isNullOrBlank() && candidate.audioUri == track.audioUri)
+        }
         if (existingIdx >= 0) {
             playTrack(existingIdx, isArabic)
         } else {
@@ -509,6 +712,7 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
         if (controller != null && controller.isConnected && controller.mediaItemCount > 0) {
             if (controller.isPlaying) {
                 controller.pause()
+                persistCurrentPlaybackState()
             } else {
                 _hasSelectedTrackForSession.value = true
                 if (controller.playbackState == Player.STATE_IDLE) {
@@ -525,31 +729,15 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
     fun skipNext(isArabic: Boolean = false) {
         val list = _playlist.value
         if (list.isEmpty()) return
-        val controller = mediaController
-        if (controller != null && controller.isConnected && controller.mediaItemCount == list.size && controller.hasNextMediaItem()) {
-            controller.seekToNextMediaItem()
-            if (!controller.isPlaying) {
-                controller.play()
-            }
-        } else {
-            val nextIndex = (_currentTrackIndex.value + 1) % list.size
-            playTrack(nextIndex, isArabic)
-        }
+        val nextIndex = (_currentTrackIndex.value + 1) % list.size
+        playTrack(nextIndex, isArabic)
     }
 
     fun skipPrevious(isArabic: Boolean = false) {
         val list = _playlist.value
         if (list.isEmpty()) return
-        val controller = mediaController
-        if (controller != null && controller.isConnected && controller.mediaItemCount == list.size && controller.hasPreviousMediaItem()) {
-            controller.seekToPreviousMediaItem()
-            if (!controller.isPlaying) {
-                controller.play()
-            }
-        } else {
-            val prevIndex = if (_currentTrackIndex.value > 0) _currentTrackIndex.value - 1 else list.lastIndex
-            playTrack(prevIndex, isArabic)
-        }
+        val prevIndex = if (_currentTrackIndex.value > 0) _currentTrackIndex.value - 1 else list.lastIndex
+        playTrack(prevIndex, isArabic)
     }
 
     fun queueTrackNext(track: LocalAudioTrack, isArabic: Boolean = false) {
@@ -628,6 +816,9 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
         if (ctrl != null && ctrl.isConnected && ctrl.mediaItemCount > 0) {
             ctrl.seekTo(clamped)
         }
+        val track = getCurrentTrack()
+        val durMs = _currentDurationMs.value.toLong().coerceAtLeast(track.durationSeconds * 1000L)
+        persistTrackProgress(track, clamped, durMs)
     }
 
     fun setSleepTimer(minutes: Int, label: String, isArabic: Boolean) {
@@ -831,6 +1022,10 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: ListenPlaybackManager(context.applicationContext).also { INSTANCE = it }
             }
+        }
+
+        fun persistIfInitialized() {
+            INSTANCE?.persistCurrentPlaybackState(flushSync = true)
         }
     }
 }

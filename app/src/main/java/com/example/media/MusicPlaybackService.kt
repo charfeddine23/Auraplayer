@@ -86,6 +86,13 @@ class MusicPlaybackService : MediaSessionService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = mediaSession?.player
+        if (player != null) {
+            ListenPlaybackManager.getInstance(applicationContext).persistFromServicePlayer(
+                mediaId = player.currentMediaItem?.mediaId,
+                positionMs = player.currentPosition,
+                durationMs = player.duration
+            )
+        }
         if (player == null || !player.playWhenReady || player.mediaItemCount == 0 || player.playbackState == Player.STATE_ENDED) {
             stopSelf()
         }
@@ -94,6 +101,11 @@ class MusicPlaybackService : MediaSessionService() {
     override fun onDestroy() {
         releaseAudioEffects()
         mediaSession?.run {
+            ListenPlaybackManager.getInstance(applicationContext).persistFromServicePlayer(
+                mediaId = player.currentMediaItem?.mediaId,
+                positionMs = player.currentPosition,
+                durationMs = player.duration
+            )
             player.release()
             release()
             mediaSession = null

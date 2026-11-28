@@ -11,6 +11,7 @@ import com.example.data.model.ForgeKeyTier
 import com.example.data.model.ForgeSlotState
 import com.example.data.model.ForgeUiState
 import com.example.data.model.HomeMimicItem
+import com.example.data.model.LocalAudioTrack
 import com.example.data.model.PlayerSeekbarStyle
 import com.example.data.model.RoadmapXpState
 import com.example.data.model.StoreAvatarItem
@@ -120,6 +121,9 @@ class StreakPreferencesRepository private constructor(context: Context) {
         private const val KEY_LISTEN_DOWNLOADED_IDS = "key_listen_downloaded_ids"
         private const val KEY_LISTEN_HISTORY_JSON = "key_listen_history_json"
         private const val KEY_LISTEN_TRACK_PLAYS_JSON = "key_listen_track_plays_json"
+        private const val KEY_LISTEN_TRACK_PROGRESS_JSON = "key_listen_track_progress_json"
+        private const val KEY_LISTEN_LAST_TRACK_JSON = "key_listen_last_track_json"
+        private const val MAX_SAVED_AUDIO_PROGRESS_ENTRIES = 400
 
         // Hidden Vault & 365-Level XP Roadmap
         private const val KEY_VAULT_PIN = "key_vault_pin"
@@ -172,6 +176,8 @@ class StreakPreferencesRepository private constructor(context: Context) {
         private const val KEY_MY_LIST_MEDIA_IDS = "key_my_list_media_ids"
         private const val KEY_SHORT_LIKED_VIDEO_KEYS = "key_short_liked_video_keys"
         private const val KEY_SHORT_SAVED_VIDEO_KEYS = "key_short_saved_video_keys"
+        private const val KEY_SHORT_WATCHED_CYCLE_KEYS = "key_short_watched_cycle_keys"
+        private const val KEY_SHORT_LAST_PLAYED_KEY = "key_short_last_played_key"
 
         @Volatile
         private var instance: StreakPreferencesRepository? = null
@@ -1640,6 +1646,32 @@ class StreakPreferencesRepository private constructor(context: Context) {
         return current
     }
 
+    fun getShortWatchedCycleKeys(): Set<String> {
+        return prefs.getStringSet(KEY_SHORT_WATCHED_CYCLE_KEYS, emptySet())?.toSet() ?: emptySet()
+    }
+
+    fun getShortLastPlayedKey(): String? {
+        return prefs.getString(KEY_SHORT_LAST_PLAYED_KEY, null)?.takeIf { it.isNotBlank() }
+    }
+
+    fun markShortWatchedInCycle(id: String, uriString: String?): Set<String> {
+        val key = canonicalVideoKey(id, uriString)
+        val current = getShortWatchedCycleKeys().toMutableSet()
+        current.add(key)
+        prefs.edit()
+            .putStringSet(KEY_SHORT_WATCHED_CYCLE_KEYS, current)
+            .putString(KEY_SHORT_LAST_PLAYED_KEY, key)
+            .apply()
+        return current
+    }
+
+    fun resetShortWatchedCycle(keepKeys: Set<String> = emptySet()): Set<String> {
+        prefs.edit()
+            .putStringSet(KEY_SHORT_WATCHED_CYCLE_KEYS, keepKeys.toSet())
+            .apply()
+        return keepKeys.toSet()
+    }
+
     fun getWatchHistory(): List<VideoProgressInfo> {
         val items = mutableListOf<VideoProgressInfo>()
         val seenKeys = mutableSetOf<String>()
@@ -2220,7 +2252,178 @@ class StreakPreferencesRepository private constructor(context: Context) {
         }
         prefs.edit().putString(KEY_LISTEN_PLAYLISTS_JSON, arr.toString()).apply()
     }
+
+    fun audioProgressKey(trackId: String, audioUri: String?): String {
+        val trimmedUri = audioUri?.trim()
+        return if (!trimmedUri.isNullOrEmpty()) "uri:$trimmedUri" else "id:$trackId"
+    }
+
+    fun getAllAudioTrackProgress(): Map<String, AudioTrackProgress> {
+        val raw = prefs.getString(KEY_LISTEN_TRACK_PROGRESS_JSON, null) ?: return emptyMap()
+        return try {
+            val obj = org.json.JSONObject(raw)
+            val result = LinkedHashMap<String, AudioTrackProgress>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val storageKey = keys.next()
+                val entry = obj.optJSONObject(storageKey) ?: continue
+                val trackId = entry.optString("trackId", "")
+                val posMs = entry.optLong("posMs", 0L).coerceAtLeast(0L)
+                val durMs = entry.optLong("durMs", 0L).coerceAtLeast(0L)
+                val updatedAtMs = entry.optLong("updatedAtMs", 0L).coerceAtLeast(0L)
+                if (storageKey.isNotBlank()) {
+                    result[storageKey] = AudioTrackProgress(
+                        trackKey = storageKey,
+                        trackId = trackId,
+                        positionMs = posMs,
+                        durationMs = durMs,
+                        updatedAtMs = updatedAtMs
+                    )
+                }
+            }
+            result
+        } catch (_: Throwable) {
+            emptyMap()
+        }
+    }
+
+    fun saveAudioTrackProgress(
+        trackId: String,
+        audioUri: String?,
+        positionMs: Long,
+        durationMs: Long,
+        flushSync: Boolean = false
+    ): Map<String, AudioTrackProgress> {
+        val storageKey = audioProgressKey(trackId, audioUri)
+        val current = getAllAudioTrackProgress().toMutableMap()
+        current[storageKey] = AudioTrackProgress(
+            trackKey = storageKey,
+            trackId = trackId,
+            positionMs = positionMs.coerceAtLeast(0L),
+            durationMs = durationMs.coerceAtLeast(0L),
+            updatedAtMs = System.currentTimeMillis()
+        )
+        val bounded = if (current.size > MAX_SAVED_AUDIO_PROGRESS_ENTRIES) {
+            current.entries
+                .sortedByDescending { it.value.updatedAtMs }
+                .take(MAX_SAVED_AUDIO_PROGRESS_ENTRIES)
+                .associate { it.key to it.value }
+        } else {
+            current
+        }
+        val rootObj = org.json.JSONObject()
+        bounded.forEach { (k, v) ->
+            val entryObj = org.json.JSONObject()
+            entryObj.put("trackId", v.trackId)
+            entryObj.put("posMs", v.positionMs)
+            entryObj.put("durMs", v.durationMs)
+            entryObj.put("updatedAtMs", v.updatedAtMs)
+            rootObj.put(k, entryObj)
+        }
+        val editor = prefs.edit().putString(KEY_LISTEN_TRACK_PROGRESS_JSON, rootObj.toString())
+        if (flushSync) editor.commit() else editor.apply()
+        return bounded
+    }
+
+    fun saveLastPlayedAudioTrack(
+        track: LocalAudioTrack,
+        positionMs: Long,
+        durationMs: Long,
+        flushSync: Boolean = false
+    ) {
+        val obj = org.json.JSONObject().apply {
+            put("id", track.id)
+            put("title", track.title)
+            put("artist", track.artist)
+            put("album", track.album)
+            put("durationSeconds", track.durationSeconds)
+            put("albumCoverRes", track.albumCoverRes)
+            val lyricsArr = org.json.JSONArray()
+            track.lyricsLines.forEach { lyricsArr.put(it) }
+            put("lyricsLines", lyricsArr)
+            if (track.audioUri != null) put("audioUri", track.audioUri)
+            if (track.albumArtUri != null) put("albumArtUri", track.albumArtUri)
+            put("isFromDevice", track.isFromDevice)
+            put("folderName", track.folderName)
+            put("dateAddedMs", track.dateAddedMs)
+            put("positionMs", positionMs.coerceAtLeast(0L))
+            put("durationMs", durationMs.coerceAtLeast(0L))
+            put("updatedAtMs", System.currentTimeMillis())
+        }
+        val editor = prefs.edit().putString(KEY_LISTEN_LAST_TRACK_JSON, obj.toString())
+        if (flushSync) editor.commit() else editor.apply()
+    }
+
+    fun getLastPlayedAudioTrack(): LastPlayedAudioTrack? {
+        val raw = prefs.getString(KEY_LISTEN_LAST_TRACK_JSON, null) ?: return null
+        return try {
+            val obj = org.json.JSONObject(raw)
+            val id = obj.optString("id")
+            if (id.isBlank()) return null
+            val title = obj.optString("title", "Unknown Track")
+            val artist = obj.optString("artist", "Unknown Artist")
+            val album = obj.optString("album", "")
+            val durationSeconds = obj.optInt("durationSeconds", 1).coerceAtLeast(1)
+            val albumCoverRes = obj.optInt("albumCoverRes", com.example.R.drawable.img_hero_poster)
+            val lyricsArr = obj.optJSONArray("lyricsLines")
+            val lyricsLines = if (lyricsArr != null) {
+                buildList(lyricsArr.length()) {
+                    for (i in 0 until lyricsArr.length()) {
+                        add(lyricsArr.optString(i))
+                    }
+                }
+            } else emptyList()
+            val audioUri = obj.optString("audioUri").takeIf { it.isNotBlank() }
+            val albumArtUri = obj.optString("albumArtUri").takeIf { it.isNotBlank() }
+            val isFromDevice = obj.optBoolean("isFromDevice", false)
+            val folderName = obj.optString("folderName", "Device Music")
+            val dateAddedMs = obj.optLong("dateAddedMs", 0L)
+            val positionMs = obj.optLong("positionMs", 0L).coerceAtLeast(0L)
+            val durationMs = obj.optLong("durationMs", durationSeconds * 1000L).coerceAtLeast(0L)
+            val updatedAtMs = obj.optLong("updatedAtMs", 0L)
+
+            LastPlayedAudioTrack(
+                track = LocalAudioTrack(
+                    id = id,
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    durationSeconds = durationSeconds,
+                    albumCoverRes = albumCoverRes,
+                    lyricsLines = lyricsLines,
+                    audioUri = audioUri,
+                    albumArtUri = albumArtUri,
+                    isFromDevice = isFromDevice,
+                    folderName = folderName,
+                    dateAddedMs = dateAddedMs
+                ),
+                positionMs = positionMs,
+                durationMs = durationMs,
+                updatedAtMs = updatedAtMs
+            )
+        } catch (_: Throwable) {
+            null
+        }
+    }
 }
+
+data class AudioTrackProgress(
+    val trackKey: String,
+    val trackId: String,
+    val positionMs: Long,
+    val durationMs: Long,
+    val updatedAtMs: Long
+) {
+    val progress: Float
+        get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+}
+
+data class LastPlayedAudioTrack(
+    val track: LocalAudioTrack,
+    val positionMs: Long,
+    val durationMs: Long,
+    val updatedAtMs: Long
+)
 
 data class UserAudioPlaylist(
     val id: String,

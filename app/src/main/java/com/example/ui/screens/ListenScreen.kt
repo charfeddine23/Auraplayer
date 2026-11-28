@@ -330,13 +330,9 @@ fun ListenScreen(
                 LibraryPlaylistsSection(
                     isArabic = isArabic,
                     playlists = userPlaylists,
-                    favoritesCount = favoriteTracks.size,
                     onNewPlaylistClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         showCreatePlaylistDialog = true
-                    },
-                    onOpenFavoritesPlaylist = {
-                        activeCollectionSheet = LibraryCollectionSheetType.FAVORITES
                     },
                     onOpenUserPlaylist = { selected ->
                         activeUserPlaylist = selected

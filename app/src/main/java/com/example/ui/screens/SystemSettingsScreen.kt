@@ -1073,21 +1073,15 @@ fun SystemSettingsScreen(
 
                             PremiumLockedToggleRow(
                                 title = if (isArabic) "نافذة المشغل العائم (PiP Mode)" else "Floating Pop-up Player (PiP)",
-                                subtitle = if (isArabic) "تشغيل الفيديو في نافذة مصغرة فوق التطبيقات" else "Watch in a resizable floating window",
+                                subtitle = if (isArabic) "استمرار المشاهدة أثناء التنقل في التطبيق أو فوق التطبيقات" else "Continue watching while navigating the app or in system PiP",
                                 icon = Icons.Default.PictureInPicture,
                                 checked = pipModeEnabled,
-                                isUnlocked = isPremiumActivated,
+                                isUnlocked = true,
                                 isArabic = isArabic,
                                 onCheckedChange = {
-                                    if (isPremiumActivated) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        pipModeEnabled = it
-                                        streakViewModel.setPipModeEnabled(it)
-                                    } else {
-                                        premiumCodeInput = ""
-                                        premiumCodeError = null
-                                        showPremiumDialog = true
-                                    }
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    pipModeEnabled = it
+                                    streakViewModel.setPipModeEnabled(it)
                                 }
                             )
                         }

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -872,27 +873,23 @@ internal fun FloatingMiniPlayerCircleButton(
     }
 
     Box(
-        modifier = modifier.graphicsLayer {
-            scaleX = dockScale.value
-            scaleY = dockScale.value
-        },
+        modifier = modifier
+            .size(70.dp)
+            .graphicsLayer {
+                scaleX = dockScale.value
+                scaleY = dockScale.value
+            },
         contentAlignment = Alignment.Center
     ) {
         val rippleProgress = dockRipple.value
         if (rippleProgress > 0.005f) {
-            Canvas(modifier = Modifier.size(96.dp)) {
-                val outerRadius = (size.minDimension * 0.32f) + (size.minDimension * 0.36f * rippleProgress)
-                val innerRadius = (size.minDimension * 0.28f) + (size.minDimension * 0.24f * rippleProgress)
+            Canvas(modifier = Modifier.requiredSize(104.dp)) {
+                val outerRadius = (31.dp.toPx()) + (21.dp.toPx() * rippleProgress)
                 val fade = (1f - rippleProgress).coerceIn(0f, 1f)
                 drawCircle(
                     color = aura.accentCyan.copy(alpha = fade * 0.72f),
                     radius = outerRadius,
-                    style = Stroke(width = (3.5.dp.toPx() * fade).coerceAtLeast(0.8f))
-                )
-                drawCircle(
-                    color = aura.accentViolet.copy(alpha = fade * 0.55f),
-                    radius = innerRadius,
-                    style = Stroke(width = (2.dp.toPx() * fade).coerceAtLeast(0.6f))
+                    style = Stroke(width = (3.dp.toPx() * fade).coerceAtLeast(0.8f))
                 )
             }
         }

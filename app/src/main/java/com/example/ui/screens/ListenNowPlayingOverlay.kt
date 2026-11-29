@@ -17,6 +17,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -54,7 +55,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
@@ -85,6 +85,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -229,17 +230,24 @@ internal fun ListenNowPlayingOverlay(
     var containerHeightPx by remember { mutableFloatStateOf(2000f) }
     var rootBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
     var restCoverBounds by remember { mutableStateOf<Rect?>(null) }
+    val latestRestBounds by rememberUpdatedState(restCoverBounds)
     val dragOffsetY = remember { Animatable(0f) }
     val coverMorphProgress = remember { Animatable(if (entryFromMiniDisc) 1f else 0f) }
     var hasFinishedEntryUnfurl by remember { mutableStateOf(!entryFromMiniDisc) }
+    var isMorphCollapsing by remember { mutableStateOf(false) }
 
-    LaunchedEffect(entryFromMiniDisc, restCoverBounds) {
-        if (entryFromMiniDisc && !hasFinishedEntryUnfurl && restCoverBounds != null) {
+    LaunchedEffect(entryFromMiniDisc) {
+        if (entryFromMiniDisc) {
+            var waitedFrames = 0
+            while (latestRestBounds == null && waitedFrames < 10) {
+                withFrameMillis { }
+                waitedFrames++
+            }
             hasFinishedEntryUnfurl = true
             coverMorphProgress.animateTo(
                 targetValue = 0f,
                 animationSpec = tween(
-                    durationMillis = 560,
+                    durationMillis = 500,
                     easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
                 )
             )
@@ -248,19 +256,20 @@ internal fun ListenNowPlayingOverlay(
 
     val dragProgress = (dragOffsetY.value / (containerHeightPx * 0.45f).coerceAtLeast(320f)).coerceIn(0f, 1f)
     val morphT = coverMorphProgress.value.coerceIn(0f, 1f)
-    val backdropAlpha = (1f - morphT * 1.18f).coerceIn(0f, 1f)
-    val chromeAlpha = (1f - morphT * 1.85f).coerceIn(0f, 1f)
+    val backdropAlpha = (1f - morphT * 1.15f).coerceIn(0f, 1f)
+    val chromeAlpha = (1f - morphT * 3.4f).coerceIn(0f, 1f)
 
     BackHandler {
         if (surfaceMode != NowPlayingSurfaceMode.ARTWORK) {
             surfaceMode = NowPlayingSurfaceMode.ARTWORK
-        } else {
+        } else if (!isMorphCollapsing) {
+            isMorphCollapsing = true
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             scope.launch {
                 coverMorphProgress.animateTo(
                     targetValue = 1f,
                     animationSpec = tween(
-                        durationMillis = 480,
+                        durationMillis = 440,
                         easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
                     )
                 )
@@ -364,16 +373,17 @@ internal fun ListenNowPlayingOverlay(
                 }
             }
 
-            if (isDraggingMorph) {
+            if (isDraggingMorph && !isMorphCollapsing) {
                 val vy = velocityTracker.calculateVelocity().y
                 val currentMorph = coverMorphProgress.value
                 if (currentMorph > 0.18f || (vy > 520f && currentMorph > 0.04f)) {
+                    isMorphCollapsing = true
                     scope.launch {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         coverMorphProgress.animateTo(
                             targetValue = 1f,
                             animationSpec = tween(
-                                durationMillis = 440,
+                                durationMillis = 420,
                                 easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
                             )
                         )
@@ -531,6 +541,7 @@ internal fun ListenNowPlayingOverlay(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .zIndex(if (morphT > 0.001f) 20f else 0f)
                 .stableStatusBarsPadding()
                 .navigationBarsPadding()
                 .widthIn(max = 600.dp)
@@ -556,15 +567,18 @@ internal fun ListenNowPlayingOverlay(
                     ) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         if (surfaceMode == NowPlayingSurfaceMode.ARTWORK) {
-                            scope.launch {
-                                coverMorphProgress.animateTo(
-                                    targetValue = 1f,
-                                    animationSpec = tween(
-                                        durationMillis = 480,
-                                        easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                            if (!isMorphCollapsing) {
+                                isMorphCollapsing = true
+                                scope.launch {
+                                    coverMorphProgress.animateTo(
+                                        targetValue = 1f,
+                                        animationSpec = tween(
+                                            durationMillis = 440,
+                                            easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                                        )
                                     )
-                                )
-                                onCollapseByMorph()
+                                    onCollapseByMorph()
+                                }
                             }
                         } else {
                             onCollapse()
@@ -622,7 +636,7 @@ internal fun ListenNowPlayingOverlay(
                     ) + scaleOut(
                         targetScale = 0.97f,
                         animationSpec = tween(160, easing = FastOutLinearInEasing)
-                    ))
+                    )) using SizeTransform(clip = false)
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -913,16 +927,15 @@ private fun VortexMorphCanvasOverlay(
         val localStart = startCenter - rootOrigin
         val localEnd = endCenter - rootOrigin
         val discHead = computeVortexArcPoint(localStart, localEnd, tCurve)
-        val discRadiusPx = lerpFloat(startWidthPx * 0.5f, 30.dp.toPx(), tCurve)
+        val discRadiusPx = lerpFloat(startWidthPx * 0.5f, 31.dp.toPx(), tCurve)
 
-        // 1. Dynamic radial aurora aura following the flying disc
-        val haloRadius = (discRadiusPx * 2.8f).coerceAtLeast(90.dp.toPx())
+        // 1. Soft radial aurora aura behind the flying disc
+        val haloRadius = (discRadiusPx * 2.1f).coerceAtLeast(72.dp.toPx())
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    accentCyan.copy(alpha = (0.36f * flightPeak).coerceIn(0f, 0.5f)),
-                    palette.vibrantPrimary.copy(alpha = (0.24f * flightPeak).coerceIn(0f, 0.4f)),
-                    palette.vibrantSecondary.copy(alpha = (0.12f * flightPeak).coerceIn(0f, 0.3f)),
+                    accentCyan.copy(alpha = (0.28f * flightPeak).coerceIn(0f, 0.4f)),
+                    palette.vibrantPrimary.copy(alpha = (0.18f * flightPeak).coerceIn(0f, 0.3f)),
                     Color.Transparent
                 ),
                 center = discHead,
@@ -932,92 +945,59 @@ private fun VortexMorphCanvasOverlay(
             center = discHead
         )
 
-        // 2. Luminous tapered Bezier comet ribbon trailing behind the flying disc
-        val trailSteps = 18
-        val trailSpan = 0.36f
+        // 2. Razor-sharp tapered luminous Bezier arc ribbon trailing cleanly behind the disc
+        val trailSteps = 16
+        val trailSpan = 0.28f
         for (i in 0 until trailSteps) {
-            val f0 = (i.toFloat() / trailSteps)
-            val f1 = ((i + 1).toFloat() / trailSteps)
+            val f0 = i.toFloat() / trailSteps
+            val f1 = (i + 1).toFloat() / trailSteps
             val t0 = (tCurve - trailSpan * (1f - f0)).coerceIn(0f, 1f)
             val t1 = (tCurve - trailSpan * (1f - f1)).coerceIn(0f, 1f)
             if (t1 <= t0) continue
             val p0 = computeVortexArcPoint(localStart, localEnd, t0)
             val p1 = computeVortexArcPoint(localStart, localEnd, t1)
-            val segAlpha = (f1 * f1 * 0.65f * flightPeak).coerceIn(0f, 0.7f)
-            val segWidth = lerpFloat(2.dp.toPx(), 18.dp.toPx(), f1) * (0.45f + 0.55f * flightPeak)
+            val coreAlpha = (f1 * f1 * 0.62f * flightPeak).coerceIn(0f, 0.65f)
+            val glowAlpha = (f1 * f1 * 0.18f * flightPeak).coerceIn(0f, 0.22f)
+            drawLine(
+                color = palette.vibrantPrimary.copy(alpha = glowAlpha),
+                start = p0,
+                end = p1,
+                strokeWidth = lerpFloat(2.dp.toPx(), 11.dp.toPx(), f1),
+                cap = StrokeCap.Round
+            )
             drawLine(
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        palette.vibrantSecondary.copy(alpha = segAlpha * 0.6f),
-                        accentCyan.copy(alpha = segAlpha)
+                        palette.vibrantSecondary.copy(alpha = coreAlpha * 0.5f),
+                        accentCyan.copy(alpha = coreAlpha)
                     ),
                     start = p0,
                     end = p1
                 ),
                 start = p0,
                 end = p1,
-                strokeWidth = segWidth,
+                strokeWidth = lerpFloat(1.dp.toPx(), 4.5.dp.toPx(), f1),
                 cap = StrokeCap.Round
             )
         }
 
-        // 3. Strobe afterimage echo rings trailing behind the disc
-        val echoOffsets = listOf(0.075f, 0.15f, 0.23f)
-        echoOffsets.forEachIndexed { idx, offset ->
-            val echoT = (tCurve - offset).coerceIn(0f, 1f)
-            if (echoT > 0.01f && echoT < tCurve - 0.01f) {
-                val echoCenter = computeVortexArcPoint(localStart, localEnd, echoT)
-                val echoRadius = lerpFloat(startWidthPx * 0.45f, 28.dp.toPx(), echoT) * (1f - idx * 0.12f)
-                val echoAlpha = (0.34f - idx * 0.09f) * flightPeak
-                drawCircle(
-                    color = if (idx % 2 == 0) accentCyan.copy(alpha = echoAlpha) else palette.vibrantPrimary.copy(alpha = echoAlpha),
-                    radius = echoRadius,
-                    center = echoCenter,
-                    style = Stroke(width = (2.2.dp.toPx() * (1f - idx * 0.25f)).coerceAtLeast(1f))
-                )
-            }
-        }
-
-        // 4. Orbiting sonic spark vortex spiraling inward as the cover compresses into the disc
-        val particleCount = 14
-        val maxOrbit = lerpFloat(startWidthPx * 0.68f, 38.dp.toPx(), morphProgress)
+        // 3. Delicate trailing starlight sparks in the wake (behind the disc, never covering it)
+        val particleCount = 8
         for (i in 0 until particleCount) {
-            val baseAngle = (i.toFloat() / particleCount) * (2f * PI.toFloat())
-            val spinDirection = if (isPlaying) 1f else 0.5f
-            val angle = baseAngle + morphProgress * 9.5f * spinDirection + (i % 3) * 0.4f
-            val spiralDist = maxOrbit * (0.62f + 0.38f * ((i % 4) / 3f)) * (1f - morphProgress * 0.35f)
-            val px = discHead.x + cos(angle) * spiralDist
-            val py = discHead.y + sin(angle) * spiralDist
-            val sparkAlpha = (0.85f * flightPeak * (0.5f + 0.5f * ((i % 2)))).coerceIn(0f, 0.9f)
-            val sparkSize = (2.dp.toPx() + (i % 3) * 1.3.dp.toPx()) * (0.6f + 0.6f * flightPeak)
+            val lag = 0.06f + (i / particleCount.toFloat()) * 0.22f
+            val pt = (tCurve - lag).coerceIn(0f, 1f)
+            if (pt <= 0.01f || pt >= tCurve - 0.02f) continue
+            val anchor = computeVortexArcPoint(localStart, localEnd, pt)
+            val waveAngle = i * 1.9f + morphProgress * (if (isPlaying) 7f else 3f)
+            val lateralSpread = (6.dp.toPx() + (i % 3) * 5.dp.toPx()) * flightPeak
+            val px = anchor.x + cos(waveAngle) * lateralSpread
+            val py = anchor.y + sin(waveAngle) * lateralSpread
+            val sparkAlpha = (0.78f * flightPeak * (1f - i / (particleCount + 1f))).coerceIn(0f, 0.85f)
+            val sparkRadius = (1.4.dp.toPx() + (i % 2) * 0.9.dp.toPx()) * (0.5f + 0.5f * flightPeak)
             drawCircle(
-                color = when (i % 3) {
-                    0 -> accentCyan.copy(alpha = sparkAlpha)
-                    1 -> palette.glowHighlight.copy(alpha = sparkAlpha)
-                    else -> palette.vibrantSecondary.copy(alpha = sparkAlpha)
-                },
-                radius = sparkSize,
+                color = if (i % 2 == 0) accentCyan.copy(alpha = sparkAlpha) else palette.glowHighlight.copy(alpha = sparkAlpha),
+                radius = sparkRadius,
                 center = Offset(px, py)
-            )
-        }
-
-        // 5. Magnetic dock shockwave rings bursting at the target slot near touchdown
-        if (morphProgress > 0.70f) {
-            val dockPulse = ((morphProgress - 0.70f) / 0.30f).coerceIn(0f, 1f)
-            val ring1Radius = lerpFloat(26.dp.toPx(), 78.dp.toPx(), dockPulse)
-            val ring2Radius = lerpFloat(22.dp.toPx(), 54.dp.toPx(), dockPulse)
-            val ringAlpha = (1f - dockPulse * 0.55f) * 0.78f
-            drawCircle(
-                color = accentCyan.copy(alpha = ringAlpha),
-                radius = ring1Radius,
-                center = localEnd,
-                style = Stroke(width = lerpFloat(3.5.dp.toPx(), 1.dp.toPx(), dockPulse))
-            )
-            drawCircle(
-                color = palette.vibrantSecondary.copy(alpha = ringAlpha * 0.75f),
-                radius = ring2Radius,
-                center = localEnd,
-                style = Stroke(width = lerpFloat(2.dp.toPx(), 0.8.dp.toPx(), dockPulse))
             )
         }
     }
@@ -1070,7 +1050,7 @@ private fun ArtworkCenterStage(
     val restBounds = restCoverBounds
     val restWidthPx = restBounds?.width?.takeIf { it > 1f } ?: with(density) { 300.dp.toPx() }
     val restSizeDp = with(density) { restWidthPx.toDp() }.coerceAtLeast(120.dp)
-    val targetDiscPx = with(density) { 60.dp.toPx() }
+    val targetDiscPx = with(density) { 62.dp.toPx() }
     val targetScale = (targetDiscPx / restWidthPx).coerceIn(0.12f, 0.45f)
 
     val curvedPoint = if (restBounds != null && effectiveTargetCenterInRoot != null) {
@@ -1085,17 +1065,17 @@ private fun ArtworkCenterStage(
         curvedPoint.y - restBounds.center.y
     } else 0f
 
-    val activeScale = coverScale + (targetScale - coverScale) * tCurve
+    val launchPop = 1f + 0.035f * sin(circleT * PI).toFloat().coerceIn(0f, 1f)
+    val activeScale = (coverScale + (targetScale - coverScale) * tCurve) * launchPop
     val morphCornerDp = lerp(16.dp, restSizeDp / 2f, circleT)
     val artShape = RoundedCornerShape(morphCornerDp)
 
-    // 3D perspective banking & gyroscopic vinyl acceleration
-    val tiltXDeg = -18f * flightArcPeak
-    val tiltYDeg = (if (isRtl) -24f else 24f) * flightArcPeak
-    val vinylSpinDeg = (if (isPlaying) 1f else 0.55f) * (morphProgress * 210f + morphProgress * morphProgress * 240f)
-    val vinylOverlayAlpha = ((circleT - 0.16f) / 0.84f).coerceIn(0f, 1f)
-    val dockGlyphAlpha = ((morphProgress - 0.58f) / 0.42f).coerceIn(0f, 1f)
-    val glowFade = (1f - morphProgress * 1.7f).coerceIn(0f, 1f)
+    // 3D spatial tilt + crisp vinyl rotation
+    val tiltXDeg = -14f * flightArcPeak
+    val tiltYDeg = (if (isRtl) -20f else 20f) * flightArcPeak
+    val vinylSpinDeg = (if (isPlaying) 1f else 0.5f) * (morphProgress * 180f + morphProgress * morphProgress * 180f)
+    val vinylRimAlpha = ((circleT - 0.18f) / 0.82f).coerceIn(0f, 1f)
+    val glowFade = (1f - morphProgress * 1.9f).coerceIn(0f, 1f)
     val coverAlpha = if (hideUntilEntryGeometryReady && restBounds == null) 0f else 1f
 
     Column(
@@ -1121,7 +1101,7 @@ private fun ArtworkCenterStage(
                 .then(coverGestureModifier),
             contentAlignment = Alignment.Center
         ) {
-            // Subtle aura glow behind cover (fades out as cover transforms into floating side disc)
+            // Subtle aura glow behind cover (fades out cleanly as cover launches)
             if (glowFade > 0.01f && coverAlpha > 0f) {
                 Box(
                     modifier = Modifier
@@ -1135,7 +1115,7 @@ private fun ArtworkCenterStage(
                 )
             }
 
-            // 3D Spatial Vinyl Vortex Cover -> morphs into glowing spinning mini-disc
+            // 3D Spatial Vinyl Cover -> morphs cleanly into glowing spinning mini-disc
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1151,7 +1131,7 @@ private fun ArtworkCenterStage(
                         cameraDistance = 14f * density.density
                     }
                     .shadow(
-                        elevation = lerp(coverShadow, 18.dp, morphProgress),
+                        elevation = lerp(coverShadow, 16.dp, morphProgress),
                         shape = artShape,
                         ambientColor = accentCyan,
                         spotColor = palette.deepShadowTint
@@ -1161,43 +1141,20 @@ private fun ArtworkCenterStage(
             ) {
                 TrackArtworkImage(track = currentTrack, coverBitmap = coverBitmap)
 
-                // Authentic vinyl grooves, metallic sheen & iridescent neon rim emerging during morph
-                if (vinylOverlayAlpha > 0.01f) {
+                // Clean iridescent neon orbital rim + minimal vinyl spindle dot (zero art clutter)
+                if (vinylRimAlpha > 0.01f) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val rMax = size.minDimension * 0.5f
                         val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                        val grooveFactors = floatArrayOf(0.86f, 0.74f, 0.62f, 0.49f)
-                        for (factor in grooveFactors) {
-                            drawCircle(
-                                color = Color.White.copy(alpha = 0.20f * vinylOverlayAlpha),
-                                radius = rMax * factor,
-                                center = center,
-                                style = Stroke(width = (1.6f / activeScale.coerceAtLeast(0.18f)).dp.toPx() * 0.35f)
-                            )
-                        }
+                        val rimWidth = (2.4f / activeScale.coerceAtLeast(0.18f)).dp.toPx()
 
-                        // Diagonal glossy disc reflection
-                        drawRect(
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color.White.copy(alpha = 0.24f * vinylOverlayAlpha),
-                                    Color.Transparent
-                                ),
-                                start = Offset(0f, 0f),
-                                end = Offset(size.width, size.height)
-                            )
-                        )
-
-                        // Iridescent orbital outer ring matching FloatingMiniPlayerCircleButton border
-                        val rimWidth = (2.2f / activeScale.coerceAtLeast(0.18f)).dp.toPx()
                         drawCircle(
                             brush = Brush.sweepGradient(
                                 colors = listOf(
-                                    accentCyan.copy(alpha = vinylOverlayAlpha),
-                                    palette.vibrantPrimary.copy(alpha = vinylOverlayAlpha),
-                                    palette.vibrantSecondary.copy(alpha = vinylOverlayAlpha),
-                                    accentCyan.copy(alpha = vinylOverlayAlpha)
+                                    accentCyan.copy(alpha = vinylRimAlpha),
+                                    palette.vibrantPrimary.copy(alpha = vinylRimAlpha),
+                                    palette.vibrantSecondary.copy(alpha = vinylRimAlpha),
+                                    accentCyan.copy(alpha = vinylRimAlpha)
                                 ),
                                 center = center
                             ),
@@ -1205,34 +1162,21 @@ private fun ArtworkCenterStage(
                             center = center,
                             style = Stroke(width = rimWidth)
                         )
-                    }
-                }
 
-                // Cross-fade dark center vignette + Equalizer/Note glyph at final dock arrival
-                if (dockGlyphAlpha > 0.01f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                rotationZ = -vinylSpinDeg
-                                alpha = dockGlyphAlpha
-                            }
-                            .background(
-                                Brush.radialGradient(
-                                    colors = listOf(
-                                        Color.Black.copy(alpha = 0.58f),
-                                        Color.Black.copy(alpha = 0.22f)
-                                    )
-                                )
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Default.GraphicEq else Icons.Rounded.MusicNote,
-                            contentDescription = null,
-                            tint = if (isPlaying) accentCyan else Color.White,
-                            modifier = Modifier.size((26f / targetScale.coerceAtLeast(0.15f)).dp)
-                        )
+                        val spindleAlpha = ((vinylRimAlpha - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                        if (spindleAlpha > 0.01f) {
+                            drawCircle(
+                                color = Color(0xFF0E131D).copy(alpha = 0.86f * spindleAlpha),
+                                radius = rMax * 0.14f,
+                                center = center
+                            )
+                            drawCircle(
+                                color = accentCyan.copy(alpha = 0.9f * spindleAlpha),
+                                radius = rMax * 0.14f,
+                                center = center,
+                                style = Stroke(width = rimWidth * 0.65f)
+                            )
+                        }
                     }
                 }
             }

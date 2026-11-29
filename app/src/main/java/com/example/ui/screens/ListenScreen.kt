@@ -402,11 +402,15 @@ fun ListenScreen(
         AnimatedVisibility(
             visible = !showFullNowPlaying,
             enter = if (skipNextFullPlayerExitAnim) {
-                fadeIn(animationSpec = tween(90))
+                EnterTransition.None
             } else {
                 fadeIn(animationSpec = tween(200)) + scaleIn(initialScale = 0.85f)
             },
-            exit = fadeOut(animationSpec = tween(160)) + scaleOut(targetScale = 0.85f),
+            exit = if (launchFromMiniDisc) {
+                ExitTransition.None
+            } else {
+                fadeOut(animationSpec = tween(160)) + scaleOut(targetScale = 0.85f)
+            },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .widthIn(max = 640.dp)
@@ -416,28 +420,30 @@ fun ListenScreen(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.BottomEnd
             ) {
-                FloatingMiniPlayerCircleButton(
-                    track = currentTrack,
-                    isPlaying = isPlaying,
-                    isArabic = isArabic,
-                    dockImpulseNonce = morphDockImpulseNonce,
-                    onOpenFullPlayer = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        launchFromMiniDisc = miniPlayerCenterInRoot != null
-                        showFullNowPlaying = true
-                    },
-                    modifier = Modifier
-                        .padding(
-                            end = 20.dp,
-                            bottom = bottomDockPadding + 14.dp
-                        )
-                        .onGloballyPositioned { coords ->
+                Box(
+                    modifier = Modifier.padding(
+                        end = 16.dp,
+                        bottom = bottomDockPadding + 10.dp
+                    )
+                ) {
+                    FloatingMiniPlayerCircleButton(
+                        track = currentTrack,
+                        isPlaying = isPlaying,
+                        isArabic = isArabic,
+                        dockImpulseNonce = morphDockImpulseNonce,
+                        onOpenFullPlayer = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            launchFromMiniDisc = miniPlayerCenterInRoot != null
+                            showFullNowPlaying = true
+                        },
+                        modifier = Modifier.onGloballyPositioned { coords ->
                             val bounds = coords.boundsInRoot()
                             if (bounds.width > 10f && bounds.height > 10f) {
                                 miniPlayerCenterInRoot = bounds.center
                             }
                         }
-                )
+                    )
+                }
             }
         }
 

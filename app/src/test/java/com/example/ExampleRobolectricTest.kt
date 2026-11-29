@@ -181,4 +181,23 @@ class ExampleRobolectricTest {
     repo.saveLocalMusicSortOrder("DURATION")
     assertEquals("DURATION", repo.getLocalMusicSortOrder())
   }
+
+  @Test
+  fun `verify short last played key persists across repository reads`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = com.example.data.preferences.StreakPreferencesRepository.getInstance(context)
+    val savedKey = repo.setShortLastPlayedKey(
+      id = "device_vid_42_5",
+      uriString = "content://media/external/video/media/42"
+    )
+    assertEquals("uri:content://media/external/video/media/42", savedKey)
+    assertEquals(savedKey, repo.getShortLastPlayedKey())
+
+    val nextKey = repo.setShortLastPlayedKey(
+      id = "device_vid_99_6",
+      uriString = "content://media/external/video/media/99"
+    )
+    assertEquals("uri:content://media/external/video/media/99", repo.getShortLastPlayedKey())
+    assertEquals(nextKey, repo.getShortLastPlayedKey())
+  }
 }

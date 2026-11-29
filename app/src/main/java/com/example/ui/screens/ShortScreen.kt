@@ -123,6 +123,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -138,6 +141,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
@@ -240,75 +244,35 @@ fun ShortScreen(
     }
 
     val allEligibleShorts = remember { mutableStateListOf<LocalDeviceVideo>() }
-    val randomUnwatchedFeed = remember { mutableStateListOf<LocalDeviceVideo>() }
     val thumbnailBitmaps = remember { mutableStateMapOf<String, ImageBitmap>() }
     var activeThumbJob by remember { mutableStateOf<Job?>(null) }
 
     var likedVideoKeys by remember { mutableStateOf(prefsRepo.getShortLikedVideoKeys()) }
     var savedVideoKeys by remember { mutableStateOf(prefsRepo.getShortSavedVideoKeys()) }
-    var watchedCycleKeys by remember { mutableStateOf(prefsRepo.getShortWatchedCycleKeys()) }
     var lastPlayedShortKey by remember { mutableStateOf(prefsRepo.getShortLastPlayedKey()) }
     var pendingScrollTarget by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var isAutoScrollEnabled by remember { mutableStateOf(prefsRepo.isShortAutoScrollEnabled()) }
     var autoAdvanceTrigger by remember { mutableIntStateOf(0) }
 
-    val rebuildRandomUnwatchedFeed: (List<LocalDeviceVideo>, Boolean) -> Unit = { sourceVideos, resetPage ->
-        val strictShorts = sourceVideos
-            .filter { it.isEligibleShortVideo() }
-            .distinctBy { it.uriString ?: it.id }
-
-        if (strictShorts.isEmpty()) {
-            randomUnwatchedFeed.clear()
+    val resolveLastPlayedIndex: (List<LocalDeviceVideo>) -> Int = { videos ->
+        val savedKey = lastPlayedShortKey ?: prefsRepo.getShortLastPlayedKey()
+        if (videos.isEmpty() || savedKey.isNullOrBlank()) {
+            0
         } else {
-            val watchedSet = prefsRepo.getShortWatchedCycleKeys()
-            val historyOrder = prefsRepo.getShortWatchedHistoryOrder()
-            val byKey = strictShorts.associateBy { prefsRepo.canonicalVideoKey(it.id, it.uriString) }
-            val watchedHistoryOrdered = buildList {
-                val seen = mutableSetOf<String>()
-                for (k in historyOrder) {
-                    if (k in watchedSet && seen.add(k)) {
-                        byKey[k]?.let { add(it) }
-                    }
-                }
-                for (vid in strictShorts) {
-                    val k = prefsRepo.canonicalVideoKey(vid.id, vid.uriString)
-                    if (k in watchedSet && seen.add(k)) {
-                        add(vid)
-                    }
-                }
-            }
-            val unwatched = strictShorts.filter { vid ->
-                prefsRepo.canonicalVideoKey(vid.id, vid.uriString) !in watchedSet
-            }
-
-            val targetPageIndex: Int
-            val nextFeed = if (unwatched.isNotEmpty()) {
-                // Keep all previously watched videos stacked before the next random unwatched videos
-                // so swiping back/up ALWAYS lets the user revisit passed videos until all are finished.
-                targetPageIndex = watchedHistoryOrdered.size
-                watchedHistoryOrdered + unwatched.shuffled()
-            } else {
-                // User finished all available videos -> start a fresh random round and avoid repeating the last video first
-                watchedCycleKeys = prefsRepo.resetShortWatchedCycle()
-                val shuffled = strictShorts.shuffled()
-                val lastKey = lastPlayedShortKey ?: prefsRepo.getShortLastPlayedKey()
-                targetPageIndex = 0
-                if (shuffled.size > 1 && lastKey != null &&
-                    prefsRepo.canonicalVideoKey(shuffled.first().id, shuffled.first().uriString) == lastKey
-                ) {
-                    shuffled.drop(1) + shuffled.first()
-                } else {
-                    shuffled
-                }
-            }
-
-            randomUnwatchedFeed.clear()
-            randomUnwatchedFeed.addAll(nextFeed)
-            if (resetPage && nextFeed.isNotEmpty()) {
-                val prevNonce = pendingScrollTarget?.first ?: 0
-                pendingScrollTarget = (prevNonce + 1) to targetPageIndex.coerceIn(0, nextFeed.lastIndex)
-            }
+            videos.indexOfFirst {
+                prefsRepo.canonicalVideoKey(it.id, it.uriString) == savedKey
+            }.takeIf { it >= 0 } ?: 0
         }
+    }
+
+    val switchToAllAndResume: () -> Unit = {
+        val strictShorts = allEligibleShorts.filter { it.isEligibleShortVideo() }
+        if (strictShorts.isNotEmpty()) {
+            val resumeIdx = resolveLastPlayedIndex(strictShorts)
+            val prevNonce = pendingScrollTarget?.first ?: 0
+            pendingScrollTarget = (prevNonce + 1) to resumeIdx
+        }
+        activeFilter = ShortFeedFilter.ALL
     }
 
     val launchThumbExtraction: (List<LocalDeviceVideo>) -> Unit = { targets ->
@@ -360,11 +324,15 @@ fun ShortScreen(
                 }
             }
             thumbnailBitmaps.putAll(cachedThumbs)
+            if (combined.isNotEmpty() && activeFilter == ShortFeedFilter.ALL) {
+                val resumeIndex = resolveLastPlayedIndex(combined)
+                val prevNonce = pendingScrollTarget?.first ?: 0
+                pendingScrollTarget = (prevNonce + 1) to resumeIndex.coerceIn(0, combined.lastIndex)
+            }
             allEligibleShorts.clear()
             allEligibleShorts.addAll(combined)
-            rebuildRandomUnwatchedFeed(combined, true)
             isScanning = false
-            launchThumbExtraction(randomUnwatchedFeed.toList().ifEmpty { combined })
+            launchThumbExtraction(combined)
         }
     }
 
@@ -392,7 +360,6 @@ fun ShortScreen(
                 for (vid in eligible) {
                     if (allEligibleShorts.none { it.uriString == vid.uriString }) {
                         allEligibleShorts.add(0, vid)
-                        randomUnwatchedFeed.add(0, vid)
                         addedCount++
                     }
                 }
@@ -412,23 +379,16 @@ fun ShortScreen(
         }
     }
 
-    // Filter feed according to selected chip (All uses non-repeating random unwatched cycle)
+    // Sequential feed from first video to last video (or filtered subsets)
     val displayedVideos = remember(
         allEligibleShorts.toList(),
-        randomUnwatchedFeed.toList(),
         activeFilter,
         savedVideoKeys,
         likedVideoKeys
     ) {
         val strictShorts = allEligibleShorts.filter { it.isEligibleShortVideo() }
         when (activeFilter) {
-            ShortFeedFilter.ALL -> {
-                if (randomUnwatchedFeed.isNotEmpty()) {
-                    randomUnwatchedFeed.filter { it.isEligibleShortVideo() }
-                } else {
-                    strictShorts
-                }
-            }
+            ShortFeedFilter.ALL -> strictShorts
             ShortFeedFilter.SAVED -> {
                 val savedSet = savedVideoKeys.toSet()
                 strictShorts.filter { vid ->
@@ -440,13 +400,6 @@ fun ShortScreen(
                     likedVideoKeys.contains(prefsRepo.canonicalVideoKey(vid.id, vid.uriString))
                 }
             }
-        }
-    }
-
-    val unwatchedRemainingCount = remember(allEligibleShorts.toList(), watchedCycleKeys) {
-        allEligibleShorts.count { vid ->
-            vid.isEligibleShortVideo() &&
-                prefsRepo.canonicalVideoKey(vid.id, vid.uriString) !in watchedCycleKeys
         }
     }
 
@@ -520,7 +473,6 @@ fun ShortScreen(
                         val badUri = activeLoadedUri
                         if (!badUri.isNullOrBlank()) {
                             allEligibleShorts.removeAll { it.uriString == badUri }
-                            randomUnwatchedFeed.removeAll { it.uriString == badUri }
                             activeLoadedUri = null
                         }
                         exoPlayer.stop()
@@ -541,7 +493,6 @@ fun ShortScreen(
                     val dispH = if (rot == 90 || rot == 270) videoSize.width else videoSize.height
                     if (dispH <= dispW) {
                         allEligibleShorts.removeAll { it.uriString == badUri }
-                        randomUnwatchedFeed.removeAll { it.uriString == badUri }
                         activeLoadedUri = null
                         exoPlayer.stop()
                     }
@@ -565,10 +516,11 @@ fun ShortScreen(
         pageCount = { displayedVideos.size }
     )
 
-    LaunchedEffect(pendingScrollTarget) {
+    LaunchedEffect(pendingScrollTarget, displayedVideos.size) {
         val target = pendingScrollTarget
         if (target != null && displayedVideos.isNotEmpty()) {
             pagerState.scrollToPage(target.second.coerceIn(0, displayedVideos.lastIndex))
+            pendingScrollTarget = null
         }
     }
 
@@ -582,6 +534,7 @@ fun ShortScreen(
     val settledVideo = displayedVideos.getOrNull(pagerState.settledPage)
     val shouldPlayNow = isActiveTab &&
         isLifecycleResumed &&
+        pendingScrollTarget == null &&
         ((!isUserPaused && !isLongPressPaused) || isSpeedBoost2x) &&
         settledVideo != null
 
@@ -602,6 +555,16 @@ fun ShortScreen(
         }
     }
 
+    val scrollToFirstFromEnd: suspend () -> Unit = {
+        if (displayedVideos.size > 1) {
+            if (displayedVideos.size <= 3) {
+                pagerState.animateScrollToPage(0)
+            } else {
+                pagerState.scrollToPage(0)
+            }
+        }
+    }
+
     LaunchedEffect(autoAdvanceTrigger) {
         if (autoAdvanceTrigger > 0 &&
             isAutoScrollEnabled &&
@@ -615,20 +578,20 @@ fun ShortScreen(
             val current = pagerState.settledPage
             if (current < displayedVideos.lastIndex) {
                 pagerState.animateScrollToPage(current + 1)
-            } else if (activeFilter == ShortFeedFilter.ALL && allEligibleShorts.size > 1) {
-                rebuildRandomUnwatchedFeed(allEligibleShorts.toList(), true)
             } else {
-                pagerState.animateScrollToPage(0)
+                scrollToFirstFromEnd()
             }
         }
     }
 
-    // Mark active settled video as watched in the no-repeat random cycle
-    LaunchedEffect(isActiveTab, settledVideo?.id, settledVideo?.uriString) {
-        if (isActiveTab && settledVideo != null) {
-            val key = prefsRepo.canonicalVideoKey(settledVideo.id, settledVideo.uriString)
-            watchedCycleKeys = prefsRepo.markShortWatchedInCycle(settledVideo.id, settledVideo.uriString)
-            lastPlayedShortKey = key
+    // Remember last watched Short video so re-entering resumes from exact spot
+    LaunchedEffect(isActiveTab, activeFilter, pendingScrollTarget, settledVideo?.id, settledVideo?.uriString) {
+        if (isActiveTab &&
+            activeFilter == ShortFeedFilter.ALL &&
+            pendingScrollTarget == null &&
+            settledVideo != null
+        ) {
+            lastPlayedShortKey = prefsRepo.setShortLastPlayedKey(settledVideo.id, settledVideo.uriString)
         }
     }
 
@@ -640,14 +603,18 @@ fun ShortScreen(
     }
 
     // Bind settled video URI to the shared ExoPlayer
-    LaunchedEffect(settledVideo?.uriString, isActiveTab) {
-        val targetUri = settledVideo?.uriString
-        if (!isActiveTab || targetUri.isNullOrBlank()) {
+    LaunchedEffect(settledVideo?.uriString, isActiveTab, pendingScrollTarget) {
+        if (!isActiveTab) {
             exoPlayer.pause()
-            if (!isActiveTab) {
-                hasRenderedFirstFrame = false
-                MediaPlaybackActivityBus.setVideoPlaying(false)
-            }
+            hasRenderedFirstFrame = false
+            MediaPlaybackActivityBus.setVideoPlaying(false)
+            return@LaunchedEffect
+        }
+        if (pendingScrollTarget != null) return@LaunchedEffect
+
+        val targetUri = settledVideo?.uriString
+        if (targetUri.isNullOrBlank()) {
+            exoPlayer.pause()
             return@LaunchedEffect
         }
         if (activeLoadedUri != targetUri) {
@@ -832,7 +799,7 @@ fun ShortScreen(
                     isArabic = isArabic,
                     activeFilter = activeFilter,
                     bottomBarPadding = bottomBarPadding,
-                    onSwitchToAll = { activeFilter = ShortFeedFilter.ALL },
+                    onSwitchToAll = switchToAllAndResume,
                     onRescan = { scanShortsJob() },
                     onPickVideos = {
                         visualMediaPickerLauncher.launch(
@@ -843,12 +810,53 @@ fun ShortScreen(
             }
 
             else -> {
+                var endOverscrollDragPx by remember { mutableFloatStateOf(0f) }
+                val wrapToStartNestedScroll = remember(displayedVideos.size) {
+                    object : NestedScrollConnection {
+                        override fun onPostScroll(
+                            consumed: Offset,
+                            available: Offset,
+                            source: NestedScrollSource
+                        ): Offset {
+                            if (source == NestedScrollSource.UserInput &&
+                                displayedVideos.size > 1 &&
+                                pagerState.settledPage == displayedVideos.lastIndex &&
+                                !pagerState.canScrollForward
+                            ) {
+                                if (available.y < 0f) {
+                                    endOverscrollDragPx += -available.y
+                                } else if (available.y > 0f) {
+                                    endOverscrollDragPx = 0f
+                                }
+                            } else {
+                                endOverscrollDragPx = 0f
+                            }
+                            return Offset.Zero
+                        }
+
+                        override suspend fun onPreFling(available: Velocity): Velocity {
+                            if (displayedVideos.size > 1 &&
+                                pagerState.settledPage == displayedVideos.lastIndex &&
+                                !pagerState.canScrollForward &&
+                                (available.y < -350f || endOverscrollDragPx > 120f)
+                            ) {
+                                endOverscrollDragPx = 0f
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                scrollToFirstFromEnd()
+                            } else {
+                                endOverscrollDragPx = 0f
+                            }
+                            return Velocity.Zero
+                        }
+                    }
+                }
                 VerticalPager(
                     state = pagerState,
                     beyondViewportPageCount = 1,
                     key = { index -> displayedVideos[index].uriString ?: displayedVideos[index].id },
                     modifier = Modifier
                         .fillMaxSize()
+                        .nestedScroll(wrapToStartNestedScroll)
                         .testTag("short_vertical_pager")
                 ) { pageIndex ->
                     val video = displayedVideos[pageIndex]
@@ -952,61 +960,6 @@ fun ShortScreen(
             }
         }
 
-        // Cycle completed pill when user reaches the last unwatched reel in ALL feed
-        val showNewRoundPill = activeFilter == ShortFeedFilter.ALL &&
-            !isChromeHidden &&
-            displayedVideos.isNotEmpty() &&
-            pagerState.settledPage == displayedVideos.lastIndex &&
-            allEligibleShorts.size > 1 &&
-            unwatchedRemainingCount == 0
-
-        AnimatedVisibility(
-            visible = showNewRoundPill,
-            enter = fadeIn(tween(260, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))) + scaleIn(initialScale = 0.92f),
-            exit = fadeOut(tween(220)) + scaleOut(targetScale = 0.92f),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .stableStatusBarsPadding()
-                .padding(top = 104.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = Color(0xFF141824).copy(alpha = 0.86f),
-                border = BorderStroke(1.dp, Color(0xFF00F2FE).copy(alpha = 0.55f)),
-                shadowElevation = 8.dp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        rebuildRandomUnwatchedFeed(allEligibleShorts.toList(), true)
-                    }
-                    .testTag("short_new_round_button")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = null,
-                        tint = Color(0xFF00F2FE),
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = if (isArabic) {
-                            "أكملت جميع الفيديوهات (${allEligibleShorts.size}) • جولة عشوائية جديدة"
-                        } else {
-                            "Watched all ${allEligibleShorts.size} videos • Start new random round"
-                        },
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-        }
-
         // Top Reels Floating Header (glides & fades smoothly in sync with pinch/Clear Screen like Instagram)
         if (chromeVisibility > 0.005f) {
             val topSlidePx = with(LocalDensity.current) { 28.dp.toPx() }
@@ -1031,7 +984,13 @@ fun ShortScreen(
                     isAutoScrollEnabled = isAutoScrollEnabled,
                     isScanning = isScanning,
                     interactionsEnabled = chromeVisibility > 0.4f,
-                    onSelectFilter = { activeFilter = it },
+                    onSelectFilter = { nextFilter ->
+                        if (nextFilter == ShortFeedFilter.ALL && activeFilter != ShortFeedFilter.ALL) {
+                            switchToAllAndResume()
+                        } else {
+                            activeFilter = nextFilter
+                        }
+                    },
                     onToggleMute = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         isMuted = !isMuted

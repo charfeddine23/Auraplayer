@@ -1,11 +1,15 @@
 package com.example.ui.screens
 
 import android.graphics.Bitmap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -81,6 +85,7 @@ import com.example.data.preferences.UserAudioPlaylist
 import com.example.data.util.LocalMediaScanner
 import com.example.ui.theme.aura
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.NumberFormat
 import java.util.Locale
@@ -787,6 +792,7 @@ internal fun FloatingMiniPlayerCircleButton(
     track: LocalAudioTrack,
     isPlaying: Boolean,
     isArabic: Boolean,
+    dockImpulseNonce: Int = 0,
     onOpenFullPlayer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -807,6 +813,35 @@ internal fun FloatingMiniPlayerCircleButton(
             }
         } else {
             null
+        }
+    }
+
+    val dockScale = remember { Animatable(1f) }
+    val dockRipple = remember { Animatable(0f) }
+
+    LaunchedEffect(dockImpulseNonce) {
+        if (dockImpulseNonce > 0) {
+            launch {
+                dockScale.snapTo(1.24f)
+                dockScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(
+                        dampingRatio = 0.52f,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                )
+            }
+            launch {
+                dockRipple.snapTo(0.01f)
+                dockRipple.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = 520,
+                        easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+                    )
+                )
+                dockRipple.snapTo(0f)
+            }
         }
     }
 
@@ -837,9 +872,31 @@ internal fun FloatingMiniPlayerCircleButton(
     }
 
     Box(
-        modifier = modifier,
+        modifier = modifier.graphicsLayer {
+            scaleX = dockScale.value
+            scaleY = dockScale.value
+        },
         contentAlignment = Alignment.Center
     ) {
+        val rippleProgress = dockRipple.value
+        if (rippleProgress > 0.005f) {
+            Canvas(modifier = Modifier.size(96.dp)) {
+                val outerRadius = (size.minDimension * 0.32f) + (size.minDimension * 0.36f * rippleProgress)
+                val innerRadius = (size.minDimension * 0.28f) + (size.minDimension * 0.24f * rippleProgress)
+                val fade = (1f - rippleProgress).coerceIn(0f, 1f)
+                drawCircle(
+                    color = aura.accentCyan.copy(alpha = fade * 0.72f),
+                    radius = outerRadius,
+                    style = Stroke(width = (3.5.dp.toPx() * fade).coerceAtLeast(0.8f))
+                )
+                drawCircle(
+                    color = aura.accentViolet.copy(alpha = fade * 0.55f),
+                    radius = innerRadius,
+                    style = Stroke(width = (2.dp.toPx() * fade).coerceAtLeast(0.6f))
+                )
+            }
+        }
+
         if (isPlaying) {
             Box(
                 modifier = Modifier

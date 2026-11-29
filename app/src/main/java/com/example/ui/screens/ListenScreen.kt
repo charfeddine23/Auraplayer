@@ -10,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -108,6 +109,8 @@ fun ListenScreen(
     var showFullNowPlaying by remember { mutableStateOf(false) }
     var miniPlayerCenterInRoot by remember { mutableStateOf<Offset?>(null) }
     var skipNextFullPlayerExitAnim by remember { mutableStateOf(false) }
+    var launchFromMiniDisc by remember { mutableStateOf(false) }
+    var morphDockImpulseNonce by remember { mutableIntStateOf(0) }
     var activeCollectionSheet by remember { mutableStateOf<LibraryCollectionSheetType?>(null) }
     var showProfileStudioSheet by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
@@ -179,6 +182,7 @@ fun ListenScreen(
                 toggleCurrentPlayPause()
             }
             onBeforeOpenFullPlayer()
+            launchFromMiniDisc = false
             showFullNowPlaying = true
         } else {
             playTrackObject(track)
@@ -240,6 +244,8 @@ fun ListenScreen(
     LaunchedEffect(showFullNowPlaying) {
         if (showFullNowPlaying) {
             skipNextFullPlayerExitAnim = false
+        } else {
+            launchFromMiniDisc = false
         }
         onFullPlayerVisibilityChange(showFullNowPlaying)
     }
@@ -414,8 +420,10 @@ fun ListenScreen(
                     track = currentTrack,
                     isPlaying = isPlaying,
                     isArabic = isArabic,
+                    dockImpulseNonce = morphDockImpulseNonce,
                     onOpenFullPlayer = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        launchFromMiniDisc = miniPlayerCenterInRoot != null
                         showFullNowPlaying = true
                     },
                     modifier = Modifier
@@ -436,15 +444,19 @@ fun ListenScreen(
         // Full-Screen Immersive Now Playing Overlay
         AnimatedVisibility(
             visible = showFullNowPlaying,
-            enter = slideInVertically(
-                animationSpec = spring(
-                    dampingRatio = 0.88f,
-                    stiffness = Spring.StiffnessMediumLow
-                ),
-                initialOffsetY = { it }
-            ) + fadeIn(
-                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
-            ),
+            enter = if (launchFromMiniDisc) {
+                EnterTransition.None
+            } else {
+                slideInVertically(
+                    animationSpec = spring(
+                        dampingRatio = 0.88f,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    initialOffsetY = { it }
+                ) + fadeIn(
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                )
+            },
             exit = if (skipNextFullPlayerExitAnim) {
                 ExitTransition.None
             } else {
@@ -471,9 +483,11 @@ fun ListenScreen(
                 lyricsState = currentLyricsState,
                 castDeviceName = castDeviceName,
                 miniPlayerTargetCenterInRoot = miniPlayerCenterInRoot,
+                entryFromMiniDisc = launchFromMiniDisc,
                 onCollapse = { showFullNowPlaying = false },
                 onCollapseByMorph = {
                     skipNextFullPlayerExitAnim = true
+                    morphDockImpulseNonce++
                     showFullNowPlaying = false
                 },
                 onSeekDrag = { pos ->

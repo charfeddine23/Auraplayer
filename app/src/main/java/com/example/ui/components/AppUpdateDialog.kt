@@ -66,6 +66,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.BuildConfig
 import com.example.data.update.AppUpdateChecker
 import com.example.data.update.AppUpdateInfo
+import com.example.data.update.InAppUpdateDownloadState
 import com.example.data.update.PlayInAppUpdateUiState
 import com.example.data.update.PlayUpdateCheckOutcome
 import com.example.ui.theme.aura
@@ -81,13 +82,14 @@ private enum class UpdateModalPhase {
 
 /**
  * Floating, compact modal App Update Dialog that notifies the user of new releases
- * and safely opens the official release page in the system browser (Google Play Protect compliant).
+ * and downloads the release APK directly inside the app with live progress.
  */
 @Composable
 fun AppUpdateDialog(
     updateInfo: AppUpdateInfo,
     isArabic: Boolean = true,
     playUpdateState: PlayInAppUpdateUiState = PlayInAppUpdateUiState(),
+    githubDownloadState: InAppUpdateDownloadState = InAppUpdateDownloadState(),
     onStartInAppUpdate: (suspend () -> PlayUpdateCheckOutcome)? = null,
     onCompleteInAppUpdate: () -> Unit = {},
     onDismiss: () -> Unit
@@ -105,18 +107,6 @@ fun AppUpdateDialog(
         AppUpdateChecker.cleanupLegacyUpdateCache(context)
     }
 
-    LaunchedEffect(playUpdateState) {
-        when {
-            playUpdateState.isDownloading -> phase = UpdateModalPhase.DOWNLOADING
-            playUpdateState.isDownloadedReadyToInstall -> phase = UpdateModalPhase.READY_TO_INSTALL
-            playUpdateState.isInstalling -> phase = UpdateModalPhase.INSTALLING
-            !playUpdateState.lastErrorMessage.isNullOrBlank() -> {
-                errorMessage = playUpdateState.lastErrorMessage
-                phase = UpdateModalPhase.ERROR
-            }
-        }
-    }
-
     val openOfficialReleasePage: () -> Unit = {
         val opened = AppUpdateChecker.openReleasePage(context, updateInfo.releasePageUrl)
         if (opened) {
@@ -131,9 +121,60 @@ fun AppUpdateDialog(
         }
     }
 
+    LaunchedEffect(playUpdateState, githubDownloadState) {
+        when {
+            githubDownloadState.isDownloading -> {
+                phase = UpdateModalPhase.DOWNLOADING
+                errorMessage = null
+            }
+            githubDownloadState.isDownloadedReady -> {
+                phase = UpdateModalPhase.READY_TO_INSTALL
+                errorMessage = null
+            }
+            !githubDownloadState.errorMessage.isNullOrBlank() -> {
+                if (githubDownloadState.errorMessage == "NO_DIRECT_APK_ASSET") {
+                    if (onStartInAppUpdate != null) {
+                        val outcome = onStartInAppUpdate()
+                        when (outcome) {
+                            PlayUpdateCheckOutcome.StartedInAppFlow -> onDismiss()
+                            PlayUpdateCheckOutcome.ReadyToInstall -> {
+                                phase = UpdateModalPhase.READY_TO_INSTALL
+                                onCompleteInAppUpdate()
+                            }
+                            else -> {
+                                errorMessage = if (isArabic) {
+                                    "لا يوجد ملف APK مرفق في هذا الإصدار على GitHub. يمكنك فتح صفحة الإصدار مباشرة."
+                                } else {
+                                    "No direct APK file attached to this GitHub release yet. You can open the release page directly."
+                                }
+                                phase = UpdateModalPhase.ERROR
+                            }
+                        }
+                    } else {
+                        openOfficialReleasePage()
+                    }
+                } else {
+                    errorMessage = githubDownloadState.errorMessage
+                    phase = UpdateModalPhase.ERROR
+                }
+            }
+            playUpdateState.isDownloading -> phase = UpdateModalPhase.DOWNLOADING
+            playUpdateState.isDownloadedReadyToInstall -> phase = UpdateModalPhase.READY_TO_INSTALL
+            playUpdateState.isInstalling -> phase = UpdateModalPhase.INSTALLING
+            !playUpdateState.lastErrorMessage.isNullOrBlank() -> {
+                errorMessage = playUpdateState.lastErrorMessage
+                phase = UpdateModalPhase.ERROR
+            }
+        }
+    }
+
     val startUpdateAction: () -> Unit = {
         if (!isTriggeringInApp) {
-            if (onStartInAppUpdate != null) {
+            if (!updateInfo.apkDownloadUrl.isNullOrBlank() ||
+                updateInfo.releasePageUrl.contains("/releases/tag/", ignoreCase = true)
+            ) {
+                AppUpdateChecker.startInAppDownload(context, updateInfo)
+            } else if (onStartInAppUpdate != null) {
                 scope.launch {
                     isTriggeringInApp = true
                     val outcome = onStartInAppUpdate()
@@ -144,7 +185,7 @@ fun AppUpdateDialog(
                             phase = UpdateModalPhase.READY_TO_INSTALL
                             onCompleteInAppUpdate()
                         }
-                        PlayUpdateCheckOutcome.UpToDate -> onDismiss()
+                        PlayUpdateCheckOutcome.UpToDate,
                         is PlayUpdateCheckOutcome.UnavailableOnPlay -> openOfficialReleasePage()
                     }
                 }
@@ -558,7 +599,7 @@ fun AppUpdateDialog(
                                     label = if (isTriggeringInApp) {
                                         if (isArabic) "جاري التحضير..." else "Preparing..."
                                     } else {
-                                        if (isArabic) "تحديث داخل التطبيق" else "Update In-App"
+                                        if (isArabic) "تحميل وتحديث الآن" else "Download & Update"
                                     },
                                     crimsonBright = crimsonBright,
                                     crimsonPrimary = crimsonPrimary,
@@ -572,14 +613,24 @@ fun AppUpdateDialog(
                             }
 
                             UpdateModalPhase.DOWNLOADING -> {
-                                val pct = playUpdateState.progressPercent
-                                val downloadedStr = AppUpdateChecker.formatBytes(playUpdateState.bytesDownloaded)
-                                val totalStr = AppUpdateChecker.formatBytes(playUpdateState.totalBytesToDownload)
+                                val isGithubDl = githubDownloadState.isDownloading
+                                val pct = if (isGithubDl) githubDownloadState.progressPercent else playUpdateState.progressPercent
+                                val downloadedBytes = if (isGithubDl) githubDownloadState.bytesDownloaded else playUpdateState.bytesDownloaded
+                                val totalBytes = if (isGithubDl) githubDownloadState.totalBytesToDownload else playUpdateState.totalBytesToDownload
+                                val progressFraction = if (isGithubDl) githubDownloadState.downloadProgress else playUpdateState.downloadProgress
+                                val downloadedStr = AppUpdateChecker.formatBytes(downloadedBytes)
+                                val totalStr = AppUpdateChecker.formatBytes(totalBytes)
+                                val speedStr = if (isGithubDl && githubDownloadState.speedBytesPerSec > 0L) {
+                                    "${AppUpdateChecker.formatBytes(githubDownloadState.speedBytesPerSec)}/s"
+                                } else ""
+
                                 Text(
-                                    text = if (isArabic) {
-                                        "يتم التنزيل الآن داخل التطبيق ($pct%)"
+                                    text = if (totalBytes > 0L) {
+                                        if (isArabic) "يتم التنزيل الآن داخل التطبيق ($pct%)"
+                                        else "Downloading inside app ($pct%)"
                                     } else {
-                                        "Downloading inside app ($pct%)"
+                                        if (isArabic) "يتم التنزيل الآن داخل التطبيق..."
+                                        else "Downloading inside app..."
                                     },
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         color = aura.textSecondary,
@@ -588,10 +639,21 @@ fun AppUpdateDialog(
                                     ),
                                     textAlign = TextAlign.Center
                                 )
-                                if (downloadedStr.isNotEmpty() && totalStr.isNotEmpty()) {
+                                val detailLine = buildString {
+                                    if (downloadedStr.isNotEmpty() && totalStr.isNotEmpty()) {
+                                        append("$downloadedStr / $totalStr")
+                                    } else if (downloadedStr.isNotEmpty()) {
+                                        append(downloadedStr)
+                                    }
+                                    if (speedStr.isNotEmpty()) {
+                                        if (isNotEmpty()) append(" • ")
+                                        append(speedStr)
+                                    }
+                                }
+                                if (detailLine.isNotEmpty()) {
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = "$downloadedStr / $totalStr",
+                                        text = detailLine,
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             color = aura.textSecondary,
                                             fontSize = 11.5.sp
@@ -599,25 +661,91 @@ fun AppUpdateDialog(
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(14.dp))
-                                LinearProgressIndicator(
-                                    progress = { playUpdateState.downloadProgress },
-                                    color = Color(0xFF29E3FF),
-                                    trackColor = aura.surfaceSubtle,
-                                    strokeCap = StrokeCap.Round,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(8.dp)
-                                        .clip(RoundedCornerShape(50))
-                                )
+                                if (totalBytes > 0L) {
+                                    LinearProgressIndicator(
+                                        progress = { progressFraction },
+                                        color = Color(0xFF29E3FF),
+                                        trackColor = aura.surfaceSubtle,
+                                        strokeCap = StrokeCap.Round,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(8.dp)
+                                            .clip(RoundedCornerShape(50))
+                                    )
+                                } else {
+                                    LinearProgressIndicator(
+                                        color = Color(0xFF29E3FF),
+                                        trackColor = aura.surfaceSubtle,
+                                        strokeCap = StrokeCap.Round,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(8.dp)
+                                            .clip(RoundedCornerShape(50))
+                                    )
+                                }
+                                if (isGithubDl) {
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = if (isArabic) "تصغير للخلفية" else "Background",
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                color = Color(0xFF29E3FF),
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable { onDismiss() }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                        Text(
+                                            text = if (isArabic) "إلغاء التحميل" else "Cancel",
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                color = aura.textSecondary,
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    AppUpdateChecker.cancelInAppDownload()
+                                                    phase = UpdateModalPhase.PROMPT
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
                             }
 
                             UpdateModalPhase.READY_TO_INSTALL -> {
+                                val fileLabel = githubDownloadState.downloadedFileName
+                                val readyText = when {
+                                    githubDownloadState.isDownloadedReady && githubDownloadState.savedToPublicDownloads -> {
+                                        if (isArabic) {
+                                            "تم تحميل التحديث وحفظه في مجلد التنزيلات (${fileLabel ?: "APK"}). اضغط للتثبيت."
+                                        } else {
+                                            "Update downloaded and saved to Downloads (${fileLabel ?: "APK"}). Tap to install."
+                                        }
+                                    }
+                                    githubDownloadState.isDownloadedReady -> {
+                                        if (isArabic) {
+                                            "تم تحميل ملف التحديث بالكامل. اضغط للتثبيت."
+                                        } else {
+                                            "Update package downloaded. Tap to install."
+                                        }
+                                    }
+                                    else -> {
+                                        if (isArabic) {
+                                            "تم تحميل التحديث بالكامل. اضغط للتثبيت وإعادة التشغيل."
+                                        } else {
+                                            "Update downloaded. Tap to install and restart."
+                                        }
+                                    }
+                                }
+
                                 Text(
-                                    text = if (isArabic) {
-                                        "تم تحميل التحديث بالكامل. اضغط للتثبيت وإعادة التشغيل."
-                                    } else {
-                                        "Update downloaded. Tap to install and restart."
-                                    },
+                                    text = readyText,
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         color = aura.textSecondary,
                                         fontSize = 13.sp,
@@ -628,16 +756,41 @@ fun AppUpdateDialog(
                                 )
                                 Spacer(modifier = Modifier.height(20.dp))
                                 PrimaryCrimsonPillButton(
-                                    label = if (isArabic) "تثبيت وإعادة التشغيل" else "Install & Restart",
+                                    label = if (githubDownloadState.isDownloadedReady) {
+                                        if (isArabic) "تثبيت التحديث الآن" else "Install Update Now"
+                                    } else {
+                                        if (isArabic) "تثبيت وإعادة التشغيل" else "Install & Restart"
+                                    },
                                     crimsonBright = Color(0xFF22C55E),
                                     crimsonPrimary = Color(0xFF16A34A),
                                     crimsonDeep = Color(0xFF15803D),
                                     testTag = "app_update_install_button",
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onCompleteInAppUpdate()
+                                        if (githubDownloadState.isDownloadedReady) {
+                                            AppUpdateChecker.openDownloadedApkForInstall(
+                                                context = context,
+                                                fallbackReleaseUrl = updateInfo.releasePageUrl
+                                            )
+                                        } else {
+                                            onCompleteInAppUpdate()
+                                        }
                                     }
                                 )
+                                if (githubDownloadState.isDownloadedReady) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = if (isArabic) "فتح صفحة الإصدار على GitHub" else "Open GitHub Release Page",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            color = aura.textSecondary,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { openOfficialReleasePage() }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
                             }
 
                             UpdateModalPhase.INSTALLING -> {
@@ -667,7 +820,7 @@ fun AppUpdateDialog(
 
                             UpdateModalPhase.ERROR -> {
                                 Text(
-                                    text = errorMessage ?: (if (isArabic) "تعذر فتح رابط التحديث." else "Could not open update URL."),
+                                    text = errorMessage ?: (if (isArabic) "تعذر تحميل التحديث." else "Could not download update."),
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         color = aura.accentDanger,
                                         fontSize = 12.5.sp,
@@ -687,8 +840,22 @@ fun AppUpdateDialog(
                                     testTag = "app_update_retry_button",
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        startUpdateAction()
+                                        AppUpdateChecker.resetDownloadState()
+                                        phase = UpdateModalPhase.DOWNLOADING
+                                        AppUpdateChecker.startInAppDownload(context, updateInfo)
                                     }
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = if (isArabic) "فتح صفحة التحميل عبر المتصفح" else "Open Release Page in Browser",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = aura.textSecondary,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { openOfficialReleasePage() }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
                         }

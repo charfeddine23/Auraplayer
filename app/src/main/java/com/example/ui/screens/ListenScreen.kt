@@ -10,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -48,7 +49,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -102,6 +106,8 @@ fun ListenScreen(
     // View & Modal States
     var showLocalMusicScreen by remember { mutableStateOf(false) }
     var showFullNowPlaying by remember { mutableStateOf(false) }
+    var miniPlayerCenterInRoot by remember { mutableStateOf<Offset?>(null) }
+    var skipNextFullPlayerExitAnim by remember { mutableStateOf(false) }
     var activeCollectionSheet by remember { mutableStateOf<LibraryCollectionSheetType?>(null) }
     var showProfileStudioSheet by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
@@ -232,6 +238,9 @@ fun ListenScreen(
     val favoriteTracks = playlist.filter { favoriteIds.contains(it.id) }
 
     LaunchedEffect(showFullNowPlaying) {
+        if (showFullNowPlaying) {
+            skipNextFullPlayerExitAnim = false
+        }
         onFullPlayerVisibilityChange(showFullNowPlaying)
     }
 
@@ -386,7 +395,11 @@ fun ListenScreen(
         // Circular Mini-Player trigger anchored above the app's bottom navigation bar
         AnimatedVisibility(
             visible = !showFullNowPlaying,
-            enter = fadeIn(animationSpec = tween(200)) + scaleIn(initialScale = 0.85f),
+            enter = if (skipNextFullPlayerExitAnim) {
+                fadeIn(animationSpec = tween(90))
+            } else {
+                fadeIn(animationSpec = tween(200)) + scaleIn(initialScale = 0.85f)
+            },
             exit = fadeOut(animationSpec = tween(160)) + scaleOut(targetScale = 0.85f),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -405,10 +418,17 @@ fun ListenScreen(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         showFullNowPlaying = true
                     },
-                    modifier = Modifier.padding(
-                        end = 20.dp,
-                        bottom = bottomDockPadding + 14.dp
-                    )
+                    modifier = Modifier
+                        .padding(
+                            end = 20.dp,
+                            bottom = bottomDockPadding + 14.dp
+                        )
+                        .onGloballyPositioned { coords ->
+                            val bounds = coords.boundsInRoot()
+                            if (bounds.width > 10f && bounds.height > 10f) {
+                                miniPlayerCenterInRoot = bounds.center
+                            }
+                        }
                 )
             }
         }
@@ -425,15 +445,19 @@ fun ListenScreen(
             ) + fadeIn(
                 animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
             ),
-            exit = slideOutVertically(
-                animationSpec = tween(
-                    durationMillis = 260,
-                    easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-                ),
-                targetOffsetY = { it }
-            ) + fadeOut(
-                animationSpec = tween(durationMillis = 190, easing = FastOutLinearInEasing)
-            )
+            exit = if (skipNextFullPlayerExitAnim) {
+                ExitTransition.None
+            } else {
+                slideOutVertically(
+                    animationSpec = tween(
+                        durationMillis = 260,
+                        easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                    ),
+                    targetOffsetY = { it }
+                ) + fadeOut(
+                    animationSpec = tween(durationMillis = 190, easing = FastOutLinearInEasing)
+                )
+            }
         ) {
             ListenNowPlayingOverlay(
                 isArabic = isArabic,
@@ -446,7 +470,12 @@ fun ListenScreen(
                 currentDurationMs = currentDurationMs,
                 lyricsState = currentLyricsState,
                 castDeviceName = castDeviceName,
+                miniPlayerTargetCenterInRoot = miniPlayerCenterInRoot,
                 onCollapse = { showFullNowPlaying = false },
+                onCollapseByMorph = {
+                    skipNextFullPlayerExitAnim = true
+                    showFullNowPlaying = false
+                },
                 onSeekDrag = { pos ->
                     playbackManager.setDraggingSlider(true, pos)
                 },

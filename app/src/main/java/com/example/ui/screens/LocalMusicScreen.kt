@@ -86,6 +86,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.model.LocalAudioTrack
+import com.example.data.preferences.StreakPreferencesRepository
 import com.example.data.preferences.UserAudioPlaylist
 import com.example.data.util.LocalMediaScanner
 import com.example.data.util.OnlineFolderCoverFetcher
@@ -132,9 +133,16 @@ internal fun LocalMusicScreen(
     onOpenUserPlaylist: (UserAudioPlaylist) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val prefsRepo = remember(context) { StreakPreferencesRepository.getInstance(context) }
 
     var selectedTab by remember { mutableStateOf(LocalMusicTab.SONGS) }
-    var selectedSort by remember { mutableStateOf(LocalMusicSort.TITLE) }
+    var selectedSort by remember {
+        mutableStateOf(
+            runCatching { LocalMusicSort.valueOf(prefsRepo.getLocalMusicSortOrder()) }
+                .getOrDefault(LocalMusicSort.TITLE)
+        )
+    }
     var isSearchVisible by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -929,6 +937,7 @@ internal fun LocalMusicScreen(
                             },
                             onClick = {
                                 selectedSort = sort
+                                prefsRepo.saveLocalMusicSortOrder(sort.name)
                                 showSortMenu = false
                             }
                         )

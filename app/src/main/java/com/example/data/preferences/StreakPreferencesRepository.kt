@@ -123,6 +123,7 @@ class StreakPreferencesRepository private constructor(context: Context) {
         private const val KEY_LISTEN_TRACK_PLAYS_JSON = "key_listen_track_plays_json"
         private const val KEY_LISTEN_TRACK_PROGRESS_JSON = "key_listen_track_progress_json"
         private const val KEY_LISTEN_LAST_TRACK_JSON = "key_listen_last_track_json"
+        private const val KEY_LOCAL_MUSIC_SORT_ORDER = "key_local_music_sort_order"
         private const val MAX_SAVED_AUDIO_PROGRESS_ENTRIES = 400
 
         // Hidden Vault & 365-Level XP Roadmap
@@ -2431,6 +2432,14 @@ class StreakPreferencesRepository private constructor(context: Context) {
         } catch (_: Throwable) {
             null
         }
+    }
+
+    fun getLocalMusicSortOrder(): String {
+        return prefs.getString(KEY_LOCAL_MUSIC_SORT_ORDER, "TITLE") ?: "TITLE"
+    }
+
+    fun saveLocalMusicSortOrder(sortName: String) {
+        prefs.edit().putString(KEY_LOCAL_MUSIC_SORT_ORDER, sortName).commit()
     }
 }
 

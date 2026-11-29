@@ -118,4 +118,67 @@ class ExampleRobolectricTest {
     assertEquals(50, halfDownloaded.progressPercent)
     assertEquals(0.5f, halfDownloaded.downloadProgress, 0.001f)
   }
+
+  @Test
+  fun `verify AppUpdateChecker detects prefixed GitHub tags and extracts APK asset URL`() {
+    val json = org.json.JSONObject(
+      """
+      {
+        "tag_name": "Auraplayer-v1.1.95",
+        "name": "Auraplayer Release 1.1.95",
+        "body": "Bug fixes and music player redesign",
+        "html_url": "https://github.com/charfeddine23/Auraplayer/releases/tag/Auraplayer-v1.1.95",
+        "assets": [
+          {
+            "name": "app-debug.apk",
+            "content_type": "application/vnd.android.package-archive",
+            "size": 12000000,
+            "browser_download_url": "https://github.com/charfeddine23/Auraplayer/releases/download/Auraplayer-v1.1.95/app-debug.apk"
+          },
+          {
+            "name": "Auraplayer-v1.1.95.apk",
+            "content_type": "application/vnd.android.package-archive",
+            "size": 24500000,
+            "browser_download_url": "https://github.com/charfeddine23/Auraplayer/releases/download/Auraplayer-v1.1.95/Auraplayer-v1.1.95.apk"
+          }
+        ]
+      }
+      """.trimIndent()
+    )
+
+    val result = com.example.data.update.AppUpdateChecker.parseReleaseObject(
+      json = json,
+      currentVersion = "1.1.92",
+      currentVersionCode = 103
+    )
+
+    org.junit.Assert.assertTrue(result is com.example.data.update.UpdateCheckResult.UpdateAvailable)
+    val available = result as com.example.data.update.UpdateCheckResult.UpdateAvailable
+    assertEquals("1.1.95", available.updateInfo.versionName)
+    assertEquals(
+      "https://github.com/charfeddine23/Auraplayer/releases/download/Auraplayer-v1.1.95/Auraplayer-v1.1.95.apk",
+      available.updateInfo.apkDownloadUrl
+    )
+    assertEquals("Auraplayer-v1.1.95.apk", available.updateInfo.apkFileName)
+    assertEquals(24500000L, available.updateInfo.releaseSizeBytes)
+
+    val dlState = com.example.data.update.InAppUpdateDownloadState(
+      isDownloading = true,
+      bytesDownloaded = 6_000_000L,
+      totalBytesToDownload = 24_000_000L
+    )
+    assertEquals(25, dlState.progressPercent)
+    assertEquals(0.25f, dlState.downloadProgress, 0.001f)
+  }
+
+  @Test
+  fun `verify local music sort order persists across repository loads`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = com.example.data.preferences.StreakPreferencesRepository.getInstance(context)
+    assertEquals("TITLE", repo.getLocalMusicSortOrder())
+    repo.saveLocalMusicSortOrder("RECENT")
+    assertEquals("RECENT", repo.getLocalMusicSortOrder())
+    repo.saveLocalMusicSortOrder("DURATION")
+    assertEquals("DURATION", repo.getLocalMusicSortOrder())
+  }
 }

@@ -25,6 +25,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -92,6 +93,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -104,9 +106,13 @@ import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -116,8 +122,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
 import coil.compose.AsyncImage
 import com.example.data.model.LocalAudioTrack
@@ -132,6 +141,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import kotlin.math.abs
 
 private enum class NowPlayingSurfaceMode {
     ARTWORK,
@@ -152,7 +162,9 @@ internal fun ListenNowPlayingOverlay(
     currentDurationMs: Float,
     lyricsState: TrackLyricsUiState,
     castDeviceName: String,
+    miniPlayerTargetCenterInRoot: Offset? = null,
     onCollapse: () -> Unit,
+    onCollapseByMorph: () -> Unit = onCollapse,
     onSeekDrag: (Float) -> Unit,
     onSeekFinish: () -> Unit,
     onSeekDirectMs: (Long) -> Unit,
@@ -181,6 +193,8 @@ internal fun ListenNowPlayingOverlay(
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val view = LocalView.current
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
     val scope = rememberCoroutineScope()
 
     // Ensure crisp white status bar icons while this dark luxury atmospheric player is visible
@@ -197,8 +211,13 @@ internal fun ListenNowPlayingOverlay(
     }
 
     var containerHeightPx by remember { mutableFloatStateOf(2000f) }
+    var rootBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
     val dragOffsetY = remember { Animatable(0f) }
+    val coverMorphProgress = remember { Animatable(0f) }
     val dragProgress = (dragOffsetY.value / (containerHeightPx * 0.45f).coerceAtLeast(320f)).coerceIn(0f, 1f)
+    val morphT = coverMorphProgress.value.coerceIn(0f, 1f)
+    val backdropAlpha = (1f - morphT * 1.25f).coerceIn(0f, 1f)
+    val chromeAlpha = (1f - morphT * 1.85f).coerceIn(0f, 1f)
 
     var coverBitmap by remember(currentTrack.id, currentTrack.audioUri, currentTrack.albumArtUri) {
         mutableStateOf<Bitmap?>(null)
@@ -248,6 +267,84 @@ internal fun ListenNowPlayingOverlay(
 
     val effectivePosMs = if (isScrubbing) currentPositionMs else smoothPositionMs
 
+    // Interactive downward drag on album cover -> gradually morphs cover to circular side disc
+    val coverMorphGestureModifier = Modifier.pointerInput(surfaceMode, onCollapseByMorph) {
+        val velocityTracker = VelocityTracker()
+        val morphSpanPx = (containerHeightPx * 0.44f).coerceAtLeast(320f)
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            velocityTracker.resetTracking()
+            var prevY = down.position.y
+            var prevX = down.position.x
+            velocityTracker.addPosition(down.uptimeMillis, down.position)
+            var isDraggingMorph = false
+            val touchSlop = viewConfiguration.touchSlop
+            val pointerId = down.id
+            var totalDy = 0f
+            var totalDx = 0f
+            var accumulatedDragY = coverMorphProgress.value * morphSpanPx
+
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                if (change.changedToUpIgnoreConsumed()) break
+
+                val dy = change.position.y - prevY
+                val dx = change.position.x - prevX
+                prevY = change.position.y
+                prevX = change.position.x
+                velocityTracker.addPosition(change.uptimeMillis, change.position)
+
+                if (!isDraggingMorph) {
+                    totalDy += dy
+                    totalDx += dx
+                    if (totalDy > touchSlop && totalDy > abs(totalDx)) {
+                        isDraggingMorph = true
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    } else if (totalDy < -touchSlop || abs(totalDx) > touchSlop * 1.4f) {
+                        break
+                    }
+                }
+
+                if (isDraggingMorph) {
+                    change.consume()
+                    accumulatedDragY = (accumulatedDragY + dy).coerceAtLeast(0f)
+                    val targetFraction = (accumulatedDragY / morphSpanPx).coerceIn(0f, 1f)
+                    scope.launch { coverMorphProgress.snapTo(targetFraction) }
+                }
+            }
+
+            if (isDraggingMorph) {
+                val vy = velocityTracker.calculateVelocity().y
+                val currentMorph = coverMorphProgress.value
+                if (currentMorph > 0.22f || (vy > 560f && currentMorph > 0.04f)) {
+                    scope.launch {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        coverMorphProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(
+                                durationMillis = 320,
+                                easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                            )
+                        )
+                        onCollapseByMorph()
+                    }
+                } else {
+                    scope.launch {
+                        coverMorphProgress.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(
+                                dampingRatio = 0.78f,
+                                stiffness = Spring.StiffnessMedium
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Sheet-style slide dismiss when dragging top handle in Queue or Lyrics modes
     val dismissGestureModifier = Modifier.pointerInput(onCollapse) {
         val velocityTracker = VelocityTracker()
         val dismissThresholdPx = 128.dp.toPx()
@@ -319,6 +416,9 @@ internal fun ListenNowPlayingOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                rootBoundsInRoot = coords.boundsInRoot()
+            }
             .onSizeChanged { size ->
                 if (size.height > 0) containerHeightPx = size.height.toFloat()
             }
@@ -331,15 +431,21 @@ internal fun ListenNowPlayingOverlay(
                 shape = RoundedCornerShape((dragProgress * 28f).dp)
                 clip = dragOffsetY.value > 1f
             }
-            .background(Color(0xFF10141A))
+            .background(Color(0xFF10141A).copy(alpha = backdropAlpha))
             .testTag("listen_now_playing_screen")
     ) {
-        LuxuryAmbientBackdrop(
-            currentTrack = currentTrack,
-            coverBitmap = coverBitmap,
-            palette = dynamicPalette,
-            isPlaying = isPlaying
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = backdropAlpha }
+        ) {
+            LuxuryAmbientBackdrop(
+                currentTrack = currentTrack,
+                coverBitmap = coverBitmap,
+                palette = dynamicPalette,
+                isPlaying = isPlaying
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -355,13 +461,33 @@ internal fun ListenNowPlayingOverlay(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(dismissGestureModifier)
+                    .graphicsLayer {
+                        alpha = chromeAlpha
+                        translationY = -morphT * 20f
+                    }
+                    .then(
+                        if (surfaceMode == NowPlayingSurfaceMode.ARTWORK) coverMorphGestureModifier
+                        else dismissGestureModifier
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onCollapse()
+                        if (surfaceMode == NowPlayingSurfaceMode.ARTWORK) {
+                            scope.launch {
+                                coverMorphProgress.animateTo(
+                                    targetValue = 1f,
+                                    animationSpec = tween(
+                                        durationMillis = 360,
+                                        easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                                    )
+                                )
+                                onCollapseByMorph()
+                            }
+                        } else {
+                            onCollapse()
+                        }
                     }
                     .padding(top = 8.dp, bottom = if (surfaceMode == NowPlayingSurfaceMode.ARTWORK) 10.dp else 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -419,7 +545,8 @@ internal fun ListenNowPlayingOverlay(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .zIndex(if (morphT > 0.001f) 20f else 0f),
                 label = "player_surface_mode_morph"
             ) { mode ->
                 when (mode) {
@@ -429,12 +556,18 @@ internal fun ListenNowPlayingOverlay(
                             currentTrack = currentTrack,
                             coverBitmap = coverBitmap,
                             palette = dynamicPalette,
+                            accentCyan = aura.accentCyan,
                             isPlaying = isPlaying,
                             isFavorite = isFavorite,
                             positionMs = effectivePosMs.toLong(),
                             lyricsState = lyricsState,
                             isKaraokeSweepEnabled = isKaraokeSweepEnabled,
-                            dismissModifier = dismissGestureModifier,
+                            morphProgress = morphT,
+                            chromeAlpha = chromeAlpha,
+                            miniPlayerTargetCenterInRoot = miniPlayerTargetCenterInRoot,
+                            rootBoundsInRoot = rootBoundsInRoot,
+                            isRtl = layoutDirection == LayoutDirection.Rtl,
+                            coverGestureModifier = coverMorphGestureModifier,
                             onToggleFavorite = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onToggleFavorite()
@@ -524,21 +657,30 @@ internal fun ListenNowPlayingOverlay(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Sleek Apple-Style Seekbar + Timestamps
-            AppleLuxurySeekbarSection(
-                positionMs = effectivePosMs,
-                durationMs = currentDurationMs.coerceAtLeast(1000f),
-                isScrubbing = isScrubbing,
-                onSeekDrag = { pos ->
-                    isScrubbing = true
-                    smoothPositionMs = pos
-                    onSeekDrag(pos)
-                },
-                onSeekFinish = {
-                    isScrubbing = false
-                    onSeekFinish()
-                }
-            )
+            // Sleek Apple-Style Seekbar + Timestamps (fades gently when morphing cover to mini disc)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = chromeAlpha
+                        translationY = morphT * 28f
+                    }
+            ) {
+                AppleLuxurySeekbarSection(
+                    positionMs = effectivePosMs,
+                    durationMs = currentDurationMs.coerceAtLeast(1000f),
+                    isScrubbing = isScrubbing,
+                    onSeekDrag = { pos ->
+                        isScrubbing = true
+                        smoothPositionMs = pos
+                        onSeekDrag(pos)
+                    },
+                    onSeekFinish = {
+                        isScrubbing = false
+                        onSeekFinish()
+                    }
+                )
+            }
 
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -546,6 +688,10 @@ internal fun ListenNowPlayingOverlay(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = chromeAlpha
+                        translationY = morphT * 32f
+                    }
                     .padding(vertical = 2.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
@@ -590,6 +736,10 @@ internal fun ListenNowPlayingOverlay(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = chromeAlpha
+                        translationY = morphT * 38f
+                    }
                     .padding(bottom = 14.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.Top
@@ -663,16 +813,25 @@ private fun ArtworkCenterStage(
     currentTrack: LocalAudioTrack,
     coverBitmap: Bitmap?,
     palette: AlbumDynamicPalette,
+    accentCyan: Color,
     isPlaying: Boolean,
     isFavorite: Boolean,
     positionMs: Long,
     lyricsState: TrackLyricsUiState,
     isKaraokeSweepEnabled: Boolean,
-    dismissModifier: Modifier,
+    morphProgress: Float,
+    chromeAlpha: Float,
+    miniPlayerTargetCenterInRoot: Offset?,
+    rootBoundsInRoot: Rect?,
+    isRtl: Boolean,
+    coverGestureModifier: Modifier,
     onToggleFavorite: () -> Unit,
     onOpenOptions: () -> Unit,
     onOpenLyricsMode: () -> Unit
 ) {
+    val density = LocalDensity.current
+    var restCoverBounds by remember { mutableStateOf<Rect?>(null) }
+
     val coverScale by animateFloatAsState(
         targetValue = if (isPlaying) 1.0f else 0.86f,
         animationSpec = spring(
@@ -687,6 +846,46 @@ private fun ArtworkCenterStage(
         label = "luxury_cover_shadow"
     )
 
+    val circleT = (morphProgress * 1.25f).coerceIn(0f, 1f)
+    val xCurve = CubicBezierEasing(0.18f, 0.88f, 0.32f, 1f).transform(morphProgress)
+    val yCurve = FastOutSlowInEasing.transform(morphProgress)
+
+    val fallbackTargetCenter = remember(rootBoundsInRoot, isRtl, density) {
+        val root = rootBoundsInRoot
+        if (root == null) {
+            null
+        } else {
+            with(density) {
+                val endOffset = 51.dp.toPx()
+                val bottomOffset = 108.dp.toPx()
+                val tx = if (isRtl) root.left + endOffset else root.right - endOffset
+                val ty = root.bottom - bottomOffset
+                Offset(tx, ty)
+            }
+        }
+    }
+    val effectiveTargetCenter = miniPlayerTargetCenterInRoot ?: fallbackTargetCenter
+
+    val restBounds = restCoverBounds
+    val restWidthPx = restBounds?.width?.takeIf { it > 1f } ?: with(density) { 300.dp.toPx() }
+    val restSizeDp = with(density) { restWidthPx.toDp() }.coerceAtLeast(120.dp)
+    val targetDiscPx = with(density) { 56.dp.toPx() }
+    val targetScale = (targetDiscPx / restWidthPx).coerceIn(0.12f, 0.45f)
+
+    val translateX = if (restBounds != null && effectiveTargetCenter != null) {
+        (effectiveTargetCenter.x - restBounds.center.x) * xCurve
+    } else 0f
+    val translateY = if (restBounds != null && effectiveTargetCenter != null) {
+        (effectiveTargetCenter.y - restBounds.center.y) * yCurve
+    } else 0f
+    val activeScale = coverScale + (targetScale - coverScale) * yCurve
+    val morphCornerDp = lerp(14.dp, restSizeDp / 2f, circleT)
+    val artShape = RoundedCornerShape(morphCornerDp)
+    val discRingAlpha = ((circleT - 0.22f) / 0.78f).coerceIn(0f, 1f)
+    val discRingBorderWidth = lerp(0.dp, (2.2f / activeScale.coerceAtLeast(0.15f)).dp, discRingAlpha)
+    val vinylSpinDeg = if (isPlaying) morphProgress * 54f else 0f
+    val glowFade = (1f - morphProgress * 1.7f).coerceIn(0f, 1f)
+
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -694,31 +893,66 @@ private fun ArtworkCenterStage(
     ) {
         Spacer(modifier = Modifier.weight(0.35f))
 
-        // Clean Frameless Rounded Album Cover with Luxury Drop Shadow
+        // Outer untransformed slot captures rest geometry & stable touch coordinates
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(4.4f, fill = false)
                 .aspectRatio(1f)
-                .behindCoverLuxuryGlow(palette = palette, isPlaying = isPlaying)
-                .graphicsLayer {
-                    scaleX = coverScale
-                    scaleY = coverScale
+                .zIndex(if (morphProgress > 0.001f) 30f else 0f)
+                .onGloballyPositioned { coords ->
+                    val b = coords.boundsInRoot()
+                    if (b.width > 10f && b.height > 10f) {
+                        restCoverBounds = b
+                    }
                 }
-                .then(dismissModifier),
+                .then(coverGestureModifier),
             contentAlignment = Alignment.Center
         ) {
-            val artShape = RoundedCornerShape(14.dp)
+            // Subtle aura glow behind cover (fades out as cover transforms into floating side disc)
+            if (glowFade > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer {
+                            alpha = glowFade
+                            scaleX = coverScale
+                            scaleY = coverScale
+                        }
+                        .behindCoverLuxuryGlow(palette = palette, isPlaying = isPlaying)
+                )
+            }
+
+            // Morphing Cover -> Circular Disc gliding directly into FloatingMiniPlayerCircleButton
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = translateX
+                        translationY = translateY
+                        scaleX = activeScale
+                        scaleY = activeScale
+                        rotationZ = vinylSpinDeg
+                    }
                     .shadow(
-                        elevation = coverShadow,
+                        elevation = lerp(coverShadow, 14.dp, morphProgress),
                         shape = artShape,
                         ambientColor = Color.Black,
                         spotColor = palette.deepShadowTint
                     )
                     .clip(artShape)
+                    .then(
+                        if (discRingAlpha > 0.02f) {
+                            Modifier.border(
+                                width = discRingBorderWidth,
+                                color = (if (isPlaying) accentCyan else Color.White.copy(alpha = 0.72f))
+                                    .copy(alpha = discRingAlpha),
+                                shape = artShape
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
                     .testTag("listen_album_art_card")
             ) {
                 TrackArtworkImage(track = currentTrack, coverBitmap = coverBitmap)
@@ -727,9 +961,14 @@ private fun ArtworkCenterStage(
 
         Spacer(modifier = Modifier.weight(0.55f))
 
-        // Title + Artist + Frosted Star & More Circular Buttons
+        // Title + Artist + Frosted Star & More Circular Buttons (fades out cleanly on cover drag)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    alpha = chromeAlpha
+                    translationY = morphProgress * 18f
+                },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -784,13 +1023,22 @@ private fun ArtworkCenterStage(
         Spacer(modifier = Modifier.height(12.dp))
 
         // Live Single-Line Synced Karaoke Preview Row (e.g. "🎵 Bass first, words later >")
-        InlineKaraokePreviewLine(
-            isArabic = isArabic,
-            positionMs = positionMs,
-            lyricsState = lyricsState,
-            isKaraokeSweepEnabled = isKaraokeSweepEnabled,
-            onClick = onOpenLyricsMode
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    alpha = chromeAlpha
+                    translationY = morphProgress * 22f
+                }
+        ) {
+            InlineKaraokePreviewLine(
+                isArabic = isArabic,
+                positionMs = positionMs,
+                lyricsState = lyricsState,
+                isKaraokeSweepEnabled = isKaraokeSweepEnabled,
+                onClick = onOpenLyricsMode
+            )
+        }
 
         Spacer(modifier = Modifier.height(8.dp))
     }

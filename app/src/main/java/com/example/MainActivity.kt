@@ -479,6 +479,7 @@ fun VideoPulseApp(
 
     val playUpdateController = remember { PlayInAppUpdateController(context) }
     val playUpdateState by playUpdateController.uiState.collectAsStateWithLifecycle()
+    val githubDownloadState by AppUpdateChecker.downloadState.collectAsStateWithLifecycle()
     val playUpdateLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
@@ -494,19 +495,17 @@ fun VideoPulseApp(
 
     val isArabic = currentLanguage == AppLanguage.ARABIC
 
-    // Automatic in-app update check (Play In-App Updates first, GitHub release info fallback)
+    // Automatic in-app update check (GitHub Auraplayer releases first, Play In-App Updates fallback)
     LaunchedEffect(Unit) {
         delay(1500L)
-        when (playUpdateController.checkAndStartIfAvailable(playUpdateLauncher, isManualCheck = false)) {
-            PlayUpdateCheckOutcome.StartedInAppFlow,
-            PlayUpdateCheckOutcome.ReadyToInstall,
-            PlayUpdateCheckOutcome.UpToDate -> Unit
-            is PlayUpdateCheckOutcome.UnavailableOnPlay -> {
-                val result = AppUpdateChecker.checkForUpdates()
-                if (result is UpdateCheckResult.UpdateAvailable) {
-                    availableUpdate = result.updateInfo
-                    showUpdateDialog = true
-                }
+        when (val result = AppUpdateChecker.checkForUpdates()) {
+            is UpdateCheckResult.UpdateAvailable -> {
+                availableUpdate = result.updateInfo
+                showUpdateDialog = true
+            }
+            is UpdateCheckResult.UpToDate,
+            is UpdateCheckResult.Error -> {
+                playUpdateController.checkAndStartIfAvailable(playUpdateLauncher, isManualCheck = false)
             }
         }
     }
@@ -515,33 +514,36 @@ fun VideoPulseApp(
         if (!isCheckingForUpdates) {
             scope.launch {
                 isCheckingForUpdates = true
-                when (playUpdateController.checkAndStartIfAvailable(playUpdateLauncher, isManualCheck = true)) {
-                    PlayUpdateCheckOutcome.StartedInAppFlow -> Unit
-                    PlayUpdateCheckOutcome.ReadyToInstall -> {
-                        playUpdateController.completeFlexibleUpdate()
+                when (val result = AppUpdateChecker.checkForUpdates()) {
+                    is UpdateCheckResult.UpdateAvailable -> {
+                        availableUpdate = result.updateInfo
+                        showUpdateDialog = true
                     }
-                    PlayUpdateCheckOutcome.UpToDate -> {
-                        snackbarHostState.showSnackbar(
-                            if (isArabic) "أنت تستخدم أحدث إصدار بالفعل ✓"
-                            else "You are already on the latest version ✓"
-                        )
-                    }
-                    is PlayUpdateCheckOutcome.UnavailableOnPlay -> {
-                        when (val result = AppUpdateChecker.checkForUpdates()) {
-                            is UpdateCheckResult.UpdateAvailable -> {
-                                availableUpdate = result.updateInfo
-                                showUpdateDialog = true
+                    is UpdateCheckResult.UpToDate -> {
+                        when (playUpdateController.checkAndStartIfAvailable(playUpdateLauncher, isManualCheck = true)) {
+                            PlayUpdateCheckOutcome.StartedInAppFlow -> Unit
+                            PlayUpdateCheckOutcome.ReadyToInstall -> {
+                                playUpdateController.completeFlexibleUpdate()
                             }
-                            is UpdateCheckResult.UpToDate -> {
+                            PlayUpdateCheckOutcome.UpToDate,
+                            is PlayUpdateCheckOutcome.UnavailableOnPlay -> {
                                 snackbarHostState.showSnackbar(
-                                    if (isArabic) "أنت تستخدم أحدث إصدار بالفعل ✓"
-                                    else "You are already on the latest version ✓"
+                                    if (isArabic) "أنت تستخدم أحدث إصدار بالفعل (v${BuildConfig.VERSION_NAME}) ✓"
+                                    else "You are already on the latest version (v${BuildConfig.VERSION_NAME}) ✓"
                                 )
                             }
-                            is UpdateCheckResult.Error -> {
+                        }
+                    }
+                    is UpdateCheckResult.Error -> {
+                        when (playUpdateController.checkAndStartIfAvailable(playUpdateLauncher, isManualCheck = true)) {
+                            PlayUpdateCheckOutcome.StartedInAppFlow -> Unit
+                            PlayUpdateCheckOutcome.ReadyToInstall -> {
+                                playUpdateController.completeFlexibleUpdate()
+                            }
+                            else -> {
                                 snackbarHostState.showSnackbar(
-                                    if (isArabic) "تعذر التحقق من التحديثات، تحقق من الاتصال"
-                                    else "Unable to check for updates. Check connection."
+                                    if (isArabic) "تعذر التحقق من التحديثات (${result.message})"
+                                    else "Unable to check for updates (${result.message})"
                                 )
                             }
                         }
@@ -1172,12 +1174,13 @@ fun VideoPulseApp(
             }
         }
 
-        // Compact floating App Update Modal (downloads & installs in-app via Play Core)
+        // Compact floating App Update Modal (downloads GitHub release APK in-app or uses Play Core)
         if (showUpdateDialog && availableUpdate != null && !isInSystemPipMode) {
             AppUpdateDialog(
                 updateInfo = availableUpdate!!,
                 isArabic = isArabic,
                 playUpdateState = playUpdateState,
+                githubDownloadState = githubDownloadState,
                 onStartInAppUpdate = {
                     playUpdateController.checkAndStartIfAvailable(playUpdateLauncher, isManualCheck = true)
                 },
@@ -1190,13 +1193,29 @@ fun VideoPulseApp(
             )
         }
 
-        // In-app Flexible Update Download Progress / Ready-to-Install Floating Banner
-        if (!isFullScreenVideoActive && !isInSystemPipMode &&
-            (playUpdateState.isDownloading ||
+        // In-app Update Download Progress / Ready-to-Install Floating Banner (background download or Play Core)
+        val hasGithubBannerState = !showUpdateDialog && (
+            githubDownloadState.isDownloading ||
+                githubDownloadState.isDownloadedReady ||
+                (!githubDownloadState.errorMessage.isNullOrBlank() &&
+                    githubDownloadState.errorMessage != "NO_DIRECT_APK_ASSET")
+            )
+        val hasPlayBannerState =
+            playUpdateState.isDownloading ||
                 playUpdateState.isDownloadedReadyToInstall ||
                 playUpdateState.isInstalling ||
-                !playUpdateState.lastErrorMessage.isNullOrBlank())
-        ) {
+                !playUpdateState.lastErrorMessage.isNullOrBlank()
+
+        if (!isFullScreenVideoActive && !isInSystemPipMode && (hasGithubBannerState || hasPlayBannerState)) {
+            val isGithubBanner = hasGithubBannerState
+            val bannerDownloading = if (isGithubBanner) githubDownloadState.isDownloading else playUpdateState.isDownloading
+            val bannerReady = if (isGithubBanner) githubDownloadState.isDownloadedReady else playUpdateState.isDownloadedReadyToInstall
+            val bannerInstalling = if (isGithubBanner) false else playUpdateState.isInstalling
+            val bannerError = if (isGithubBanner) githubDownloadState.errorMessage else playUpdateState.lastErrorMessage
+            val bannerProgress = if (isGithubBanner) githubDownloadState.downloadProgress else playUpdateState.downloadProgress
+            val bannerPercent = if (isGithubBanner) githubDownloadState.progressPercent else playUpdateState.progressPercent
+            val bannerTotalBytes = if (isGithubBanner) githubDownloadState.totalBytesToDownload else playUpdateState.totalBytesToDownload
+
             val bannerTopPadding = if (activeThemeTrial != null) 46.dp else 8.dp
             Surface(
                 modifier = Modifier
@@ -1204,14 +1223,17 @@ fun VideoPulseApp(
                     .statusBarsPadding()
                     .padding(top = bannerTopPadding, start = 16.dp, end = 16.dp)
                     .fillMaxWidth()
+                    .clickable(enabled = isGithubBanner && availableUpdate != null) {
+                        showUpdateDialog = true
+                    }
                     .testTag("in_app_update_banner"),
                 shape = RoundedCornerShape(18.dp),
                 color = aura.surfaceElevated.copy(alpha = 0.96f),
                 border = BorderStroke(
                     width = 1.dp,
                     color = when {
-                        playUpdateState.isDownloadedReadyToInstall -> Color(0xFF22C55E).copy(alpha = 0.7f)
-                        !playUpdateState.lastErrorMessage.isNullOrBlank() -> aura.accentDanger.copy(alpha = 0.7f)
+                        bannerReady -> Color(0xFF22C55E).copy(alpha = 0.7f)
+                        !bannerError.isNullOrBlank() -> aura.accentDanger.copy(alpha = 0.7f)
                         else -> aura.accentCyan.copy(alpha = 0.65f)
                     }
                 ),
@@ -1228,35 +1250,39 @@ fun VideoPulseApp(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(
-                            imageVector = if (playUpdateState.isDownloadedReadyToInstall) {
+                            imageVector = if (bannerReady) {
                                 Icons.Default.CloudDone
                             } else {
                                 Icons.Default.Download
                             },
                             contentDescription = null,
                             tint = when {
-                                playUpdateState.isDownloadedReadyToInstall -> Color(0xFF22C55E)
-                                !playUpdateState.lastErrorMessage.isNullOrBlank() -> aura.accentDanger
+                                bannerReady -> Color(0xFF22C55E)
+                                !bannerError.isNullOrBlank() -> aura.accentDanger
                                 else -> aura.accentCyan
                             },
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
                             text = when {
-                                playUpdateState.isDownloadedReadyToInstall -> {
+                                bannerReady -> {
                                     if (isArabic) "تم تحميل التحديث • جاهز للتثبيت"
                                     else "Update downloaded • Ready to install"
                                 }
-                                playUpdateState.isInstalling -> {
+                                bannerInstalling -> {
                                     if (isArabic) "جاري تثبيت التحديث..." else "Installing update..."
                                 }
-                                !playUpdateState.lastErrorMessage.isNullOrBlank() -> {
-                                    playUpdateState.lastErrorMessage!!
+                                !bannerError.isNullOrBlank() -> {
+                                    bannerError
                                 }
                                 else -> {
-                                    val pct = playUpdateState.progressPercent
-                                    if (isArabic) "جاري تحميل التحديث ($pct%)"
-                                    else "Downloading update ($pct%)"
+                                    if (bannerTotalBytes > 0L) {
+                                        if (isArabic) "جاري تحميل التحديث ($bannerPercent%)"
+                                        else "Downloading update ($bannerPercent%)"
+                                    } else {
+                                        if (isArabic) "جاري تحميل التحديث..."
+                                        else "Downloading update..."
+                                    }
                                 }
                             },
                             color = aura.textPrimary,
@@ -1264,13 +1290,23 @@ fun VideoPulseApp(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f)
                         )
-                        if (playUpdateState.isDownloadedReadyToInstall) {
+                        if (bannerReady) {
                             Surface(
                                 shape = RoundedCornerShape(50),
                                 color = Color(0xFF22C55E),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
-                                    .clickable { playUpdateController.completeFlexibleUpdate() }
+                                    .clickable {
+                                        if (isGithubBanner) {
+                                            AppUpdateChecker.openDownloadedApkForInstall(
+                                                context = context,
+                                                fallbackReleaseUrl = availableUpdate?.releasePageUrl
+                                                    ?: AppUpdateChecker.REPO_URL
+                                            )
+                                        } else {
+                                            playUpdateController.completeFlexibleUpdate()
+                                        }
+                                    }
                                     .testTag("in_app_update_install_button")
                             ) {
                                 Text(
@@ -1281,9 +1317,15 @@ fun VideoPulseApp(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
-                        } else if (!playUpdateState.lastErrorMessage.isNullOrBlank()) {
+                        } else if (!bannerError.isNullOrBlank()) {
                             IconButton(
-                                onClick = { playUpdateController.dismissError() },
+                                onClick = {
+                                    if (isGithubBanner) {
+                                        AppUpdateChecker.resetDownloadState()
+                                    } else {
+                                        playUpdateController.dismissError()
+                                    }
+                                },
                                 modifier = Modifier.size(28.dp)
                             ) {
                                 Icon(
@@ -1295,19 +1337,31 @@ fun VideoPulseApp(
                             }
                         }
                     }
-                    if (playUpdateState.isDownloading) {
+                    if (bannerDownloading) {
                         Spacer(modifier = Modifier.height(8.dp))
-                        LinearProgressIndicator(
-                            progress = { playUpdateState.downloadProgress },
-                            color = aura.accentCyan,
-                            trackColor = aura.surfaceSubtle,
-                            strokeCap = StrokeCap.Round,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(5.dp)
-                                .clip(RoundedCornerShape(50))
-                        )
-                    } else if (playUpdateState.isInstalling) {
+                        if (bannerTotalBytes > 0L) {
+                            LinearProgressIndicator(
+                                progress = { bannerProgress },
+                                color = aura.accentCyan,
+                                trackColor = aura.surfaceSubtle,
+                                strokeCap = StrokeCap.Round,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(50))
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                color = aura.accentCyan,
+                                trackColor = aura.surfaceSubtle,
+                                strokeCap = StrokeCap.Round,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(50))
+                            )
+                        }
+                    } else if (bannerInstalling) {
                         Spacer(modifier = Modifier.height(8.dp))
                         LinearProgressIndicator(
                             color = Color(0xFF22C55E),

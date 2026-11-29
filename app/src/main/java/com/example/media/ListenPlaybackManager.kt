@@ -45,6 +45,7 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefsRepo = StreakPreferencesRepository.getInstance(appContext)
+    private val lyricsRepo = LyricsSearchRepository.getInstance(appContext)
 
     private val starterTracks = listOf(
         LocalAudioTrack(
@@ -151,6 +152,9 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
+    private val _currentLyricsState = MutableStateFlow<TrackLyricsUiState>(TrackLyricsUiState.Idle)
+    val currentLyricsState: StateFlow<TrackLyricsUiState> = _currentLyricsState.asStateFlow()
+
     private val artworkBytesCache = object : LruCache<String, ByteArray>(8 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ByteArray): Int = value.size
     }
@@ -160,6 +164,8 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
     private var isDraggingSlider = false
     private var hasAutoScannedOnInit = false
     private var playbackJob: Job? = null
+    private var lyricsSearchJob: Job? = null
+    private var lastLyricsRequestedKey: String? = null
     private var positionTickerJob: Job? = null
     private var listenSecondsJob: Job? = null
     private var sleepTimerJob: Job? = null
@@ -268,6 +274,7 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
                 }
 
                 preloadAdjacentArtwork(matchedIndex)
+                ensureLyricsForTrack(track)
             }
         }
 
@@ -280,6 +287,7 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
 
     init {
         restoreLastPlayedTrack()
+        ensureLyricsForTrack(getCurrentTrack())
         connectControllerAsync()
     }
 
@@ -370,13 +378,13 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
                                 _currentDurationMs.value = dur.toFloat()
                             }
                             ticksSinceSave++
-                            if (ticksSinceSave >= 8) {
+                            if (ticksSinceSave >= 20) {
                                 ticksSinceSave = 0
                                 persistCurrentPlaybackState()
                             }
                         }
                     }
-                    delay(250L)
+                    delay(100L)
                 }
             }
         }
@@ -635,6 +643,7 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
         _currentDurationMs.value = trackDurationMs.toFloat()
         recordPlayTelemetry(track)
         prefsRepo.saveLastPlayedAudioTrack(track, resumePosMs, trackDurationMs)
+        ensureLyricsForTrack(track)
 
         playbackJob?.cancel()
         playbackJob = scope.launch {
@@ -799,6 +808,78 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
         showMessage(
             if (isArabic) "تمت جدولة التالي: ${track.title}" else "Queued next: ${track.title}"
         )
+    }
+
+    fun removeFromQueue(index: Int, isArabic: Boolean = false) {
+        val list = _playlist.value
+        if (index !in list.indices || list.size <= 1) return
+        val currentIdx = _currentTrackIndex.value
+        if (index == currentIdx) {
+            val nextIdx = if (currentIdx + 1 < list.size) currentIdx + 1 else 0
+            playTrack(nextIdx, isArabic)
+            return
+        }
+
+        val mutable = list.toMutableList()
+        mutable.removeAt(index)
+        val newCurrentIdx = if (index < currentIdx) (currentIdx - 1).coerceAtLeast(0) else currentIdx
+        _playlist.value = mutable
+        _currentTrackIndex.value = newCurrentIdx.coerceIn(0, mutable.lastIndex)
+
+        val controller = mediaController
+        if (controller != null && controller.isConnected && index < controller.mediaItemCount) {
+            controller.removeMediaItem(index)
+        }
+    }
+
+    fun ensureLyricsForTrack(track: LocalAudioTrack, forceRefresh: Boolean = false) {
+        val key = lyricsRepo.trackCacheKey(track)
+        if (!forceRefresh && key == lastLyricsRequestedKey &&
+            (_currentLyricsState.value is TrackLyricsUiState.Searching ||
+                _currentLyricsState.value is TrackLyricsUiState.Ready)
+        ) {
+            return
+        }
+        lastLyricsRequestedKey = key
+
+        if (!forceRefresh) {
+            lyricsRepo.getInstantCached(track)?.let { cached ->
+                _currentLyricsState.value = TrackLyricsUiState.Ready(cached)
+                return
+            }
+        }
+
+        val (cleanTitle, cleanArtist) = lyricsRepo.normalizeQueryMetadata(track.title, track.artist)
+        val hint = listOf(cleanArtist, cleanTitle).filter { it.isNotBlank() }.joinToString(" - ")
+            .ifBlank { track.title }
+
+        lyricsSearchJob?.cancel()
+        _currentLyricsState.value = TrackLyricsUiState.Searching(hint)
+        lyricsSearchJob = scope.launch {
+            val state = lyricsRepo.loadOrSearchLyrics(track, forceRefreshOnline = forceRefresh)
+            if (lyricsRepo.trackCacheKey(getCurrentTrack()) == key) {
+                _currentLyricsState.value = state
+            }
+        }
+    }
+
+    suspend fun searchLyricsCatalog(query: String): List<TrackLyricsResult> {
+        return lyricsRepo.searchCatalog(query, getCurrentTrack())
+    }
+
+    fun applySearchedLyrics(result: TrackLyricsResult, isArabic: Boolean = false) {
+        val track = getCurrentTrack()
+        val key = lyricsRepo.trackCacheKey(track)
+        scope.launch {
+            val saved = lyricsRepo.saveSelectedLyrics(track, result)
+            if (lyricsRepo.trackCacheKey(getCurrentTrack()) == key) {
+                lastLyricsRequestedKey = key
+                _currentLyricsState.value = TrackLyricsUiState.Ready(saved)
+            }
+            showMessage(
+                if (isArabic) "تم حفظ كلمات الأغنية بنجاح" else "Lyrics saved for this song"
+            )
+        }
     }
 
     fun setDraggingSlider(dragging: Boolean, dragPosMs: Float? = null) {

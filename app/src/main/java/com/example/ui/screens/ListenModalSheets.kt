@@ -21,9 +21,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
@@ -40,12 +43,14 @@ import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,10 +67,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +84,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,7 +92,9 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.model.LocalAudioTrack
 import com.example.data.preferences.UserAudioPlaylist
+import com.example.media.TrackLyricsResult
 import com.example.ui.theme.aura
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 internal enum class LibraryCollectionSheetType {
@@ -712,11 +722,41 @@ internal fun PlayQueueBottomSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun LyricsBottomSheet(
+internal fun LyricsSearchBottomSheet(
+    isArabic: Boolean,
     track: LocalAudioTrack,
-    onDismiss: () -> Unit
+    initialQuery: String,
+    onDismiss: () -> Unit,
+    onSearchOnline: suspend (String) -> List<TrackLyricsResult>,
+    onRetryAutoSearch: () -> Unit,
+    onApplyResult: (TrackLyricsResult) -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val scope = rememberCoroutineScope()
+    var query by remember(track.id) { mutableStateOf(initialQuery) }
+    var isLoading by remember(track.id) { mutableStateOf(true) }
+    var results by remember(track.id) { mutableStateOf<List<TrackLyricsResult>>(emptyList()) }
+    var hasSearchedOnce by remember(track.id) { mutableStateOf(false) }
+
+    fun executeSearch(searchText: String) {
+        val trimmed = searchText.trim()
+        if (trimmed.isBlank()) return
+        scope.launch {
+            isLoading = true
+            results = onSearchOnline(trimmed)
+            hasSearchedOnce = true
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(track.id) {
+        if (query.isNotBlank()) {
+            executeSearch(query)
+        } else {
+            isLoading = false
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = aura.dialogBg,
@@ -726,37 +766,231 @@ internal fun LyricsBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(24.dp)
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 20.dp, vertical = 10.dp)
         ) {
-            Text(
-                text = track.title,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    color = aura.textPrimary
-                )
-            )
-            Text(
-                text = track.artist,
-                style = MaterialTheme.typography.bodySmall.copy(color = aura.accentCyan)
-            )
-            Spacer(modifier = Modifier.height(20.dp))
-            track.lyricsLines.forEachIndexed { index, line ->
-                Text(
-                    text = line,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        color = if (index == 0) aura.textPrimary else aura.textSecondary,
-                        fontWeight = if (index == 0) FontWeight.Bold else FontWeight.Normal,
-                        fontSize = 16.sp,
-                        textAlign = TextAlign.Center
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp)
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isArabic) "محرك البحث التلقائي عن الكلمات" else "Automatic Lyrics Search Engine",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = aura.textPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                    Text(
+                        text = if (isArabic) "بحث فوري عن كلمات متزامنة عبر LRCLIB" else "Instant synced & plain lyrics powered by LRCLIB",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = aura.textSecondary,
+                            fontSize = 11.5.sp
+                        )
+                    )
+                }
+                TextButton(
+                    onClick = {
+                        onRetryAutoSearch()
+                        onDismiss()
+                    }
+                ) {
+                    Text(
+                        text = if (isArabic) "تلقائي" else "Auto Match",
+                        color = aura.accentCyan,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
             }
-            Spacer(modifier = Modifier.height(20.dp))
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    placeholder = {
+                        Text(
+                            text = if (isArabic) "اسم الأغنية أو الفنان..." else "Song title or artist...",
+                            color = aura.textTertiary
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { executeSearch(query) }),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = aura.textPrimary,
+                        unfocusedTextColor = aura.textPrimary,
+                        focusedBorderColor = aura.accentCyan,
+                        unfocusedBorderColor = aura.borderSubtle
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                Button(
+                    onClick = { executeSearch(query) },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = aura.accentCyan,
+                        contentColor = Color(0xFF061018)
+                    ),
+                    modifier = Modifier.height(52.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = if (isArabic) "بحث" else "Search"
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            when {
+                isLoading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator(color = aura.accentCyan, strokeWidth = 2.5.dp)
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = if (isArabic) "جاري البحث عن كلمات الأغنية..." else "Searching lyrics catalog...",
+                                color = aura.textSecondary,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+
+                results.isEmpty() && hasSearchedOnce -> {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = aura.surfaceSubtle,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MusicNote,
+                                contentDescription = null,
+                                tint = aura.textSecondary,
+                                modifier = Modifier.size(30.dp)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = if (isArabic) "لا توجد نتائج مطابقة. جرّب كتابة اسم الأغنية فقط." else "No matching lyrics found. Try simplifying the song title.",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = aura.textSecondary,
+                                    textAlign = TextAlign.Center
+                                )
+                            )
+                        }
+                    }
+                }
+
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 380.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        itemsIndexed(results) { _, item ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = aura.surfaceCard,
+                                border = BorderStroke(0.8.dp, aura.borderSubtle),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        onApplyResult(item)
+                                        onDismiss()
+                                    }
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = item.matchedTitle ?: track.title,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    color = aura.textPrimary,
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            val durLabel = item.durationSec?.let { d ->
+                                                " · ${d / 60}:${String.format(Locale.US, "%02d", d % 60)}"
+                                            } ?: ""
+                                            Text(
+                                                text = "${item.matchedArtist ?: track.artist}$durLabel",
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    color = aura.textSecondary,
+                                                    fontSize = 11.5.sp
+                                                ),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (item.isTimeSynced) aura.accentCyanSoft else aura.surfaceSubtle,
+                                            border = BorderStroke(
+                                                0.8.dp,
+                                                if (item.isTimeSynced) aura.accentCyan else aura.borderMuted
+                                            )
+                                        ) {
+                                            Text(
+                                                text = if (item.isTimeSynced) {
+                                                    if (isArabic) "متزامنة" else "SYNCED"
+                                                } else {
+                                                    if (isArabic) "نصية" else "PLAIN"
+                                                },
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    color = if (item.isTimeSynced) aura.accentCyan else aura.textSecondary,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 10.sp
+                                                )
+                                            )
+                                        }
+                                    }
+                                    val preview = item.plainLines.take(2).joinToString(" / ")
+                                    if (preview.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = preview,
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                color = aura.textTertiary,
+                                                fontSize = 11.sp
+                                            ),
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(18.dp))
         }
     }
 }
@@ -769,6 +1003,9 @@ internal fun SongOptionsBottomSheet(
     isDownloaded: Boolean,
     onDismiss: () -> Unit,
     onScanDeviceMusic: () -> Unit,
+    onOpenFiles: () -> Unit,
+    onOpenEqualizer: () -> Unit,
+    onOpenLyricsSearch: () -> Unit,
     onToggleDownload: () -> Unit,
     onAddToPlaylistClick: () -> Unit,
     onPlayNext: () -> Unit,
@@ -844,7 +1081,39 @@ internal fun SongOptionsBottomSheet(
             Spacer(modifier = Modifier.height(8.dp))
 
             MusicOptionItem(
+                icon = Icons.Default.Search,
+                title = if (isArabic) "البحث عن كلمات الأغنية (تلقائي / يدوي)" else "Search song lyrics",
+                onClick = {
+                    onDismiss()
+                    onOpenLyricsSearch()
+                }
+            )
+            MusicOptionItem(
+                icon = Icons.Default.Tune,
+                title = if (isArabic) "معادل الصوت والصوت المحيطي (EQ)" else "Equalizer & Spatial Audio",
+                onClick = {
+                    onDismiss()
+                    onOpenEqualizer()
+                }
+            )
+            MusicOptionItem(
+                icon = Icons.Default.Timer,
+                title = if (isArabic) "مؤقت النوم الذكي" else "Sleep timer",
+                onClick = {
+                    onDismiss()
+                    onOpenSleepTimer()
+                }
+            )
+            MusicOptionItem(
                 icon = Icons.Default.FolderOpen,
+                title = if (isArabic) "فتح ملفات صوتية من الجهاز" else "Open audio files",
+                onClick = {
+                    onDismiss()
+                    onOpenFiles()
+                }
+            )
+            MusicOptionItem(
+                icon = Icons.Default.Refresh,
                 title = if (isArabic) "مسح والبحث عن كل موسيقى الهاتف" else "Scan all device music",
                 onClick = {
                     onDismiss()
@@ -893,14 +1162,6 @@ internal fun SongOptionsBottomSheet(
                 onClick = {
                     onDismiss()
                     onShowMessage("Duration: ${track.durationSeconds}s • 320 kbps")
-                }
-            )
-            MusicOptionItem(
-                icon = Icons.Default.Timer,
-                title = if (isArabic) "مؤقت النوم" else "Sleep timer",
-                onClick = {
-                    onDismiss()
-                    onOpenSleepTimer()
                 }
             )
             Spacer(modifier = Modifier.height(14.dp))

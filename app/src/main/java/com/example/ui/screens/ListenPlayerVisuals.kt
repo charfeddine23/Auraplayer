@@ -14,17 +14,13 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,22 +30,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.model.LocalAudioTrack
@@ -66,12 +58,13 @@ import android.graphics.Color as AndroidColor
 
 @Immutable
 internal data class AlbumDynamicPalette(
-    val dominantAmbient: Color,
+    val topMesh: Color,
+    val centerMesh: Color,
+    val bottomMesh: Color,
     val vibrantPrimary: Color,
     val vibrantSecondary: Color,
     val glowHighlight: Color,
-    val deepShadowTint: Color,
-    val onPrimaryAccent: Color
+    val deepShadowTint: Color
 )
 
 @Composable
@@ -81,93 +74,60 @@ internal fun rememberAnimatedAlbumPalette(
     coverBitmap: Bitmap?,
     aura: AuraPalette
 ): AlbumDynamicPalette {
-    val fallback = remember(aura.isDark, aura.accentCyan, aura.accentViolet, aura.accentEmerald) {
+    val fallback = remember(aura.accentCyan, aura.accentViolet) {
         buildFallbackPalette(
-            isDarkTheme = aura.isDark,
             fallbackPrimary = aura.accentCyan,
-            fallbackSecondary = aura.accentViolet,
-            fallbackTertiary = aura.accentEmerald
+            fallbackSecondary = aura.accentViolet
         )
     }
 
-    var targetPalette by remember(aura.isDark) { mutableStateOf(fallback) }
+    var targetPalette by remember { mutableStateOf(fallback) }
 
-    LaunchedEffect(track.id, track.albumCoverRes, track.albumArtUri, coverBitmap, aura.isDark) {
+    LaunchedEffect(track.id, track.albumCoverRes, track.albumArtUri, coverBitmap) {
         targetPalette = loadAndExtractAlbumPalette(
             context = context,
             track = track,
             coverBitmap = coverBitmap,
-            isDarkTheme = aura.isDark,
-            fallbackPrimary = aura.accentCyan,
-            fallbackSecondary = aura.accentViolet,
-            fallbackTertiary = aura.accentEmerald
+            fallback = fallback
         )
     }
 
     val colorAnimSpec = remember {
-        tween<Color>(durationMillis = 850, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
+        tween<Color>(durationMillis = 900, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
     }
 
-    val dominantAmbient by animateColorAsState(
-        targetValue = targetPalette.dominantAmbient,
-        animationSpec = colorAnimSpec,
-        label = "album_dominant_ambient"
-    )
-    val vibrantPrimary by animateColorAsState(
-        targetValue = targetPalette.vibrantPrimary,
-        animationSpec = colorAnimSpec,
-        label = "album_vibrant_primary"
-    )
-    val vibrantSecondary by animateColorAsState(
-        targetValue = targetPalette.vibrantSecondary,
-        animationSpec = colorAnimSpec,
-        label = "album_vibrant_secondary"
-    )
-    val glowHighlight by animateColorAsState(
-        targetValue = targetPalette.glowHighlight,
-        animationSpec = colorAnimSpec,
-        label = "album_glow_highlight"
-    )
-    val deepShadowTint by animateColorAsState(
-        targetValue = targetPalette.deepShadowTint,
-        animationSpec = colorAnimSpec,
-        label = "album_deep_shadow"
-    )
-    val onPrimaryAccent by animateColorAsState(
-        targetValue = targetPalette.onPrimaryAccent,
-        animationSpec = colorAnimSpec,
-        label = "album_on_primary"
-    )
+    val topMesh by animateColorAsState(targetPalette.topMesh, colorAnimSpec, label = "mesh_top")
+    val centerMesh by animateColorAsState(targetPalette.centerMesh, colorAnimSpec, label = "mesh_center")
+    val bottomMesh by animateColorAsState(targetPalette.bottomMesh, colorAnimSpec, label = "mesh_bottom")
+    val vibrantPrimary by animateColorAsState(targetPalette.vibrantPrimary, colorAnimSpec, label = "vibrant_1")
+    val vibrantSecondary by animateColorAsState(targetPalette.vibrantSecondary, colorAnimSpec, label = "vibrant_2")
+    val glowHighlight by animateColorAsState(targetPalette.glowHighlight, colorAnimSpec, label = "glow")
+    val deepShadowTint by animateColorAsState(targetPalette.deepShadowTint, colorAnimSpec, label = "shadow")
 
     return AlbumDynamicPalette(
-        dominantAmbient = dominantAmbient,
+        topMesh = topMesh,
+        centerMesh = centerMesh,
+        bottomMesh = bottomMesh,
         vibrantPrimary = vibrantPrimary,
         vibrantSecondary = vibrantSecondary,
         glowHighlight = glowHighlight,
-        deepShadowTint = deepShadowTint,
-        onPrimaryAccent = onPrimaryAccent
+        deepShadowTint = deepShadowTint
     )
 }
 
 private fun buildFallbackPalette(
-    isDarkTheme: Boolean,
     fallbackPrimary: Color,
-    fallbackSecondary: Color,
-    fallbackTertiary: Color
+    fallbackSecondary: Color
 ): AlbumDynamicPalette {
-    val tunedPrimary = tuneAccentColor(fallbackPrimary, isDarkTheme)
-    val tunedSecondary = tuneAccentColor(fallbackSecondary, isDarkTheme)
-    val ambient = tuneAmbientColor(fallbackPrimary, isDarkTheme)
-    val glow = lerp(tunedPrimary, Color.White, if (isDarkTheme) 0.42f else 0.24f)
-    val shadow = tuneShadowColor(fallbackTertiary.takeIf { it != Color.Transparent } ?: fallbackPrimary)
-    val onPrimary = if (tunedPrimary.luminance() > 0.46f) Color(0xFF0A0D14) else Color.White
+    val deepBase = Color(0xFF1A262B)
     return AlbumDynamicPalette(
-        dominantAmbient = ambient,
-        vibrantPrimary = tunedPrimary,
-        vibrantSecondary = tunedSecondary,
-        glowHighlight = glow,
-        deepShadowTint = shadow,
-        onPrimaryAccent = onPrimary
+        topMesh = tuneVelvetTone(lerp(deepBase, fallbackPrimary, 0.38f), targetMinV = 0.18f, targetMaxV = 0.36f),
+        centerMesh = tuneVelvetTone(lerp(deepBase, fallbackSecondary, 0.35f), targetMinV = 0.22f, targetMaxV = 0.44f),
+        bottomMesh = tuneVelvetTone(lerp(Color(0xFF0E1318), fallbackPrimary, 0.22f), targetMinV = 0.11f, targetMaxV = 0.24f),
+        vibrantPrimary = tuneBrightAccent(fallbackPrimary),
+        vibrantSecondary = tuneBrightAccent(fallbackSecondary),
+        glowHighlight = lerp(tuneBrightAccent(fallbackPrimary), Color.White, 0.35f),
+        deepShadowTint = tuneVelvetTone(fallbackPrimary, targetMinV = 0.08f, targetMaxV = 0.22f)
     )
 }
 
@@ -175,18 +135,8 @@ private suspend fun loadAndExtractAlbumPalette(
     context: Context,
     track: LocalAudioTrack,
     coverBitmap: Bitmap?,
-    isDarkTheme: Boolean,
-    fallbackPrimary: Color,
-    fallbackSecondary: Color,
-    fallbackTertiary: Color
+    fallback: AlbumDynamicPalette
 ): AlbumDynamicPalette {
-    val fallback = buildFallbackPalette(
-        isDarkTheme = isDarkTheme,
-        fallbackPrimary = fallbackPrimary,
-        fallbackSecondary = fallbackSecondary,
-        fallbackTertiary = fallbackTertiary
-    )
-
     var decodedResourceBitmap: Bitmap? = null
     val sourceBitmap: Bitmap? = when {
         coverBitmap != null && !coverBitmap.isRecycled -> coverBitmap
@@ -213,11 +163,7 @@ private suspend fun loadAndExtractAlbumPalette(
     }
 
     return try {
-        extractAlbumPaletteFromBitmap(
-            bitmap = sourceBitmap,
-            isDarkTheme = isDarkTheme,
-            fallback = fallback
-        )
+        extractAlbumPaletteFromBitmap(bitmap = sourceBitmap, fallback = fallback)
     } finally {
         val toRecycle = decodedResourceBitmap
         if (toRecycle != null && toRecycle !== coverBitmap && !toRecycle.isRecycled) {
@@ -228,14 +174,13 @@ private suspend fun loadAndExtractAlbumPalette(
 
 private suspend fun extractAlbumPaletteFromBitmap(
     bitmap: Bitmap,
-    isDarkTheme: Boolean,
     fallback: AlbumDynamicPalette
 ): AlbumDynamicPalette = withContext(Dispatchers.Default) {
     val width = bitmap.width
     val height = bitmap.height
     if (width <= 0 || height <= 0) return@withContext fallback
 
-    val grid = 32
+    val grid = 28
     val stepX = (width.toFloat() / grid).coerceAtLeast(1f)
     val stepY = (height.toFloat() / grid).coerceAtLeast(1f)
 
@@ -246,45 +191,43 @@ private suspend fun extractAlbumPaletteFromBitmap(
     val bucketB = FloatArray(bucketCount)
     val hsv = FloatArray(3)
 
-    var totalWeight = 0f
-    var sumR = 0f
-    var sumG = 0f
-    var sumB = 0f
+    // Sample top, middle, and bottom region averages to craft authentic Apple-Music-style vertical mesh depth
+    var topR = 0f; var topG = 0f; var topB = 0f; var topW = 0f
+    var midR = 0f; var midG = 0f; var midB = 0f; var midW = 0f
+    var botR = 0f; var botG = 0f; var botB = 0f; var botW = 0f
 
     for (gy in 0 until grid) {
         val py = min(height - 1, (gy * stepY).toInt())
-        val normY = (gy.toFloat() / (grid - 1).coerceAtLeast(1)) - 0.5f
+        val yNorm = gy.toFloat() / (grid - 1).coerceAtLeast(1)
         for (gx in 0 until grid) {
             val px = min(width - 1, (gx * stepX).toInt())
             val pixel = bitmap.getPixel(px, py)
-            val alpha = AndroidColor.alpha(pixel)
-            if (alpha < 128) continue
+            if (AndroidColor.alpha(pixel) < 128) continue
 
             AndroidColor.colorToHSV(pixel, hsv)
             val sat = hsv[1]
             val valBright = hsv[2]
 
-            val normX = (gx.toFloat() / (grid - 1).coerceAtLeast(1)) - 0.5f
-            val centerDistSq = normX * normX + normY * normY
-            val centerBias = 1.25f - centerDistSq
-
             val r = AndroidColor.red(pixel).toFloat()
             val g = AndroidColor.green(pixel).toFloat()
             val b = AndroidColor.blue(pixel).toFloat()
 
-            val baseWeight = (0.35f + centerBias * 0.45f).coerceAtLeast(0.1f)
-            totalWeight += baseWeight
-            sumR += r * baseWeight
-            sumG += g * baseWeight
-            sumB += b * baseWeight
+            // Give subtle tint weight even to dark-tinted pixels (e.g. Metallica teal/black cover)
+            val regionWeight = 0.45f + sat * 1.4f + valBright * 0.35f
+            when {
+                yNorm < 0.34f -> {
+                    topR += r * regionWeight; topG += g * regionWeight; topB += b * regionWeight; topW += regionWeight
+                }
+                yNorm < 0.68f -> {
+                    midR += r * regionWeight; midG += g * regionWeight; midB += b * regionWeight; midW += regionWeight
+                }
+                else -> {
+                    botR += r * regionWeight; botG += g * regionWeight; botB += b * regionWeight; botW += regionWeight
+                }
+            }
 
-            // Filter out near-black and near-white desaturated pixels for vivid palette selection
-            if (valBright < 0.12f || (sat < 0.10f && valBright > 0.90f)) continue
-
-            val chromaWeight = (sat * sat * 2.4f + 0.15f) *
-                (1f - abs(valBright - 0.58f) * 0.65f).coerceIn(0.35f, 1.15f) *
-                centerBias
-
+            if (valBright < 0.07f || (sat < 0.08f && valBright > 0.92f)) continue
+            val chromaWeight = (sat * sat * 2.2f + 0.16f) * (0.4f + valBright * 0.8f)
             val bucketIdx = ((hsv[0] / 360f) * bucketCount).toInt().coerceIn(0, bucketCount - 1)
             bucketWeight[bucketIdx] += chromaWeight
             bucketR[bucketIdx] += r * chromaWeight
@@ -293,15 +236,21 @@ private suspend fun extractAlbumPaletteFromBitmap(
         }
     }
 
-    val avgColor = if (totalWeight > 0f) {
-        Color(
-            red = (sumR / totalWeight).toInt().coerceIn(0, 255),
-            green = (sumG / totalWeight).toInt().coerceIn(0, 255),
-            blue = (sumB / totalWeight).toInt().coerceIn(0, 255)
-        )
-    } else {
-        fallback.dominantAmbient
+    fun avgOr(r: Float, g: Float, b: Float, w: Float, defaultColor: Color): Color {
+        return if (w > 0f) {
+            Color(
+                red = (r / w).toInt().coerceIn(0, 255),
+                green = (g / w).toInt().coerceIn(0, 255),
+                blue = (b / w).toInt().coerceIn(0, 255)
+            )
+        } else {
+            defaultColor
+        }
     }
+
+    val avgTop = avgOr(topR, topG, topB, topW, fallback.topMesh)
+    val avgMid = avgOr(midR, midG, midB, midW, fallback.centerMesh)
+    val avgBot = avgOr(botR, botG, botB, botW, fallback.bottomMesh)
 
     var primaryBucket = -1
     var bestPrimaryScore = 0f
@@ -312,23 +261,20 @@ private suspend fun extractAlbumPaletteFromBitmap(
         }
     }
 
-    if (primaryBucket == -1 || bestPrimaryScore <= 0.05f) {
-        return@withContext fallback.copy(
-            dominantAmbient = tuneAmbientColor(avgColor, isDarkTheme),
-            deepShadowTint = tuneShadowColor(avgColor)
+    val rawPrimary = if (primaryBucket != -1 && bestPrimaryScore > 0.04f) {
+        Color(
+            red = (bucketR[primaryBucket] / bucketWeight[primaryBucket]).toInt().coerceIn(0, 255),
+            green = (bucketG[primaryBucket] / bucketWeight[primaryBucket]).toInt().coerceIn(0, 255),
+            blue = (bucketB[primaryBucket] / bucketWeight[primaryBucket]).toInt().coerceIn(0, 255)
         )
+    } else {
+        avgMid
     }
 
-    val rawPrimary = Color(
-        red = (bucketR[primaryBucket] / bucketWeight[primaryBucket]).toInt().coerceIn(0, 255),
-        green = (bucketG[primaryBucket] / bucketWeight[primaryBucket]).toInt().coerceIn(0, 255),
-        blue = (bucketB[primaryBucket] / bucketWeight[primaryBucket]).toInt().coerceIn(0, 255)
-    )
-
-    // Look for a distinct complementary / secondary hue at least ~45 degrees apart
     var secondaryBucket = -1
     var bestSecondaryScore = 0f
     for (i in 0 until bucketCount) {
+        if (primaryBucket == -1) break
         val bucketDist = min(abs(i - primaryBucket), bucketCount - abs(i - primaryBucket))
         if (bucketDist >= 3 && bucketWeight[i] > bestSecondaryScore) {
             bestSecondaryScore = bucketWeight[i]
@@ -336,54 +282,50 @@ private suspend fun extractAlbumPaletteFromBitmap(
         }
     }
 
-    val rawSecondary = if (secondaryBucket != -1 && bestSecondaryScore > bestPrimaryScore * 0.14f) {
+    val rawSecondary = if (secondaryBucket != -1 && bestSecondaryScore > bestPrimaryScore * 0.12f) {
         Color(
             red = (bucketR[secondaryBucket] / bucketWeight[secondaryBucket]).toInt().coerceIn(0, 255),
             green = (bucketG[secondaryBucket] / bucketWeight[secondaryBucket]).toInt().coerceIn(0, 255),
             blue = (bucketB[secondaryBucket] / bucketWeight[secondaryBucket]).toInt().coerceIn(0, 255)
         )
     } else {
-        shiftHue(rawPrimary, 46f)
+        shiftHue(rawPrimary, 34f)
     }
 
-    val dominantAmbient = tuneAmbientColor(lerp(avgColor, rawPrimary, 0.58f), isDarkTheme)
-    val vibrantPrimary = tuneAccentColor(rawPrimary, isDarkTheme)
-    val vibrantSecondary = tuneAccentColor(rawSecondary, isDarkTheme)
-    val glowHighlight = lerp(vibrantPrimary, Color.White, if (isDarkTheme) 0.45f else 0.22f)
-    val deepShadowTint = tuneShadowColor(lerp(rawPrimary, rawSecondary, 0.25f))
-    val onPrimaryAccent = if (vibrantPrimary.luminance() > 0.46f) Color(0xFF0A0D14) else Color.White
+    // Craft rich velvety tones that preserve the exact moody warmth/coolness of the album cover
+    val topMesh = tuneVelvetTone(lerp(avgTop, rawPrimary, 0.34f), targetMinV = 0.22f, targetMaxV = 0.42f)
+    val centerMesh = tuneVelvetTone(lerp(avgMid, rawSecondary, 0.30f), targetMinV = 0.26f, targetMaxV = 0.50f)
+    val bottomMesh = tuneVelvetTone(lerp(avgBot, rawPrimary, 0.25f), targetMinV = 0.16f, targetMaxV = 0.34f)
+
+    val vibrantPrimary = tuneBrightAccent(rawPrimary)
+    val vibrantSecondary = tuneBrightAccent(rawSecondary)
+    val glowHighlight = lerp(vibrantPrimary, Color.White, 0.40f)
+    val deepShadowTint = tuneVelvetTone(lerp(rawPrimary, Color.Black, 0.4f), targetMinV = 0.08f, targetMaxV = 0.22f)
 
     AlbumDynamicPalette(
-        dominantAmbient = dominantAmbient,
+        topMesh = topMesh,
+        centerMesh = centerMesh,
+        bottomMesh = bottomMesh,
         vibrantPrimary = vibrantPrimary,
         vibrantSecondary = vibrantSecondary,
         glowHighlight = glowHighlight,
-        deepShadowTint = deepShadowTint,
-        onPrimaryAccent = onPrimaryAccent
+        deepShadowTint = deepShadowTint
     )
 }
 
-private fun tuneAccentColor(color: Color, isDarkTheme: Boolean): Color {
+private fun tuneVelvetTone(color: Color, targetMinV: Float, targetMaxV: Float): Color {
     val hsv = FloatArray(3)
     AndroidColor.colorToHSV(color.toArgb(), hsv)
-    hsv[1] = hsv[1].coerceIn(0.56f, 0.94f)
-    hsv[2] = if (isDarkTheme) hsv[2].coerceIn(0.76f, 0.98f) else hsv[2].coerceIn(0.42f, 0.68f)
+    hsv[1] = hsv[1].coerceIn(0.24f, 0.72f)
+    hsv[2] = hsv[2].coerceIn(targetMinV, targetMaxV)
     return Color(AndroidColor.HSVToColor(hsv))
 }
 
-private fun tuneAmbientColor(color: Color, isDarkTheme: Boolean): Color {
+private fun tuneBrightAccent(color: Color): Color {
     val hsv = FloatArray(3)
     AndroidColor.colorToHSV(color.toArgb(), hsv)
-    hsv[1] = hsv[1].coerceIn(0.36f, 0.80f)
-    hsv[2] = if (isDarkTheme) hsv[2].coerceIn(0.26f, 0.56f) else hsv[2].coerceIn(0.55f, 0.84f)
-    return Color(AndroidColor.HSVToColor(hsv))
-}
-
-private fun tuneShadowColor(color: Color): Color {
-    val hsv = FloatArray(3)
-    AndroidColor.colorToHSV(color.toArgb(), hsv)
-    hsv[1] = hsv[1].coerceIn(0.55f, 0.95f)
-    hsv[2] = hsv[2].coerceIn(0.24f, 0.50f)
+    hsv[1] = hsv[1].coerceIn(0.45f, 0.88f)
+    hsv[2] = hsv[2].coerceIn(0.68f, 0.96f)
     return Color(AndroidColor.HSVToColor(hsv))
 }
 
@@ -394,281 +336,194 @@ private fun shiftHue(color: Color, degrees: Float): Color {
     return Color(AndroidColor.HSVToColor(hsv))
 }
 
+/**
+ * Full-bleed velvety Apple-Music / BitChord living mesh backdrop derived directly from album art.
+ */
 @Composable
-internal fun LiquidGlassSurface(
-    palette: AlbumDynamicPalette,
-    isDark: Boolean,
-    modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(20.dp),
-    tintStrength: Float = 1f,
-    shadowElevation: Dp = 10.dp,
-    borderWidth: Dp = 1.dp,
-    content: @Composable BoxScope.() -> Unit
-) {
-    val baseGlassStart = if (isDark) {
-        lerp(Color(0x8A101624), palette.dominantAmbient.copy(alpha = 0.42f), 0.36f * tintStrength)
-    } else {
-        lerp(Color(0xCCF7FAFF), palette.dominantAmbient.copy(alpha = 0.24f), 0.26f * tintStrength)
-    }
-    val baseGlassEnd = if (isDark) {
-        lerp(Color(0x6B090D16), palette.vibrantSecondary.copy(alpha = 0.22f), 0.28f * tintStrength)
-    } else {
-        lerp(Color(0xB8EDF3FC), palette.vibrantPrimary.copy(alpha = 0.16f), 0.20f * tintStrength)
-    }
-
-    val specularBorder = Brush.linearGradient(
-        colors = if (isDark) {
-            listOf(
-                Color.White.copy(alpha = 0.42f),
-                palette.glowHighlight.copy(alpha = 0.34f * tintStrength),
-                Color.White.copy(alpha = 0.08f),
-                palette.vibrantSecondary.copy(alpha = 0.28f * tintStrength)
-            )
-        } else {
-            listOf(
-                Color.White.copy(alpha = 0.92f),
-                palette.vibrantPrimary.copy(alpha = 0.34f * tintStrength),
-                Color.White.copy(alpha = 0.45f),
-                palette.vibrantSecondary.copy(alpha = 0.28f * tintStrength)
-            )
-        }
-    )
-
-    val sheenBrush = Brush.verticalGradient(
-        colors = if (isDark) {
-            listOf(
-                Color.White.copy(alpha = 0.13f),
-                Color.White.copy(alpha = 0.03f),
-                Color.Transparent
-            )
-        } else {
-            listOf(
-                Color.White.copy(alpha = 0.55f),
-                Color.White.copy(alpha = 0.14f),
-                Color.Transparent
-            )
-        }
-    )
-
-    Box(
-        modifier = modifier
-            .then(
-                if (shadowElevation > 0.dp) {
-                    Modifier.shadow(
-                        elevation = shadowElevation,
-                        shape = shape,
-                        ambientColor = palette.deepShadowTint.copy(alpha = 0.65f),
-                        spotColor = palette.vibrantPrimary.copy(alpha = 0.55f)
-                    )
-                } else {
-                    Modifier
-                }
-            )
-            .clip(shape)
-            .background(Brush.linearGradient(listOf(baseGlassStart, baseGlassEnd)))
-            .background(sheenBrush)
-            .border(BorderStroke(borderWidth, specularBorder), shape),
-        content = content
-    )
-}
-
-@Composable
-internal fun LiquidGlassAtmosphericBackdrop(
+internal fun LuxuryAmbientBackdrop(
     currentTrack: LocalAudioTrack,
     coverBitmap: Bitmap?,
     palette: AlbumDynamicPalette,
-    isPlaying: Boolean,
-    aura: AuraPalette
+    isPlaying: Boolean
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "liquid_backdrop_orbs")
-    val orbitProgress by infiniteTransition.animateFloat(
+    val infiniteTransition = rememberInfiniteTransition(label = "luxury_ambient_mesh")
+    val orbitPhase by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = (2f * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 16000, easing = LinearEasing),
+            animation = tween(durationMillis = 18000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "orb_orbit"
+        label = "mesh_orbit"
     )
-    val pulseProgress by infiniteTransition.animateFloat(
-        initialValue = 0.86f,
-        targetValue = 1.14f,
+    val breathe by infiniteTransition.animateFloat(
+        initialValue = 0.90f,
+        targetValue = 1.12f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 4800, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "orb_pulse"
+        label = "mesh_breathe"
+    )
+    val motionEnergy by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0.45f,
+        animationSpec = tween(750),
+        label = "mesh_energy"
     )
 
-    val playEnergy by animateFloatAsState(
-        targetValue = if (isPlaying) 1f else 0.55f,
-        animationSpec = tween(700),
-        label = "play_energy"
+    // Base deep gradient wash
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        palette.topMesh,
+                        palette.centerMesh,
+                        lerp(palette.centerMesh, palette.bottomMesh, 0.55f),
+                        palette.bottomMesh
+                    )
+                )
+            )
     )
 
+    // Heavily blurred enlarged album cover bleed for natural painterly color mixing
     val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        Modifier.blur(56.dp)
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                scaleX = 1.65f
+                scaleY = 1.65f
+            }
+            .blur(88.dp)
     } else {
         Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                scaleX = 1.45f
+                scaleY = 1.45f
+            }
     }
 
-    val artAlpha = if (aura.isDark) 0.44f else 0.22f
-    val backdropModifier = Modifier
-        .fillMaxSize()
-        .then(blurModifier)
-
+    val artBleedAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.42f else 0.18f
     when {
         coverBitmap != null && !coverBitmap.isRecycled -> {
             Image(
                 bitmap = coverBitmap.asImageBitmap(),
                 contentDescription = null,
-                modifier = backdropModifier,
+                modifier = blurModifier,
                 contentScale = ContentScale.Crop,
-                alpha = artAlpha
+                alpha = artBleedAlpha
             )
         }
         currentTrack.albumArtUri != null -> {
             AsyncImage(
                 model = currentTrack.albumArtUri,
                 contentDescription = null,
-                modifier = backdropModifier,
+                modifier = blurModifier,
                 contentScale = ContentScale.Crop,
-                alpha = artAlpha
+                alpha = artBleedAlpha
             )
         }
         else -> {
             Image(
                 painter = painterResource(id = currentTrack.albumCoverRes),
                 contentDescription = null,
-                modifier = backdropModifier,
+                modifier = blurModifier,
                 contentScale = ContentScale.Crop,
-                alpha = artAlpha
+                alpha = artBleedAlpha
             )
         }
     }
 
-    // Dynamic ambient color veil derived from the album cover
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = if (aura.isDark) {
-                        listOf(
-                            lerp(aura.background, palette.dominantAmbient, 0.52f).copy(alpha = 0.72f),
-                            lerp(aura.background, palette.deepShadowTint, 0.46f).copy(alpha = 0.84f),
-                            lerp(aura.background, palette.dominantAmbient, 0.28f).copy(alpha = 0.93f),
-                            aura.background.copy(alpha = 0.98f)
-                        )
-                    } else {
-                        listOf(
-                            lerp(aura.background, palette.dominantAmbient, 0.30f).copy(alpha = 0.78f),
-                            lerp(aura.background, palette.vibrantSecondary, 0.18f).copy(alpha = 0.86f),
-                            lerp(aura.background, palette.vibrantPrimary, 0.14f).copy(alpha = 0.94f),
-                            aura.background.copy(alpha = 0.98f)
-                        )
-                    }
-                )
-            )
-    )
-
-    // Drifting & breathing liquid aurora orbs
+    // Slow drifting radial color clouds & subtle contrast scrim for effortless white text readability
     Canvas(modifier = Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
-        val driftX = cos(orbitProgress) * w * 0.11f
-        val driftY = sin(orbitProgress) * h * 0.06f
+        val dx = cos(orbitPhase) * w * 0.14f * motionEnergy
+        val dy = sin(orbitPhase * 0.85f) * h * 0.08f * motionEnergy
 
-        val primaryAlpha = (if (aura.isDark) 0.42f else 0.24f) * playEnergy
-        val secondaryAlpha = (if (aura.isDark) 0.34f else 0.20f) * playEnergy
-        val highlightAlpha = (if (aura.isDark) 0.22f else 0.14f) * playEnergy
-
-        // Top-left primary orb
+        // Warm upper mesh bloom
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    palette.vibrantPrimary.copy(alpha = primaryAlpha),
-                    palette.dominantAmbient.copy(alpha = primaryAlpha * 0.45f),
+                    palette.vibrantPrimary.copy(alpha = 0.28f * motionEnergy),
+                    palette.topMesh.copy(alpha = 0.18f),
                     Color.Transparent
                 ),
-                radius = w * 0.85f * pulseProgress
+                radius = w * 0.95f * breathe
             ),
-            center = Offset(w * 0.22f + driftX, h * 0.20f + driftY)
+            center = Offset(w * 0.25f + dx, h * 0.22f + dy)
         )
 
-        // Mid-right secondary orb behind artwork
+        // Mid-right complementary cloud
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    palette.vibrantSecondary.copy(alpha = secondaryAlpha),
-                    palette.dominantAmbient.copy(alpha = secondaryAlpha * 0.40f),
+                    palette.vibrantSecondary.copy(alpha = 0.26f * motionEnergy),
+                    palette.centerMesh.copy(alpha = 0.15f),
                     Color.Transparent
                 ),
-                radius = w * 0.92f
+                radius = w * 0.98f
             ),
-            center = Offset(w * 0.84f - driftX * 0.8f, h * 0.44f - driftY)
+            center = Offset(w * 0.78f - dx * 0.9f, h * 0.48f - dy)
         )
 
-        // Lower glow orb behind controls
-        drawCircle(
-            brush = Brush.radialGradient(
+        // Soft top-to-bottom contrast veil so lyrics & timestamps stay ultra-crisp on any bright album cover
+        drawRect(
+            brush = Brush.verticalGradient(
                 colors = listOf(
-                    palette.glowHighlight.copy(alpha = highlightAlpha),
-                    palette.vibrantPrimary.copy(alpha = highlightAlpha * 0.35f),
-                    Color.Transparent
-                ),
-                radius = w * 0.78f * (2f - pulseProgress * 0.85f)
-            ),
-            center = Offset(w * 0.48f + driftX * 0.5f, h * 0.84f - driftY * 0.6f)
+                    Color.Black.copy(alpha = 0.26f),
+                    Color.Black.copy(alpha = 0.14f),
+                    Color.Black.copy(alpha = 0.22f),
+                    Color.Black.copy(alpha = 0.40f)
+                )
+            )
         )
     }
 }
 
+/**
+ * Tiny animated 3-4 bar spectrum indicator shown on the active "Now playing" row in Queue.
+ */
 @Composable
-internal fun ReactiveAudioWaveBars(
+internal fun MiniPlayingBars(
     isPlaying: Boolean,
-    palette: AlbumDynamicPalette,
-    modifier: Modifier = Modifier,
-    barCount: Int = 14
+    color: Color = Color.White,
+    modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "reactive_wave")
+    val infiniteTransition = rememberInfiniteTransition(label = "mini_eq_bars")
     val phase by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = (2f * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1500, easing = LinearEasing),
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "wave_phase"
+        label = "mini_eq_phase"
     )
-    val energy by animateFloatAsState(
-        targetValue = if (isPlaying) 1f else 0.16f,
-        animationSpec = tween(420),
-        label = "wave_energy"
+    val level by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0.2f,
+        animationSpec = tween(320),
+        label = "mini_eq_level"
     )
 
     Canvas(
         modifier = modifier
-            .width(56.dp)
+            .width(16.dp)
             .height(14.dp)
     ) {
-        val count = barCount.coerceAtLeast(4)
-        val gap = size.width / (count * 2f - 1f)
-        val barWidth = gap.coerceAtLeast(1.8.dp.toPx())
+        val count = 3
+        val barWidth = size.width / 5.5f
         val step = size.width / count
-        val barBrush = Brush.horizontalGradient(
-            listOf(palette.vibrantPrimary, palette.glowHighlight, palette.vibrantSecondary)
-        )
-
         for (i in 0 until count) {
-            val wave1 = (sin(phase + i * 0.65f) + 1f) * 0.5f
-            val wave2 = (cos(phase * 1.6f - i * 0.9f) + 1f) * 0.5f
-            val amp = ((wave1 * 0.6f + wave2 * 0.4f) * energy + 0.14f).coerceIn(0.14f, 1f)
+            val wave = ((sin(phase + i * 1.4f) + 1f) * 0.5f)
+            val amp = (0.28f + wave * 0.72f * level).coerceIn(0.22f, 1f)
             val barH = size.height * amp
             val x = i * step + (step - barWidth) * 0.5f
-            val y = (size.height - barH) * 0.5f
+            val y = size.height - barH
             drawRoundRect(
-                brush = barBrush,
+                color = color,
                 topLeft = Offset(x, y),
                 size = Size(barWidth, barH),
                 cornerRadius = CornerRadius(barWidth * 0.5f, barWidth * 0.5f)
@@ -677,79 +532,32 @@ internal fun ReactiveAudioWaveBars(
     }
 }
 
+/**
+ * Soft colored ambient halo directly beneath the centered square album artwork.
+ */
 @Composable
-internal fun Modifier.behindCoverAmbientShadows(
+internal fun Modifier.behindCoverLuxuryGlow(
     palette: AlbumDynamicPalette,
-    isPlaying: Boolean,
-    isDark: Boolean,
-    pulseRatio: Float
+    isPlaying: Boolean
 ): Modifier {
-    val playScale by animateFloatAsState(
-        targetValue = if (isPlaying) 1f else 0.68f,
-        animationSpec = tween(600),
-        label = "cover_shadow_play_scale"
+    val glowAlpha by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0.45f,
+        animationSpec = tween(550),
+        label = "cover_glow_alpha"
     )
-
     return this.drawBehind {
-        val center = Offset(size.width * 0.5f, size.height * 0.52f)
         val minDim = size.minDimension
-
-        // Deep floating floor shadow underneath the album cover
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color.Black.copy(alpha = if (isDark) 0.72f else 0.34f),
-                    palette.deepShadowTint.copy(alpha = if (isDark) 0.55f else 0.28f),
+                    Color.Black.copy(alpha = 0.52f * glowAlpha),
+                    palette.deepShadowTint.copy(alpha = 0.32f * glowAlpha),
                     Color.Transparent
                 ),
-                center = Offset(size.width * 0.5f, size.height * 0.62f),
-                radius = minDim * 0.78f
-            ),
-            center = Offset(size.width * 0.5f, size.height * 0.62f),
-            radius = minDim * 0.78f
-        )
-
-        // Wide left-top primary vibrant bloom behind the artwork
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    palette.vibrantPrimary.copy(alpha = (if (isDark) 0.56f else 0.36f) * playScale),
-                    palette.dominantAmbient.copy(alpha = (if (isDark) 0.28f else 0.16f) * playScale),
-                    Color.Transparent
-                ),
-                center = Offset(size.width * 0.34f, size.height * 0.46f),
-                radius = minDim * (0.76f + 0.08f * pulseRatio)
-            ),
-            center = Offset(size.width * 0.34f, size.height * 0.46f),
-            radius = minDim * (0.76f + 0.08f * pulseRatio)
-        )
-
-        // Wide right-bottom secondary complementary bloom behind the artwork
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    palette.vibrantSecondary.copy(alpha = (if (isDark) 0.48f else 0.30f) * playScale),
-                    palette.glowHighlight.copy(alpha = (if (isDark) 0.22f else 0.14f) * playScale),
-                    Color.Transparent
-                ),
-                center = Offset(size.width * 0.68f, size.height * 0.58f),
-                radius = minDim * (0.74f + 0.07f * (1f - pulseRatio))
-            ),
-            center = Offset(size.width * 0.68f, size.height * 0.58f),
-            radius = minDim * (0.74f + 0.07f * (1f - pulseRatio))
-        )
-
-        // Soft centered aura halo peeking past cover edges
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    palette.glowHighlight.copy(alpha = (if (isDark) 0.32f else 0.22f) * playScale),
-                    Color.Transparent
-                ),
-                center = center,
+                center = Offset(size.width * 0.5f, size.height * 0.58f),
                 radius = minDim * 0.72f
             ),
-            center = center,
+            center = Offset(size.width * 0.5f, size.height * 0.58f),
             radius = minDim * 0.72f
         )
     }

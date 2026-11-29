@@ -61,6 +61,7 @@ import com.example.data.model.LocalAudioTrack
 import com.example.data.preferences.UserAudioPlaylist
 import com.example.data.util.LocalMediaScanner
 import com.example.media.ListenPlaybackManager
+import com.example.media.LyricsSearchRepository
 import com.example.ui.components.LocalFloatingBottomBarPadding
 import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.aura
@@ -96,6 +97,7 @@ fun ListenScreen(
     val hasSelectedTrackForSession by playbackManager.hasSelectedTrackForSession.collectAsStateWithLifecycle()
     val currentPositionMs by playbackManager.currentPositionMs.collectAsStateWithLifecycle()
     val currentDurationMs by playbackManager.currentDurationMs.collectAsStateWithLifecycle()
+    val currentLyricsState by playbackManager.currentLyricsState.collectAsStateWithLifecycle()
 
     // View & Modal States
     var showLocalMusicScreen by remember { mutableStateOf(false) }
@@ -106,7 +108,6 @@ fun ListenScreen(
     var activeUserPlaylist by remember { mutableStateOf<UserAudioPlaylist?>(null) }
     var showLyricsDialog by remember { mutableStateOf(false) }
     var showOptionsSheet by remember { mutableStateOf(false) }
-    var showQueueSheet by remember { mutableStateOf(false) }
     val snackbarMessage by playbackManager.snackbarMessage.collectAsStateWithLifecycle()
     var castDeviceName by remember { mutableStateOf(if (isArabic) "هذا الهاتف" else "This phone") }
 
@@ -437,12 +438,13 @@ fun ListenScreen(
             ListenNowPlayingOverlay(
                 isArabic = isArabic,
                 currentTrack = currentTrack,
+                playlist = playlist,
+                currentTrackIndex = currentTrackIndex,
                 isPlaying = isPlaying,
                 isFavorite = favoriteIds.contains(currentTrack.id),
                 currentPositionMs = currentPositionMs,
                 currentDurationMs = currentDurationMs,
-                sleepTimerMinutes = sleepTimerMinutes,
-                sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
+                lyricsState = currentLyricsState,
                 castDeviceName = castDeviceName,
                 onCollapse = { showFullNowPlaying = false },
                 onSeekDrag = { pos ->
@@ -450,6 +452,9 @@ fun ListenScreen(
                 },
                 onSeekFinish = {
                     playbackManager.seekTo(currentPositionMs.toLong())
+                },
+                onSeekDirectMs = { ms ->
+                    playbackManager.seekTo(ms)
                 },
                 onPlayPause = { toggleCurrentPlayPause() },
                 onSkipPrevious = {
@@ -460,29 +465,17 @@ fun ListenScreen(
                     ensureNotificationPermissionPrompted()
                     playbackManager.skipNext(isArabic)
                 },
+                onSelectQueueIndex = { idx ->
+                    playTrack(idx)
+                },
+                onRemoveQueueIndex = { idx ->
+                    playbackManager.removeFromQueue(idx, isArabic)
+                },
                 onToggleFavorite = {
                     playbackManager.toggleFavorite(currentTrack.id, isArabic)
                 },
-                onOpenEqualizer = { showEqualizerSheet = true },
-                onOpenSleepTimer = { showSleepTimerSheet = true },
-                onOpenFiles = {
-                    if (!LocalMediaScanner.hasStorageOrAudioPermission(context)) {
-                        permissionLauncher.launch(LocalMediaScanner.getAudioPermissions())
-                    } else {
-                        audioFilePicker.launch(arrayOf("audio/*"))
-                    }
-                },
-                onOpenLyrics = { showLyricsDialog = true },
                 onOpenOptions = { showOptionsSheet = true },
-                onOpenQueue = { showQueueSheet = true },
-                onDeviceClick = {
-                    if (!openSystemAudioOrCastSettings(context, preferCast = false)) {
-                        playbackManager.showMessage(
-                            if (isArabic) "الصوت يعمل عبر: $castDeviceName"
-                            else "Audio routed through: $castDeviceName"
-                        )
-                    }
-                },
+                onOpenLyricsSearch = { showLyricsDialog = true },
                 onCastClick = {
                     if (!openSystemAudioOrCastSettings(context, preferCast = true)) {
                         playbackManager.showMessage(
@@ -616,24 +609,26 @@ fun ListenScreen(
             )
         }
 
-        if (showQueueSheet) {
-            PlayQueueBottomSheet(
-                isArabic = isArabic,
-                playlist = playlist.toList(),
-                currentTrackIndex = currentTrackIndex,
-                isPlaying = isPlaying,
-                onDismiss = { showQueueSheet = false },
-                onSelectTrackIndex = { idx ->
-                    showQueueSheet = false
-                    playTrack(idx)
-                }
-            )
-        }
-
         if (showLyricsDialog) {
-            LyricsBottomSheet(
+            val initialSearchQuery = remember(currentTrack.id, currentTrack.title, currentTrack.artist) {
+                val (cleanTitle, cleanArtist) = LyricsSearchRepository
+                    .getInstance(context)
+                    .normalizeQueryMetadata(currentTrack.title, currentTrack.artist)
+                listOf(cleanArtist, cleanTitle).filter { it.isNotBlank() }.joinToString(" ")
+                    .ifBlank { currentTrack.title }
+            }
+            LyricsSearchBottomSheet(
+                isArabic = isArabic,
                 track = currentTrack,
-                onDismiss = { showLyricsDialog = false }
+                initialQuery = initialSearchQuery,
+                onDismiss = { showLyricsDialog = false },
+                onSearchOnline = { q -> playbackManager.searchLyricsCatalog(q) },
+                onRetryAutoSearch = {
+                    playbackManager.ensureLyricsForTrack(currentTrack, forceRefresh = true)
+                },
+                onApplyResult = { result ->
+                    playbackManager.applySearchedLyrics(result, isArabic)
+                }
             )
         }
 
@@ -650,6 +645,15 @@ fun ListenScreen(
                         scanDeviceAudios()
                     }
                 },
+                onOpenFiles = {
+                    if (!LocalMediaScanner.hasStorageOrAudioPermission(context)) {
+                        permissionLauncher.launch(LocalMediaScanner.getAudioPermissions())
+                    } else {
+                        audioFilePicker.launch(arrayOf("audio/*"))
+                    }
+                },
+                onOpenEqualizer = { showEqualizerSheet = true },
+                onOpenLyricsSearch = { showLyricsDialog = true },
                 onToggleDownload = {
                     playbackManager.toggleDownloaded(currentTrack.id, isArabic)
                 },

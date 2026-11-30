@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.app.Activity
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -90,6 +91,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
@@ -182,6 +185,7 @@ internal fun ListenNowPlayingOverlay(
     playlist: List<LocalAudioTrack>,
     currentTrackIndex: Int,
     isPlaying: Boolean,
+    audioLevel: Float = 0f,
     isFavorite: Boolean,
     currentPositionMs: Float,
     currentDurationMs: Float,
@@ -519,7 +523,8 @@ internal fun ListenNowPlayingOverlay(
                 currentTrack = currentTrack,
                 coverBitmap = coverBitmap,
                 palette = dynamicPalette,
-                isPlaying = isPlaying
+                isPlaying = isPlaying,
+                audioLevel = audioLevel
             )
         }
 
@@ -551,6 +556,7 @@ internal fun ListenNowPlayingOverlay(
                 palette = dynamicPalette,
                 accentCyan = aura.accentCyan,
                 isPlaying = isPlaying,
+                audioLevel = audioLevel,
                 isExpandingFromDisc = isExpandingFromDisc
             )
         }
@@ -670,6 +676,7 @@ internal fun ListenNowPlayingOverlay(
                             palette = dynamicPalette,
                             accentCyan = aura.accentCyan,
                             isPlaying = isPlaying,
+                            audioLevel = audioLevel,
                             isFavorite = isFavorite,
                             positionMs = effectivePosMs.toLong(),
                             lyricsState = lyricsState,
@@ -935,11 +942,13 @@ private fun VortexMorphCanvasOverlay(
     palette: AlbumDynamicPalette,
     accentCyan: Color,
     isPlaying: Boolean,
+    audioLevel: Float = 0f,
     isExpandingFromDisc: Boolean
 ) {
     val curveEasing = remember { CubicBezierEasing(0.22f, 0.85f, 0.30f, 1f) }
     val tCurve = curveEasing.transform(morphProgress)
     val flightPeak = sin(morphProgress * PI).toFloat().coerceIn(0f, 1f)
+    val vol = if (isPlaying) audioLevel.coerceIn(0f, 1f) else 0f
 
     Canvas(
         modifier = Modifier
@@ -951,13 +960,13 @@ private fun VortexMorphCanvasOverlay(
         val discHead = computeVortexArcPoint(localStart, localEnd, tCurve)
         val discRadiusPx = lerpFloat(startWidthPx * 0.5f, 31.dp.toPx(), tCurve)
 
-        // 1. Soft radial aurora aura behind the flying disc
-        val haloRadius = (discRadiusPx * 2.1f).coerceAtLeast(72.dp.toPx())
+        // 1. Soft volume-reactive radial aurora aura behind the flying spinning disc
+        val haloRadius = (discRadiusPx * (1.85f + vol * 1.15f)).coerceAtLeast(72.dp.toPx())
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    accentCyan.copy(alpha = (0.28f * flightPeak).coerceIn(0f, 0.4f)),
-                    palette.vibrantPrimary.copy(alpha = (0.18f * flightPeak).coerceIn(0f, 0.3f)),
+                    accentCyan.copy(alpha = ((0.24f + vol * 0.28f) * flightPeak).coerceIn(0f, 0.55f)),
+                    palette.vibrantPrimary.copy(alpha = ((0.16f + vol * 0.22f) * flightPeak).coerceIn(0f, 0.42f)),
                     Color.Transparent
                 ),
                 center = discHead,
@@ -1034,6 +1043,7 @@ private fun ArtworkCenterStage(
     palette: AlbumDynamicPalette,
     accentCyan: Color,
     isPlaying: Boolean,
+    audioLevel: Float = 0f,
     isFavorite: Boolean,
     positionMs: Long,
     lyricsState: TrackLyricsUiState,
@@ -1051,6 +1061,11 @@ private fun ArtworkCenterStage(
     onOpenLyricsMode: () -> Unit
 ) {
     val density = LocalDensity.current
+    val reactiveVolume by animateFloatAsState(
+        targetValue = if (isPlaying) audioLevel.coerceIn(0f, 1f) else 0f,
+        animationSpec = tween(durationMillis = 85, easing = FastOutSlowInEasing),
+        label = "center_stage_volume_blur"
+    )
 
     val coverScale by animateFloatAsState(
         targetValue = if (isPlaying) 1.0f else 0.86f,
@@ -1061,8 +1076,8 @@ private fun ArtworkCenterStage(
         label = "luxury_cover_scale"
     )
     val coverShadow by animateDpAsState(
-        targetValue = if (isPlaying) 28.dp else 10.dp,
-        animationSpec = tween(420),
+        targetValue = if (isPlaying) (22f + reactiveVolume * 14f).dp else 10.dp,
+        animationSpec = tween(220),
         label = "luxury_cover_shadow"
     )
 
@@ -1124,8 +1139,38 @@ private fun ArtworkCenterStage(
                 .then(coverGestureModifier),
             contentAlignment = Alignment.Center
         ) {
-            // Subtle aura glow behind cover (fades out cleanly as cover launches)
+            // Real-time volume-reactive blurred artwork aura & glow behind the cover / spinning disc
             if (glowFade > 0.01f && coverAlpha > 0f) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val dynamicHaloBlur = (12f + reactiveVolume * 36f).dp
+                    val haloScale = coverScale * (1.03f + reactiveVolume * 0.22f)
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .graphicsLayer {
+                                alpha = glowFade * (0.28f + reactiveVolume * 0.56f)
+                                scaleX = haloScale
+                                scaleY = haloScale
+                                compositingStrategy = CompositingStrategy.Offscreen
+                            }
+                            .drawWithContent {
+                                drawContent()
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        0.0f to Color.White,
+                                        0.55f to Color.White.copy(alpha = 0.78f),
+                                        0.85f to Color.White.copy(alpha = 0.25f),
+                                        1.0f to Color.Transparent
+                                    ),
+                                    blendMode = BlendMode.DstIn
+                                )
+                            }
+                            .blur(dynamicHaloBlur, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                    ) {
+                        TrackArtworkImage(track = currentTrack, coverBitmap = coverBitmap)
+                    }
+                }
+
                 Box(
                     modifier = Modifier
                         .matchParentSize()
@@ -1134,7 +1179,11 @@ private fun ArtworkCenterStage(
                             scaleX = coverScale
                             scaleY = coverScale
                         }
-                        .behindCoverLuxuryGlow(palette = palette, isPlaying = isPlaying)
+                        .behindCoverLuxuryGlow(
+                            palette = palette,
+                            isPlaying = isPlaying,
+                            audioLevel = reactiveVolume
+                        )
                 )
             }
 

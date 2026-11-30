@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BlurMaskFilter
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
@@ -29,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -36,9 +38,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -344,7 +349,8 @@ internal fun LuxuryAmbientBackdrop(
     currentTrack: LocalAudioTrack,
     coverBitmap: Bitmap?,
     palette: AlbumDynamicPalette,
-    isPlaying: Boolean
+    isPlaying: Boolean,
+    audioLevel: Float = 0f
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "luxury_ambient_mesh")
     val orbitPhase by infiniteTransition.animateFloat(
@@ -370,6 +376,11 @@ internal fun LuxuryAmbientBackdrop(
         animationSpec = tween(750),
         label = "mesh_energy"
     )
+    val reactiveVolume by animateFloatAsState(
+        targetValue = if (isPlaying) audioLevel.coerceIn(0f, 1f) else 0f,
+        animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
+        label = "luxury_volume_blur"
+    )
 
     // Base deep gradient wash
     Box(
@@ -387,25 +398,31 @@ internal fun LuxuryAmbientBackdrop(
             )
     )
 
-    // Heavily blurred enlarged album cover bleed for natural painterly color mixing
+    // Real-time volume-reactive blurred album cover bleed behind the disc & stage
+    val dynamicBlurDp = (26f + reactiveVolume * 78f).dp
+    val dynamicScale = 1.48f + reactiveVolume * 0.26f
     val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         Modifier
             .fillMaxSize()
             .graphicsLayer {
-                scaleX = 1.65f
-                scaleY = 1.65f
+                scaleX = dynamicScale
+                scaleY = dynamicScale
             }
-            .blur(88.dp)
+            .blur(dynamicBlurDp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
     } else {
         Modifier
             .fillMaxSize()
             .graphicsLayer {
-                scaleX = 1.45f
-                scaleY = 1.45f
+                scaleX = dynamicScale
+                scaleY = dynamicScale
             }
     }
 
-    val artBleedAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.42f else 0.18f
+    val artBleedAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        0.26f + reactiveVolume * 0.32f
+    } else {
+        0.14f + reactiveVolume * 0.14f
+    }
     when {
         coverBitmap != null && !coverBitmap.isRecycled -> {
             Image(
@@ -436,22 +453,24 @@ internal fun LuxuryAmbientBackdrop(
         }
     }
 
-    // Slow drifting radial color clouds & subtle contrast scrim for effortless white text readability
+    // Slow drifting radial color clouds & volume-reactive atmospheric bloom
     Canvas(modifier = Modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
         val dx = cos(orbitPhase) * w * 0.14f * motionEnergy
         val dy = sin(orbitPhase * 0.85f) * h * 0.08f * motionEnergy
+        val volumeRadiusBoost = 1f + reactiveVolume * 0.22f
+        val volumeAlphaBoost = 1f + reactiveVolume * 0.52f
 
         // Warm upper mesh bloom
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    palette.vibrantPrimary.copy(alpha = 0.28f * motionEnergy),
+                    palette.vibrantPrimary.copy(alpha = (0.24f * motionEnergy * volumeAlphaBoost).coerceIn(0f, 0.48f)),
                     palette.topMesh.copy(alpha = 0.18f),
                     Color.Transparent
                 ),
-                radius = w * 0.95f * breathe
+                radius = w * 0.92f * breathe * volumeRadiusBoost
             ),
             center = Offset(w * 0.25f + dx, h * 0.22f + dy)
         )
@@ -460,11 +479,11 @@ internal fun LuxuryAmbientBackdrop(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    palette.vibrantSecondary.copy(alpha = 0.26f * motionEnergy),
+                    palette.vibrantSecondary.copy(alpha = (0.22f * motionEnergy * volumeAlphaBoost).coerceIn(0f, 0.44f)),
                     palette.centerMesh.copy(alpha = 0.15f),
                     Color.Transparent
                 ),
-                radius = w * 0.98f
+                radius = w * 0.95f * volumeRadiusBoost
             ),
             center = Offset(w * 0.78f - dx * 0.9f, h * 0.48f - dy)
         )
@@ -533,32 +552,68 @@ internal fun MiniPlayingBars(
 }
 
 /**
- * Soft colored ambient halo directly beneath the centered square album artwork.
+ * Soft colored ambient & real-time volume-blurred halo directly beneath the centered album artwork / spinning disc.
  */
 @Composable
 internal fun Modifier.behindCoverLuxuryGlow(
     palette: AlbumDynamicPalette,
-    isPlaying: Boolean
+    isPlaying: Boolean,
+    audioLevel: Float = 0f
 ): Modifier {
     val glowAlpha by animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0.45f,
         animationSpec = tween(550),
         label = "cover_glow_alpha"
     )
+    val reactiveVolume by animateFloatAsState(
+        targetValue = if (isPlaying) audioLevel.coerceIn(0f, 1f) else 0f,
+        animationSpec = tween(durationMillis = 85, easing = FastOutSlowInEasing),
+        label = "cover_volume_blur"
+    )
+    val auraPaint = remember {
+        Paint().asFrameworkPaint().apply {
+            isAntiAlias = true
+        }
+    }
+    val blurState = remember { FloatArray(1) { -1f } }
+    val cachedFilter = remember { arrayOfNulls<BlurMaskFilter>(1) }
+
     return this.drawBehind {
         val minDim = size.minDimension
+        val center = Offset(size.width * 0.5f, size.height * 0.54f)
+        val dynamicBlurPx = ((10f + reactiveVolume * 28f).dp.toPx()).coerceAtLeast(2f)
+        val quantizedBlur = (dynamicBlurPx * 0.5f).toInt() * 2f
+        if (kotlin.math.abs(quantizedBlur - blurState[0]) >= 2f || cachedFilter[0] == null) {
+            blurState[0] = quantizedBlur
+            cachedFilter[0] = BlurMaskFilter(quantizedBlur.coerceAtLeast(2f), BlurMaskFilter.Blur.NORMAL)
+        }
+        auraPaint.maskFilter = cachedFilter[0]
+        auraPaint.color = palette.vibrantPrimary
+            .copy(alpha = ((0.18f + reactiveVolume * 0.34f) * glowAlpha).coerceIn(0f, 0.58f))
+            .toArgb()
+
+        drawIntoCanvas { canvas ->
+            canvas.nativeCanvas.drawCircle(
+                center.x,
+                center.y,
+                minDim * (0.48f + reactiveVolume * 0.16f),
+                auraPaint
+            )
+        }
+
+        val spreadRadius = minDim * (0.68f + reactiveVolume * 0.24f)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color.Black.copy(alpha = 0.52f * glowAlpha),
-                    palette.deepShadowTint.copy(alpha = 0.32f * glowAlpha),
+                    palette.vibrantSecondary.copy(alpha = (0.20f + reactiveVolume * 0.28f) * glowAlpha),
+                    palette.deepShadowTint.copy(alpha = 0.34f * glowAlpha),
                     Color.Transparent
                 ),
-                center = Offset(size.width * 0.5f, size.height * 0.58f),
-                radius = minDim * 0.72f
+                center = center,
+                radius = spreadRadius
             ),
-            center = Offset(size.width * 0.5f, size.height * 0.58f),
-            radius = minDim * 0.72f
+            center = center,
+            radius = spreadRadius
         )
     }
 }
@@ -642,14 +697,16 @@ internal fun ListenCoverAmbientBackdrop(
     palette: AlbumDynamicPalette,
     isPlaying: Boolean,
     isDark: Boolean,
-    lightBaseBackground: Color
+    lightBaseBackground: Color,
+    audioLevel: Float = 0f
 ) {
     if (isDark) {
         LuxuryAmbientBackdrop(
             currentTrack = currentTrack,
             coverBitmap = coverBitmap,
             palette = palette,
-            isPlaying = isPlaying
+            isPlaying = isPlaying,
+            audioLevel = audioLevel
         )
         return
     }
@@ -669,6 +726,11 @@ internal fun ListenCoverAmbientBackdrop(
         animationSpec = tween(750),
         label = "light_mesh_energy"
     )
+    val reactiveVolume by animateFloatAsState(
+        targetValue = if (isPlaying) audioLevel.coerceIn(0f, 1f) else 0f,
+        animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
+        label = "light_volume_blur"
+    )
 
     val topWash = lerp(lightBaseBackground, palette.vibrantPrimary, 0.24f)
     val midWash = lerp(lightBaseBackground, palette.vibrantSecondary, 0.18f)
@@ -684,24 +746,30 @@ internal fun ListenCoverAmbientBackdrop(
             )
     )
 
+    val dynamicBlurDp = (26f + reactiveVolume * 76f).dp
+    val dynamicScale = 1.46f + reactiveVolume * 0.26f
     val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         Modifier
             .fillMaxSize()
             .graphicsLayer {
-                scaleX = 1.65f
-                scaleY = 1.65f
+                scaleX = dynamicScale
+                scaleY = dynamicScale
             }
-            .blur(88.dp)
+            .blur(dynamicBlurDp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
     } else {
         Modifier
             .fillMaxSize()
             .graphicsLayer {
-                scaleX = 1.45f
-                scaleY = 1.45f
+                scaleX = dynamicScale
+                scaleY = dynamicScale
             }
     }
 
-    val artAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.16f else 0.08f
+    val artAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        0.14f + reactiveVolume * 0.18f
+    } else {
+        0.07f + reactiveVolume * 0.09f
+    }
     when {
         coverBitmap != null && !coverBitmap.isRecycled -> {
             Image(
@@ -737,24 +805,26 @@ internal fun ListenCoverAmbientBackdrop(
         val h = size.height
         val dx = cos(orbitPhase) * w * 0.12f * motionEnergy
         val dy = sin(orbitPhase * 0.85f) * h * 0.07f * motionEnergy
+        val volumeRadiusBoost = 1f + reactiveVolume * 0.20f
+        val volumeAlphaBoost = 1f + reactiveVolume * 0.45f
 
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    palette.vibrantPrimary.copy(alpha = 0.24f * motionEnergy),
+                    palette.vibrantPrimary.copy(alpha = (0.22f * motionEnergy * volumeAlphaBoost).coerceIn(0f, 0.42f)),
                     Color.Transparent
                 ),
-                radius = w * 0.90f
+                radius = w * 0.88f * volumeRadiusBoost
             ),
             center = Offset(w * 0.24f + dx, h * 0.18f + dy)
         )
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    palette.vibrantSecondary.copy(alpha = 0.20f * motionEnergy),
+                    palette.vibrantSecondary.copy(alpha = (0.18f * motionEnergy * volumeAlphaBoost).coerceIn(0f, 0.36f)),
                     Color.Transparent
                 ),
-                radius = w * 0.92f
+                radius = w * 0.90f * volumeRadiusBoost
             ),
             center = Offset(w * 0.82f - dx * 0.8f, h * 0.45f - dy)
         )

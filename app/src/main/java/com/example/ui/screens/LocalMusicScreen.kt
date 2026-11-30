@@ -134,7 +134,8 @@ internal fun LocalMusicScreen(
     activeTrack: LocalAudioTrack? = null,
     activeCoverBitmap: Bitmap? = null,
     albumPalette: AlbumDynamicPalette? = null,
-    isPlaying: Boolean = false
+    isPlaying: Boolean = false,
+    audioLevel: Float = 0f
 ) {
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
@@ -216,7 +217,8 @@ internal fun LocalMusicScreen(
                 palette = albumPalette,
                 isPlaying = isPlaying,
                 isDark = aura.isDark,
-                lightBaseBackground = aura.background
+                lightBaseBackground = aura.background,
+                audioLevel = audioLevel
             )
         } else {
             AuraAtmosphericLayer()
@@ -294,7 +296,7 @@ internal fun LocalMusicScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     val heroGlowModifier = if (albumPalette != null) {
-                        Modifier.behindCoverLuxuryGlow(albumPalette, isPlaying)
+                        Modifier.behindCoverLuxuryGlow(albumPalette, isPlaying, audioLevel)
                     } else {
                         Modifier
                     }

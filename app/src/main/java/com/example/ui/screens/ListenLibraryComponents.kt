@@ -1,12 +1,16 @@
 package com.example.ui.screens
 
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
+import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -59,15 +63,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -823,6 +836,7 @@ internal fun FloatingMiniPlayerCircleButton(
     track: LocalAudioTrack,
     isPlaying: Boolean,
     isArabic: Boolean,
+    audioLevel: Float = 0f,
     dockImpulseNonce: Int = 0,
     onOpenFullPlayer: () -> Unit,
     modifier: Modifier = Modifier
@@ -895,6 +909,19 @@ internal fun FloatingMiniPlayerCircleButton(
         ),
         label = "disc_pulse"
     )
+    val reactiveVolume by animateFloatAsState(
+        targetValue = if (isPlaying) audioLevel.coerceIn(0f, 1f) else 0f,
+        animationSpec = tween(durationMillis = 85, easing = FastOutSlowInEasing),
+        label = "mini_disc_volume_blur"
+    )
+    val haloPaintPrimary = remember {
+        Paint().asFrameworkPaint().apply { isAntiAlias = true }
+    }
+    val haloPaintSecondary = remember {
+        Paint().asFrameworkPaint().apply { isAntiAlias = true }
+    }
+    val lastMaskBlurPx = remember { FloatArray(1) { -1f } }
+    val cachedMaskFilter = remember { arrayOfNulls<BlurMaskFilter>(1) }
 
     val actionLabel = if (isArabic) {
         "فتح مشغل الموسيقى الرئيسي: ${track.title}"
@@ -911,6 +938,112 @@ internal fun FloatingMiniPlayerCircleButton(
             },
         contentAlignment = Alignment.Center
     ) {
+        // Real-time volume-reactive blurred artwork & chromatic aura behind the spinning disc
+        val bgBlurDp = (5f + reactiveVolume * 23f).dp
+        val bgAuraScale = (if (isPlaying) pulseScale else 1f) * (0.86f + reactiveVolume * 0.36f)
+        val bgArtAlpha = if (isPlaying) (0.34f + reactiveVolume * 0.56f).coerceIn(0.30f, 0.92f) else 0.14f
+
+        val featheredBlurModifier = Modifier
+            .requiredSize(116.dp)
+            .graphicsLayer {
+                scaleX = bgAuraScale
+                scaleY = bgAuraScale
+                alpha = bgArtAlpha
+                compositingStrategy = CompositingStrategy.Offscreen
+            }
+            .drawWithContent {
+                drawContent()
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0.0f to Color.White,
+                        0.45f to Color.White.copy(alpha = 0.85f),
+                        0.76f to Color.White.copy(alpha = 0.35f),
+                        1.0f to Color.Transparent
+                    ),
+                    blendMode = BlendMode.DstIn
+                )
+            }
+            .let { base ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    base.blur(radius = bgBlurDp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                } else {
+                    base
+                }
+            }
+
+        Box(modifier = featheredBlurModifier) {
+            when {
+                extractedBitmap != null && !extractedBitmap!!.isRecycled -> {
+                    Image(
+                        bitmap = extractedBitmap!!.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+                track.albumArtUri != null -> {
+                    AsyncImage(
+                        model = track.albumArtUri,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+                !track.isFromDevice -> {
+                    Image(
+                        painter = painterResource(id = track.albumCoverRes),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+                else -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(aura.accentCyan, aura.accentViolet, Color.Transparent)
+                                )
+                            )
+                    )
+                }
+            }
+        }
+
+        // Cross-API Gaussian BlurMaskFilter bloom orb directly behind the spinning disc
+        Canvas(modifier = Modifier.requiredSize(136.dp)) {
+            val center = Offset(size.width * 0.5f, size.height * 0.5f)
+            val blurPx = ((7f + reactiveVolume * 21f).dp.toPx()).coerceAtLeast(2f)
+            val quantizedBlur = (blurPx * 0.5f).toInt() * 2f
+            if (kotlin.math.abs(quantizedBlur - lastMaskBlurPx[0]) >= 2f || cachedMaskFilter[0] == null) {
+                lastMaskBlurPx[0] = quantizedBlur
+                cachedMaskFilter[0] = BlurMaskFilter(quantizedBlur.coerceAtLeast(2f), BlurMaskFilter.Blur.NORMAL)
+            }
+            val baseAlpha = if (isPlaying) 0.24f + reactiveVolume * 0.52f else 0.08f
+            haloPaintPrimary.maskFilter = cachedMaskFilter[0]
+            haloPaintPrimary.color = aura.accentCyan.copy(alpha = baseAlpha.coerceIn(0f, 0.80f)).toArgb()
+            haloPaintSecondary.maskFilter = cachedMaskFilter[0]
+            haloPaintSecondary.color = aura.accentViolet.copy(alpha = (baseAlpha * 0.72f).coerceIn(0f, 0.65f)).toArgb()
+
+            val primaryOrbRadius = (28.dp + (reactiveVolume * 17f).dp).toPx() * (if (isPlaying) pulseScale else 1f)
+            val secondaryOrbRadius = (24.dp + (reactiveVolume * 14f).dp).toPx()
+            drawIntoCanvas { canvas ->
+                canvas.nativeCanvas.drawCircle(
+                    center.x + (3.dp.toPx() * reactiveVolume),
+                    center.y + (2.dp.toPx() * reactiveVolume),
+                    secondaryOrbRadius,
+                    haloPaintSecondary
+                )
+                canvas.nativeCanvas.drawCircle(
+                    center.x,
+                    center.y,
+                    primaryOrbRadius,
+                    haloPaintPrimary
+                )
+            }
+        }
+
         val rippleProgress = dockRipple.value
         if (rippleProgress > 0.005f) {
             Canvas(modifier = Modifier.requiredSize(104.dp)) {
@@ -922,27 +1055,6 @@ internal fun FloatingMiniPlayerCircleButton(
                     style = Stroke(width = (3.dp.toPx() * fade).coerceAtLeast(0.8f))
                 )
             }
-        }
-
-        if (isPlaying) {
-            Box(
-                modifier = Modifier
-                    .size(70.dp)
-                    .graphicsLayer {
-                        scaleX = pulseScale
-                        scaleY = pulseScale
-                    }
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                aura.accentCyan.copy(alpha = 0.36f),
-                                aura.accentViolet.copy(alpha = 0.16f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-            )
         }
 
         val ringBrush = if (isPlaying) {
@@ -964,10 +1076,10 @@ internal fun FloatingMiniPlayerCircleButton(
             shape = CircleShape,
             color = aura.surfaceElevated,
             border = BorderStroke(
-                width = if (isPlaying) 2.2.dp else 1.2.dp,
+                width = if (isPlaying) (2.0f + reactiveVolume * 0.8f).dp else 1.2.dp,
                 brush = ringBrush
             ),
-            shadowElevation = 14.dp,
+            shadowElevation = (11f + reactiveVolume * 10f).dp,
             modifier = Modifier
                 .size(62.dp)
                 .clip(CircleShape)

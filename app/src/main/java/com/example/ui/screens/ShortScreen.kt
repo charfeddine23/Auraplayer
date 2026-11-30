@@ -1458,7 +1458,7 @@ private fun ShortReelPage(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .stableStatusBarsPadding()
-                .padding(top = 62.dp)
+                .padding(top = 114.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(50),

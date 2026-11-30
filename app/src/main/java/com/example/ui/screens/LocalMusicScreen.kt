@@ -130,7 +130,11 @@ internal fun LocalMusicScreen(
     onScanDeviceMusic: () -> Unit,
     onOpenAudioFilePicker: () -> Unit,
     onOpenFavoritesPlaylist: () -> Unit,
-    onOpenUserPlaylist: (UserAudioPlaylist) -> Unit
+    onOpenUserPlaylist: (UserAudioPlaylist) -> Unit,
+    activeTrack: LocalAudioTrack? = null,
+    activeCoverBitmap: Bitmap? = null,
+    albumPalette: AlbumDynamicPalette? = null,
+    isPlaying: Boolean = false
 ) {
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
@@ -205,23 +209,34 @@ internal fun LocalMusicScreen(
             .background(aura.background)
             .testTag("local_music_screen")
     ) {
-        AuraAtmosphericLayer()
+        if (albumPalette != null && activeTrack != null) {
+            ListenCoverAmbientBackdrop(
+                currentTrack = activeTrack,
+                coverBitmap = activeCoverBitmap,
+                palette = albumPalette,
+                isPlaying = isPlaying,
+                isDark = aura.isDark,
+                lightBaseBackground = aura.background
+            )
+        } else {
+            AuraAtmosphericLayer()
 
-        // Subtle vertical gradient backdrop tinted by active AuraTheme
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(380.dp)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            aura.ambientPrimary.copy(alpha = if (aura.isDark) 0.16f else 0.10f),
-                            aura.background.copy(alpha = 0.65f),
-                            Color.Transparent
+            // Subtle vertical gradient backdrop tinted by active AuraTheme
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(380.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                aura.ambientPrimary.copy(alpha = if (aura.isDark) 0.16f else 0.10f),
+                                aura.background.copy(alpha = 0.65f),
+                                Color.Transparent
+                            )
                         )
                     )
-                )
-        )
+            )
+        }
 
         val bottomDockPadding = LocalFloatingBottomBarPadding.current
         val watchViewModel: WatchViewModel = viewModel()
@@ -278,12 +293,22 @@ internal fun LocalMusicScreen(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
+                    val heroGlowModifier = if (albumPalette != null) {
+                        Modifier.behindCoverLuxuryGlow(albumPalette, isPlaying)
+                    } else {
+                        Modifier
+                    }
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = aura.surfaceCard,
-                        border = BorderStroke(0.9.dp, aura.borderSubtle),
-                        shadowElevation = 10.dp,
-                        modifier = Modifier
+                        border = BorderStroke(
+                            width = 1.dp,
+                            brush = Brush.linearGradient(
+                                colors = listOf(aura.borderBrushStart, aura.borderBrushEnd)
+                            )
+                        ),
+                        shadowElevation = 12.dp,
+                        modifier = heroGlowModifier
                             .fillMaxWidth(0.58f)
                             .aspectRatio(1f)
                             .clip(RoundedCornerShape(20.dp))

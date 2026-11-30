@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -40,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -60,6 +63,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.LocalAudioTrack
@@ -68,9 +72,11 @@ import com.example.data.util.LocalMediaScanner
 import com.example.media.ListenPlaybackManager
 import com.example.media.LyricsSearchRepository
 import com.example.ui.components.LocalFloatingBottomBarPadding
-import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.LocalAuraPalette
 import com.example.ui.theme.aura
 import com.example.ui.theme.stableStatusBarsPadding
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ListenScreen(
@@ -78,6 +84,7 @@ fun ListenScreen(
     onBack: () -> Unit = {},
     onFullPlayerVisibilityChange: (Boolean) -> Unit = {},
     openFullPlayerTrigger: Int = 0,
+    onDynamicBottomColorsChange: (background: Color, elevated: Color) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -110,6 +117,8 @@ fun ListenScreen(
     var miniPlayerCenterInRoot by remember { mutableStateOf<Offset?>(null) }
     var skipNextFullPlayerExitAnim by remember { mutableStateOf(false) }
     var launchFromMiniDisc by remember { mutableStateOf(false) }
+    var isMiniDiscHandedOff by remember { mutableStateOf(false) }
+    var playerOpenSessionNonce by remember { mutableIntStateOf(0) }
     var morphDockImpulseNonce by remember { mutableIntStateOf(0) }
     var activeCollectionSheet by remember { mutableStateOf<LibraryCollectionSheetType?>(null) }
     var showProfileStudioSheet by remember { mutableStateOf(false) }
@@ -150,9 +159,17 @@ fun ListenScreen(
         }
     }
 
+    fun openFullNowPlayer(fromMiniDisc: Boolean) {
+        isMiniDiscHandedOff = false
+        skipNextFullPlayerExitAnim = false
+        launchFromMiniDisc = fromMiniDisc && miniPlayerCenterInRoot != null
+        playerOpenSessionNonce++
+        showFullNowPlaying = true
+    }
+
     LaunchedEffect(openFullPlayerTrigger) {
         if (openFullPlayerTrigger > 0) {
-            showFullNowPlaying = true
+            openFullNowPlayer(fromMiniDisc = false)
         }
     }
 
@@ -182,8 +199,7 @@ fun ListenScreen(
                 toggleCurrentPlayPause()
             }
             onBeforeOpenFullPlayer()
-            launchFromMiniDisc = false
-            showFullNowPlaying = true
+            openFullNowPlayer(fromMiniDisc = false)
         } else {
             playTrackObject(track)
         }
@@ -242,10 +258,9 @@ fun ListenScreen(
     val favoriteTracks = playlist.filter { favoriteIds.contains(it.id) }
 
     LaunchedEffect(showFullNowPlaying) {
-        if (showFullNowPlaying) {
-            skipNextFullPlayerExitAnim = false
-        } else {
+        if (!showFullNowPlaying) {
             launchFromMiniDisc = false
+            isMiniDiscHandedOff = false
         }
         onFullPlayerVisibilityChange(showFullNowPlaying)
     }
@@ -258,15 +273,55 @@ fun ListenScreen(
         showFullNowPlaying = false
     }
 
-    val aura = MaterialTheme.aura
+    val baseAura = MaterialTheme.aura
+    var currentCoverBitmap by remember(currentTrack.id, currentTrack.audioUri, currentTrack.albumArtUri) {
+        mutableStateOf<Bitmap?>(null)
+    }
+    LaunchedEffect(currentTrack.id, currentTrack.audioUri, currentTrack.albumArtUri) {
+        currentCoverBitmap = if (currentTrack.isFromDevice && (currentTrack.audioUri != null || currentTrack.albumArtUri != null)) {
+            withContext(Dispatchers.IO) {
+                LocalMediaScanner.extractAudioCoverArt(
+                    context = context,
+                    audioUriStr = currentTrack.audioUri,
+                    albumArtUriStr = currentTrack.albumArtUri
+                )
+            }
+        } else {
+            null
+        }
+    }
+
+    val albumPalette = rememberAnimatedAlbumPalette(
+        context = context,
+        track = currentTrack,
+        coverBitmap = currentCoverBitmap,
+        aura = baseAura
+    )
+    val coverAdaptedAura = remember(baseAura, albumPalette) {
+        rememberCoverAdaptedAuraPalette(baseAura = baseAura, albumPalette = albumPalette)
+    }
+
+    LaunchedEffect(coverAdaptedAura.background, coverAdaptedAura.surfaceElevated) {
+        onDynamicBottomColorsChange(coverAdaptedAura.background, coverAdaptedAura.surfaceElevated)
+    }
+
     val bottomDockPadding = LocalFloatingBottomBarPadding.current
+    CompositionLocalProvider(LocalAuraPalette provides coverAdaptedAura) {
+    val aura = MaterialTheme.aura
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(aura.background)
             .testTag("listen_screen")
     ) {
-        AuraAtmosphericLayer()
+        ListenCoverAmbientBackdrop(
+            currentTrack = currentTrack,
+            coverBitmap = currentCoverBitmap,
+            palette = albumPalette,
+            isPlaying = isPlaying,
+            isDark = baseAura.isDark,
+            lightBaseBackground = baseAura.background
+        )
 
         // Main Library Surface themed with active AuraTheme
         LazyColumn(
@@ -394,27 +449,29 @@ fun ListenScreen(
                 },
                 onOpenUserPlaylist = { selected ->
                     activeUserPlaylist = selected
-                }
+                },
+                activeTrack = currentTrack,
+                activeCoverBitmap = currentCoverBitmap,
+                albumPalette = albumPalette,
+                isPlaying = isPlaying
             )
         }
 
         // Circular Mini-Player trigger anchored above the app's bottom navigation bar
+        val showMiniDiscOverlay = !showFullNowPlaying || (launchFromMiniDisc && !isMiniDiscHandedOff)
         AnimatedVisibility(
-            visible = !showFullNowPlaying,
+            visible = showMiniDiscOverlay,
             enter = if (skipNextFullPlayerExitAnim) {
                 EnterTransition.None
             } else {
-                fadeIn(animationSpec = tween(200)) + scaleIn(initialScale = 0.85f)
+                fadeIn(animationSpec = tween(durationMillis = 180, delayMillis = 110))
             },
-            exit = if (launchFromMiniDisc) {
-                ExitTransition.None
-            } else {
-                fadeOut(animationSpec = tween(160)) + scaleOut(targetScale = 0.85f)
-            },
+            exit = ExitTransition.None,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .widthIn(max = 640.dp)
                 .fillMaxWidth()
+                .zIndex(if (showFullNowPlaying) 5f else 15f)
         ) {
             Box(
                 modifier = Modifier.fillMaxWidth(),
@@ -432,14 +489,17 @@ fun ListenScreen(
                         isArabic = isArabic,
                         dockImpulseNonce = morphDockImpulseNonce,
                         onOpenFullPlayer = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            launchFromMiniDisc = miniPlayerCenterInRoot != null
-                            showFullNowPlaying = true
+                            if (!showFullNowPlaying) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                openFullNowPlayer(fromMiniDisc = true)
+                            }
                         },
                         modifier = Modifier.onGloballyPositioned { coords ->
-                            val bounds = coords.boundsInRoot()
-                            if (bounds.width > 10f && bounds.height > 10f) {
-                                miniPlayerCenterInRoot = bounds.center
+                            if (!showFullNowPlaying) {
+                                val bounds = coords.boundsInRoot()
+                                if (bounds.width > 10f && bounds.height > 10f) {
+                                    miniPlayerCenterInRoot = bounds.center
+                                }
                             }
                         }
                     )
@@ -454,13 +514,11 @@ fun ListenScreen(
                 EnterTransition.None
             } else {
                 slideInVertically(
-                    animationSpec = spring(
-                        dampingRatio = 0.88f,
-                        stiffness = Spring.StiffnessMediumLow
+                    animationSpec = tween(
+                        durationMillis = 300,
+                        easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
                     ),
                     initialOffsetY = { it }
-                ) + fadeIn(
-                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
                 )
             },
             exit = if (skipNextFullPlayerExitAnim) {
@@ -468,15 +526,15 @@ fun ListenScreen(
             } else {
                 slideOutVertically(
                     animationSpec = tween(
-                        durationMillis = 260,
+                        durationMillis = 240,
                         easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
                     ),
                     targetOffsetY = { it }
-                ) + fadeOut(
-                    animationSpec = tween(durationMillis = 190, easing = FastOutLinearInEasing)
                 )
-            }
+            },
+            modifier = Modifier.zIndex(30f)
         ) {
+            androidx.compose.runtime.key(playerOpenSessionNonce) {
             ListenNowPlayingOverlay(
                 isArabic = isArabic,
                 currentTrack = currentTrack,
@@ -490,7 +548,14 @@ fun ListenScreen(
                 castDeviceName = castDeviceName,
                 miniPlayerTargetCenterInRoot = miniPlayerCenterInRoot,
                 entryFromMiniDisc = launchFromMiniDisc,
-                onCollapse = { showFullNowPlaying = false },
+                openSessionId = playerOpenSessionNonce,
+                onEntryMorphReady = {
+                    isMiniDiscHandedOff = true
+                },
+                onCollapse = {
+                    skipNextFullPlayerExitAnim = false
+                    showFullNowPlaying = false
+                },
                 onCollapseByMorph = {
                     skipNextFullPlayerExitAnim = true
                     morphDockImpulseNonce++
@@ -534,6 +599,7 @@ fun ListenScreen(
                     }
                 }
             )
+            }
         }
 
         // Toast Feedback Banner
@@ -769,6 +835,7 @@ fun ListenScreen(
                 }
             )
         }
+    }
     }
 }
 

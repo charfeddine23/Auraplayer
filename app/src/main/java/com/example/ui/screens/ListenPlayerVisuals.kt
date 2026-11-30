@@ -562,3 +562,211 @@ internal fun Modifier.behindCoverLuxuryGlow(
         )
     }
 }
+
+private fun tuneLightSurfaceAccent(color: Color): Color {
+    val hsv = FloatArray(3)
+    AndroidColor.colorToHSV(color.toArgb(), hsv)
+    hsv[1] = hsv[1].coerceIn(0.55f, 0.88f)
+    hsv[2] = hsv[2].coerceIn(0.40f, 0.66f)
+    return Color(AndroidColor.HSVToColor(hsv))
+}
+
+internal fun rememberCoverAdaptedAuraPalette(
+    baseAura: AuraPalette,
+    albumPalette: AlbumDynamicPalette
+): AuraPalette {
+    return if (baseAura.isDark) {
+        val deepSurface = lerp(albumPalette.bottomMesh, Color(0xFF0A0D14), 0.42f)
+        val elevatedSurface = lerp(albumPalette.centerMesh, Color(0xFF101622), 0.36f)
+        val tintedCard = lerp(albumPalette.topMesh, Color(0xFF0D131F), 0.44f)
+        baseAura.copy(
+            background = lerp(albumPalette.bottomMesh, Color(0xFF07090F), 0.28f),
+            backgroundAlt = lerp(albumPalette.bottomMesh, Color.Black, 0.42f),
+            surfaceCard = tintedCard.copy(alpha = 0.74f),
+            surfaceElevated = elevatedSurface.copy(alpha = 0.86f),
+            surfaceSubtle = albumPalette.vibrantPrimary.copy(alpha = 0.16f),
+            surfaceGlass = albumPalette.glowHighlight.copy(alpha = 0.14f),
+            dialogBg = deepSurface.copy(alpha = 0.96f),
+            bottomBarBg = lerp(albumPalette.bottomMesh, Color(0xFF080A10), 0.58f).copy(alpha = 0.94f),
+            iconButtonBg = albumPalette.glowHighlight.copy(alpha = 0.17f),
+            borderSubtle = lerp(albumPalette.glowHighlight, Color.White, 0.22f).copy(alpha = 0.28f),
+            borderMuted = albumPalette.vibrantPrimary.copy(alpha = 0.18f),
+            progressTrack = albumPalette.glowHighlight.copy(alpha = 0.24f),
+            accentCyan = albumPalette.vibrantPrimary,
+            accentCyanSoft = albumPalette.vibrantPrimary.copy(alpha = 0.24f),
+            accentViolet = albumPalette.vibrantSecondary,
+            primaryCtaBg = lerp(Color.White, albumPalette.glowHighlight, 0.20f),
+            primaryCtaContent = lerp(albumPalette.deepShadowTint, Color(0xFF06090F), 0.62f),
+            unselectedChipBg = elevatedSurface.copy(alpha = 0.55f),
+            ambientPrimary = albumPalette.vibrantPrimary,
+            ambientSecondary = albumPalette.vibrantSecondary,
+            ambientTertiary = albumPalette.glowHighlight,
+            borderBrushStart = albumPalette.vibrantPrimary.copy(alpha = 0.46f),
+            borderBrushEnd = albumPalette.vibrantSecondary.copy(alpha = 0.28f)
+        )
+    } else {
+        val lightPrimary = tuneLightSurfaceAccent(albumPalette.vibrantPrimary)
+        val lightSecondary = tuneLightSurfaceAccent(albumPalette.vibrantSecondary)
+        baseAura.copy(
+            background = lerp(baseAura.background, albumPalette.vibrantPrimary, 0.14f),
+            backgroundAlt = lerp(baseAura.backgroundAlt, albumPalette.vibrantSecondary, 0.14f),
+            surfaceCard = lerp(Color.White, albumPalette.glowHighlight, 0.18f).copy(alpha = 0.90f),
+            surfaceElevated = lerp(Color.White, albumPalette.vibrantPrimary, 0.12f).copy(alpha = 0.96f),
+            surfaceSubtle = lightPrimary.copy(alpha = 0.13f),
+            surfaceGlass = lightPrimary.copy(alpha = 0.10f),
+            dialogBg = lerp(Color.White, albumPalette.glowHighlight, 0.12f).copy(alpha = 0.98f),
+            bottomBarBg = lerp(Color.White, albumPalette.vibrantPrimary, 0.10f).copy(alpha = 0.96f),
+            iconButtonBg = lightPrimary.copy(alpha = 0.12f),
+            borderSubtle = lightPrimary.copy(alpha = 0.28f),
+            borderMuted = lightPrimary.copy(alpha = 0.16f),
+            progressTrack = lightPrimary.copy(alpha = 0.20f),
+            accentCyan = lightPrimary,
+            accentCyanSoft = lightPrimary.copy(alpha = 0.16f),
+            accentViolet = lightSecondary,
+            primaryCtaBg = lerp(Color(0xFF0F172A), albumPalette.deepShadowTint, 0.50f),
+            primaryCtaContent = Color.White,
+            unselectedChipBg = lerp(baseAura.unselectedChipBg, albumPalette.vibrantPrimary, 0.12f),
+            ambientPrimary = lightPrimary,
+            ambientSecondary = lightSecondary,
+            ambientTertiary = albumPalette.glowHighlight,
+            borderBrushStart = lightPrimary.copy(alpha = 0.36f),
+            borderBrushEnd = lightSecondary.copy(alpha = 0.24f)
+        )
+    }
+}
+
+@Composable
+internal fun ListenCoverAmbientBackdrop(
+    currentTrack: LocalAudioTrack,
+    coverBitmap: Bitmap?,
+    palette: AlbumDynamicPalette,
+    isPlaying: Boolean,
+    isDark: Boolean,
+    lightBaseBackground: Color
+) {
+    if (isDark) {
+        LuxuryAmbientBackdrop(
+            currentTrack = currentTrack,
+            coverBitmap = coverBitmap,
+            palette = palette,
+            isPlaying = isPlaying
+        )
+        return
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "listen_light_ambient_mesh")
+    val orbitPhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 18000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "light_mesh_orbit"
+    )
+    val motionEnergy by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0.45f,
+        animationSpec = tween(750),
+        label = "light_mesh_energy"
+    )
+
+    val topWash = lerp(lightBaseBackground, palette.vibrantPrimary, 0.24f)
+    val midWash = lerp(lightBaseBackground, palette.vibrantSecondary, 0.18f)
+    val botWash = lerp(lightBaseBackground, palette.glowHighlight, 0.14f)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(topWash, midWash, botWash, lightBaseBackground)
+                )
+            )
+    )
+
+    val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                scaleX = 1.65f
+                scaleY = 1.65f
+            }
+            .blur(88.dp)
+    } else {
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                scaleX = 1.45f
+                scaleY = 1.45f
+            }
+    }
+
+    val artAlpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.16f else 0.08f
+    when {
+        coverBitmap != null && !coverBitmap.isRecycled -> {
+            Image(
+                bitmap = coverBitmap.asImageBitmap(),
+                contentDescription = null,
+                modifier = blurModifier,
+                contentScale = ContentScale.Crop,
+                alpha = artAlpha
+            )
+        }
+        currentTrack.albumArtUri != null -> {
+            AsyncImage(
+                model = currentTrack.albumArtUri,
+                contentDescription = null,
+                modifier = blurModifier,
+                contentScale = ContentScale.Crop,
+                alpha = artAlpha
+            )
+        }
+        else -> {
+            Image(
+                painter = painterResource(id = currentTrack.albumCoverRes),
+                contentDescription = null,
+                modifier = blurModifier,
+                contentScale = ContentScale.Crop,
+                alpha = artAlpha
+            )
+        }
+    }
+
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val dx = cos(orbitPhase) * w * 0.12f * motionEnergy
+        val dy = sin(orbitPhase * 0.85f) * h * 0.07f * motionEnergy
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    palette.vibrantPrimary.copy(alpha = 0.24f * motionEnergy),
+                    Color.Transparent
+                ),
+                radius = w * 0.90f
+            ),
+            center = Offset(w * 0.24f + dx, h * 0.18f + dy)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    palette.vibrantSecondary.copy(alpha = 0.20f * motionEnergy),
+                    Color.Transparent
+                ),
+                radius = w * 0.92f
+            ),
+            center = Offset(w * 0.82f - dx * 0.8f, h * 0.45f - dy)
+        )
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.18f),
+                    Color.White.copy(alpha = 0.28f),
+                    Color.White.copy(alpha = 0.36f)
+                )
+            )
+        )
+    }
+}
+

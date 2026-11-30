@@ -189,6 +189,8 @@ internal fun ListenNowPlayingOverlay(
     castDeviceName: String,
     miniPlayerTargetCenterInRoot: Offset? = null,
     entryFromMiniDisc: Boolean = false,
+    openSessionId: Int = 0,
+    onEntryMorphReady: () -> Unit = {},
     onCollapse: () -> Unit,
     onCollapseByMorph: () -> Unit = onCollapse,
     onSeekDrag: (Float) -> Unit,
@@ -231,26 +233,40 @@ internal fun ListenNowPlayingOverlay(
     var rootBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
     var restCoverBounds by remember { mutableStateOf<Rect?>(null) }
     val latestRestBounds by rememberUpdatedState(restCoverBounds)
-    val dragOffsetY = remember { Animatable(0f) }
-    val coverMorphProgress = remember { Animatable(if (entryFromMiniDisc) 1f else 0f) }
-    var hasFinishedEntryUnfurl by remember { mutableStateOf(!entryFromMiniDisc) }
-    var isMorphCollapsing by remember { mutableStateOf(false) }
+    val latestOnEntryMorphReady by rememberUpdatedState(onEntryMorphReady)
+    val dragOffsetY = remember(openSessionId) { Animatable(0f) }
+    val coverMorphProgress = remember(openSessionId) { Animatable(if (entryFromMiniDisc) 1f else 0f) }
+    var hasFinishedEntryUnfurl by remember(openSessionId) { mutableStateOf(!entryFromMiniDisc) }
+    var isExpandingFromDisc by remember(openSessionId) { mutableStateOf(entryFromMiniDisc) }
+    var isMorphCollapsing by remember(openSessionId) { mutableStateOf(false) }
 
-    LaunchedEffect(entryFromMiniDisc) {
+    LaunchedEffect(openSessionId, entryFromMiniDisc) {
+        dragOffsetY.snapTo(0f)
+        isMorphCollapsing = false
         if (entryFromMiniDisc) {
+            isExpandingFromDisc = true
+            coverMorphProgress.snapTo(1f)
             var waitedFrames = 0
             while (latestRestBounds == null && waitedFrames < 10) {
                 withFrameMillis { }
                 waitedFrames++
             }
             hasFinishedEntryUnfurl = true
+            withFrameMillis { }
+            latestOnEntryMorphReady()
             coverMorphProgress.animateTo(
                 targetValue = 0f,
                 animationSpec = tween(
-                    durationMillis = 500,
+                    durationMillis = 480,
                     easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
                 )
             )
+            isExpandingFromDisc = false
+        } else {
+            isExpandingFromDisc = false
+            hasFinishedEntryUnfurl = true
+            coverMorphProgress.snapTo(0f)
+            latestOnEntryMorphReady()
         }
     }
 
@@ -534,7 +550,8 @@ internal fun ListenNowPlayingOverlay(
                 rootOrigin = rootBoundsInRoot?.topLeft ?: Offset.Zero,
                 palette = dynamicPalette,
                 accentCyan = aura.accentCyan,
-                isPlaying = isPlaying
+                isPlaying = isPlaying,
+                isExpandingFromDisc = isExpandingFromDisc
             )
         }
 
@@ -664,7 +681,11 @@ internal fun ListenNowPlayingOverlay(
                             onRestCoverBoundsChanged = { restCoverBounds = it },
                             hideUntilEntryGeometryReady = entryFromMiniDisc && !hasFinishedEntryUnfurl,
                             isRtl = layoutDirection == LayoutDirection.Rtl,
-                            coverGestureModifier = coverMorphGestureModifier,
+                            coverGestureModifier = if (isExpandingFromDisc || isMorphCollapsing) {
+                                Modifier
+                            } else {
+                                coverMorphGestureModifier
+                            },
                             onToggleFavorite = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onToggleFavorite()
@@ -913,7 +934,8 @@ private fun VortexMorphCanvasOverlay(
     rootOrigin: Offset,
     palette: AlbumDynamicPalette,
     accentCyan: Color,
-    isPlaying: Boolean
+    isPlaying: Boolean,
+    isExpandingFromDisc: Boolean
 ) {
     val curveEasing = remember { CubicBezierEasing(0.22f, 0.85f, 0.30f, 1f) }
     val tCurve = curveEasing.transform(morphProgress)
@@ -945,15 +967,16 @@ private fun VortexMorphCanvasOverlay(
             center = discHead
         )
 
-        // 2. Razor-sharp tapered luminous Bezier arc ribbon trailing cleanly behind the disc
+        // 2. Razor-sharp tapered luminous Bezier arc ribbon trailing cleanly behind the moving disc
         val trailSteps = 16
         val trailSpan = 0.28f
+        val trailDir = if (isExpandingFromDisc) 1f else -1f
         for (i in 0 until trailSteps) {
             val f0 = i.toFloat() / trailSteps
             val f1 = (i + 1).toFloat() / trailSteps
-            val t0 = (tCurve - trailSpan * (1f - f0)).coerceIn(0f, 1f)
-            val t1 = (tCurve - trailSpan * (1f - f1)).coerceIn(0f, 1f)
-            if (t1 <= t0) continue
+            val t0 = (tCurve + trailDir * trailSpan * (1f - f0)).coerceIn(0f, 1f)
+            val t1 = (tCurve + trailDir * trailSpan * (1f - f1)).coerceIn(0f, 1f)
+            if (abs(t1 - t0) < 0.001f) continue
             val p0 = computeVortexArcPoint(localStart, localEnd, t0)
             val p1 = computeVortexArcPoint(localStart, localEnd, t1)
             val coreAlpha = (f1 * f1 * 0.62f * flightPeak).coerceIn(0f, 0.65f)
@@ -981,12 +1004,12 @@ private fun VortexMorphCanvasOverlay(
             )
         }
 
-        // 3. Delicate trailing starlight sparks in the wake (behind the disc, never covering it)
+        // 3. Delicate trailing starlight sparks in the wake (strictly behind the disc)
         val particleCount = 8
         for (i in 0 until particleCount) {
             val lag = 0.06f + (i / particleCount.toFloat()) * 0.22f
-            val pt = (tCurve - lag).coerceIn(0f, 1f)
-            if (pt <= 0.01f || pt >= tCurve - 0.02f) continue
+            val pt = (tCurve + trailDir * lag).coerceIn(0f, 1f)
+            if (abs(pt - tCurve) < 0.02f || pt <= 0.01f || pt >= 0.99f) continue
             val anchor = computeVortexArcPoint(localStart, localEnd, pt)
             val waveAngle = i * 1.9f + morphProgress * (if (isPlaying) 7f else 3f)
             val lateralSpread = (6.dp.toPx() + (i % 3) * 5.dp.toPx()) * flightPeak

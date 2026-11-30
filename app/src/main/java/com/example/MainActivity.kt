@@ -574,10 +574,25 @@ fun VideoPulseApp(
 
     val configuration = LocalConfiguration.current
     val aura = MaterialTheme.aura
+    var isShortClearScreen by remember { mutableStateOf(false) }
+    var shortClearProgress by remember { mutableFloatStateOf(0f) }
+    val shouldHideShortStatusBar = isShortClearScreen &&
+        currentDestination == NavDestination.SHORT &&
+        !isFullScreenVideoActive &&
+        !isInSystemPipMode &&
+        !isRoadmapOpen &&
+        !isVaultOpen &&
+        !isSystemSettingsOpen &&
+        !isStatisticsOpen &&
+        !isShieldFarmingOpen &&
+        !isEditingProfile &&
+        !isFlameShieldLabsOpen &&
+        !isKeyWorkshopsOpen
 
-    // Apply Full Screen mode & permanently hide phone status bar while watching full-screen video
+    // Apply Full Screen mode & hide phone status bar during full-screen video or Shorts Clear Screen
     LaunchedEffect(
         isFullScreenMode,
+        shouldHideShortStatusBar,
         isAppInForeground,
         configuration.orientation,
         aura.isDark,
@@ -614,7 +629,7 @@ fun VideoPulseApp(
         controller.isAppearanceLightNavigationBars = useLightSystemBars
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        val hideStatusBar = isFullScreenMode || isFullScreenVideoActive || isInSystemPipMode
+        val hideStatusBar = isFullScreenMode || isFullScreenVideoActive || isInSystemPipMode || shouldHideShortStatusBar
         val hideSystemNavBar = (isFullScreenVideoActive && isPlayerScreenLocked) || isInSystemPipMode
         when {
             hideStatusBar && hideSystemNavBar -> {
@@ -633,7 +648,7 @@ fun VideoPulseApp(
     val isPortrait = configuration.orientation == Configuration.ORIENTATION_PORTRAIT
     val cachedStatusBarDp = remember { streakViewModel.getLastStatusBarHeightDp().dp }
     val stableStatusBarTop = rememberStableStatusBarTopDp(
-        isFullScreenMode = isFullScreenMode,
+        isFullScreenMode = isFullScreenMode || shouldHideShortStatusBar,
         cachedPortraitHeightDp = cachedStatusBarDp
     )
     LaunchedEffect(stableStatusBarTop, isPortrait) {
@@ -680,8 +695,8 @@ fun VideoPulseApp(
 
     var isWatchBottomBarHidden by remember { mutableStateOf(false) }
     var isListenFullPlayerOpen by remember { mutableStateOf(false) }
-    var isShortClearScreen by remember { mutableStateOf(false) }
-    var shortClearProgress by remember { mutableFloatStateOf(0f) }
+    var listenDynamicBg by remember { mutableStateOf<Color?>(null) }
+    var listenDynamicElevated by remember { mutableStateOf<Color?>(null) }
     var bottomBarHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val fallbackBottomBarDp = 80.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -708,10 +723,17 @@ fun VideoPulseApp(
         (isListenFullPlayerOpen && currentDestination == NavDestination.LISTEN) ||
         (isWatchBottomBarHidden && currentDestination == NavDestination.WATCH) ||
         (isShortClearScreen && currentDestination == NavDestination.SHORT)
+    val bottomBarHideDuration = if (shouldHideBottomBar && isListenFullPlayerOpen && currentDestination == NavDestination.LISTEN) {
+        120
+    } else if (!shouldHideBottomBar && currentDestination == NavDestination.LISTEN) {
+        260
+    } else {
+        400
+    }
     val bottomBarHideProgress by animateFloatAsState(
         targetValue = if (shouldHideBottomBar) 1f else 0f,
         animationSpec = tween(
-            durationMillis = 400,
+            durationMillis = bottomBarHideDuration,
             easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
         ),
         label = "watch_bottom_bar_hide_progress"
@@ -831,7 +853,11 @@ fun VideoPulseApp(
                                     onFullPlayerVisibilityChange = { isOpen ->
                                         isListenFullPlayerOpen = isOpen
                                     },
-                                    openFullPlayerTrigger = openListenPlayerTrigger
+                                    openFullPlayerTrigger = openListenPlayerTrigger,
+                                    onDynamicBottomColorsChange = { bg, elevated ->
+                                        listenDynamicBg = bg
+                                        listenDynamicElevated = elevated
+                                    }
                                 )
                             }
 
@@ -918,14 +944,27 @@ fun VideoPulseApp(
                 } else {
                     1f
                 },
-                animationSpec = tween(durationMillis = 280, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+                animationSpec = tween(
+                    durationMillis = if (isListenFullPlayerOpen && currentDestination == NavDestination.LISTEN) 90 else 280,
+                    easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                ),
                 label = "bottom_fade_glass_alpha"
             )
             if (bottomFadeGlassAlpha > 0.01f) {
+                val resolvedBottomBase = when (currentDestination) {
+                    NavDestination.SHORT -> Color.Black
+                    NavDestination.LISTEN -> listenDynamicBg ?: aura.background
+                    else -> aura.background
+                }
+                val resolvedBottomElevated = when (currentDestination) {
+                    NavDestination.SHORT -> Color(0xFF141418)
+                    NavDestination.LISTEN -> listenDynamicElevated ?: aura.surfaceElevated
+                    else -> aura.surfaceElevated
+                }
                 BottomEdgeFadeInGlass(
                     height = bottomFadeHeight,
-                    baseBackgroundColor = if (currentDestination == NavDestination.SHORT) Color.Black else aura.background,
-                    frostedSurfaceColor = if (currentDestination == NavDestination.SHORT) Color(0xFF141418) else aura.surfaceElevated,
+                    baseBackgroundColor = resolvedBottomBase,
+                    frostedSurfaceColor = resolvedBottomElevated,
                     isDark = if (currentDestination == NavDestination.SHORT) true else aura.isDark,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)

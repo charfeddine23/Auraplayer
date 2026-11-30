@@ -100,6 +100,9 @@ internal fun LibraryTopUtilityBar(
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
+    val pillBorderBrush = Brush.linearGradient(
+        colors = listOf(aura.borderBrushStart, aura.borderBrushEnd)
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -110,7 +113,7 @@ internal fun LibraryTopUtilityBar(
         Surface(
             shape = CircleShape,
             color = aura.surfaceCard,
-            border = BorderStroke(0.8.dp, aura.borderSubtle)
+            border = BorderStroke(0.9.dp, pillBorderBrush)
         ) {
             IconButton(
                 onClick = onBack,
@@ -130,7 +133,7 @@ internal fun LibraryTopUtilityBar(
         Surface(
             shape = CircleShape,
             color = aura.surfaceCard,
-            border = BorderStroke(0.8.dp, aura.borderSubtle)
+            border = BorderStroke(0.9.dp, pillBorderBrush)
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
@@ -160,13 +163,13 @@ internal fun LibraryTopUtilityBar(
                         modifier = Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .background(aura.surfaceSubtle),
+                            .background(aura.accentCyanSoft),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Person,
                             contentDescription = if (isArabic) "ملف المستمع" else "Listener Profile",
-                            tint = aura.textSecondary,
+                            tint = aura.accentCyan,
                             modifier = Modifier.size(19.dp)
                         )
                     }
@@ -231,6 +234,10 @@ internal fun ListeningExperienceCarousel(
     val minutesFormatted = numberFmt.format(minutesListened.coerceAtLeast(0L))
     val playsFormatted = numberFmt.format(totalPlays.coerceAtLeast(0))
 
+    val cardBorderBrush = Brush.linearGradient(
+        colors = listOf(aura.borderBrushStart, aura.borderBrushEnd)
+    )
+
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -241,7 +248,7 @@ internal fun ListeningExperienceCarousel(
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = aura.surfaceCard,
-                border = BorderStroke(0.9.dp, aura.borderSubtle),
+                border = BorderStroke(1.dp, cardBorderBrush),
                 modifier = Modifier
                     .width(296.dp)
                     .height(198.dp)
@@ -255,7 +262,7 @@ internal fun ListeningExperienceCarousel(
                         .background(
                             Brush.linearGradient(
                                 colors = listOf(
-                                    aura.ambientPrimary.copy(alpha = if (aura.isDark) 0.24f else 0.16f),
+                                    aura.ambientPrimary.copy(alpha = if (aura.isDark) 0.34f else 0.22f),
                                     aura.surfaceElevated,
                                     aura.surfaceCard
                                 ),
@@ -368,7 +375,7 @@ internal fun ListeningExperienceCarousel(
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = aura.surfaceCard,
-                border = BorderStroke(0.9.dp, aura.borderSubtle),
+                border = BorderStroke(1.dp, cardBorderBrush),
                 modifier = Modifier
                     .width(280.dp)
                     .height(198.dp)
@@ -382,7 +389,7 @@ internal fun ListeningExperienceCarousel(
                         .background(
                             Brush.linearGradient(
                                 colors = listOf(
-                                    aura.ambientSecondary.copy(alpha = if (aura.isDark) 0.24f else 0.15f),
+                                    aura.ambientSecondary.copy(alpha = if (aura.isDark) 0.34f else 0.22f),
                                     aura.surfaceElevated,
                                     aura.surfaceCard
                                 ),
@@ -464,7 +471,7 @@ internal fun ListeningExperienceCarousel(
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = aura.surfaceCard,
-                border = BorderStroke(0.9.dp, aura.borderSubtle),
+                border = BorderStroke(1.dp, cardBorderBrush),
                 modifier = Modifier
                     .width(248.dp)
                     .height(198.dp)
@@ -544,6 +551,7 @@ internal fun LibraryMenuSection(
     Column(modifier = Modifier.fillMaxWidth()) {
         LibraryMenuRow(
             icon = Icons.Default.Folder,
+            iconTint = aura.accentCyan,
             title = if (isArabic) "الموسيقى المحلية" else "Local Music",
             count = localMusicCount,
             onClick = onLocalMusicClick,
@@ -584,12 +592,20 @@ private fun LibraryMenuRow(
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = title,
-            tint = iconTint,
-            modifier = Modifier.size(24.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(iconTint.copy(alpha = if (aura.isDark) 0.16f else 0.12f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = iconTint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
         Spacer(modifier = Modifier.width(18.dp))
         Text(
             text = title,
@@ -653,7 +669,12 @@ internal fun LibraryPlaylistsSection(
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = aura.surfaceCard,
-                    border = BorderStroke(0.7.dp, aura.borderSubtle),
+                    border = BorderStroke(
+                        width = 0.9.dp,
+                        brush = Brush.linearGradient(
+                            colors = listOf(aura.borderBrushStart, aura.borderBrushEnd)
+                        )
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(0.96f)
@@ -662,13 +683,22 @@ internal fun LibraryPlaylistsSection(
                         .testTag("listen_new_playlist_card")
                 ) {
                     Box(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        aura.accentCyanSoft.copy(alpha = 0.35f),
+                                        Color.Transparent
+                                    )
+                                )
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = if (isArabic) "إنشاء قائمة تشغيل" else "New playlist",
-                            tint = aura.textPrimary,
+                            tint = aura.accentCyan,
                             modifier = Modifier.size(38.dp)
                         )
                     }
@@ -748,7 +778,7 @@ private fun PlaylistSummaryRow(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(aura.surfaceSubtle),
+                    .background(aura.accentCyanSoft),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -906,7 +936,8 @@ internal fun FloatingMiniPlayerCircleButton(
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                aura.accentCyan.copy(alpha = 0.34f),
+                                aura.accentCyan.copy(alpha = 0.36f),
+                                aura.accentViolet.copy(alpha = 0.16f),
                                 Color.Transparent
                             )
                         )
@@ -914,12 +945,27 @@ internal fun FloatingMiniPlayerCircleButton(
             )
         }
 
+        val ringBrush = if (isPlaying) {
+            Brush.sweepGradient(
+                colors = listOf(
+                    aura.accentCyan,
+                    aura.accentViolet,
+                    aura.ambientTertiary,
+                    aura.accentCyan
+                )
+            )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(aura.borderBrushStart, aura.borderBrushEnd)
+            )
+        }
+
         Surface(
             shape = CircleShape,
             color = aura.surfaceElevated,
             border = BorderStroke(
-                width = if (isPlaying) 2.dp else 1.2.dp,
-                color = if (isPlaying) aura.accentCyan else aura.borderSubtle
+                width = if (isPlaying) 2.2.dp else 1.2.dp,
+                brush = ringBrush
             ),
             shadowElevation = 14.dp,
             modifier = Modifier

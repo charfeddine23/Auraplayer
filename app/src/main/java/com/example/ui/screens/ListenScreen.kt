@@ -106,7 +106,6 @@ fun ListenScreen(
     val userPlaylists by playbackManager.userPlaylists.collectAsStateWithLifecycle()
 
     val isPlaying by playbackManager.isPlaying.collectAsStateWithLifecycle()
-    val audioLevel by playbackManager.liveAudioLevel.collectAsStateWithLifecycle()
     val hasSelectedTrackForSession by playbackManager.hasSelectedTrackForSession.collectAsStateWithLifecycle()
     val currentPositionMs by playbackManager.currentPositionMs.collectAsStateWithLifecycle()
     val currentDurationMs by playbackManager.currentDurationMs.collectAsStateWithLifecycle()
@@ -321,8 +320,7 @@ fun ListenScreen(
             palette = albumPalette,
             isPlaying = isPlaying,
             isDark = baseAura.isDark,
-            lightBaseBackground = baseAura.background,
-            audioLevel = audioLevel
+            lightBaseBackground = baseAura.background
         )
 
         // Main Library Surface themed with active AuraTheme
@@ -455,8 +453,7 @@ fun ListenScreen(
                 activeTrack = currentTrack,
                 activeCoverBitmap = currentCoverBitmap,
                 albumPalette = albumPalette,
-                isPlaying = isPlaying,
-                audioLevel = audioLevel
+                isPlaying = isPlaying
             )
         }
 
@@ -490,7 +487,6 @@ fun ListenScreen(
                         track = currentTrack,
                         isPlaying = isPlaying,
                         isArabic = isArabic,
-                        audioLevel = audioLevel,
                         dockImpulseNonce = morphDockImpulseNonce,
                         onOpenFullPlayer = {
                             if (!showFullNowPlaying) {
@@ -545,7 +541,6 @@ fun ListenScreen(
                 playlist = playlist,
                 currentTrackIndex = currentTrackIndex,
                 isPlaying = isPlaying,
-                audioLevel = audioLevel,
                 isFavorite = favoriteIds.contains(currentTrack.id),
                 currentPositionMs = currentPositionMs,
                 currentDurationMs = currentDurationMs,

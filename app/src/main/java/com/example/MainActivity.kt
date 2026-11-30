@@ -1250,7 +1250,13 @@ fun VideoPulseApp(
             val bannerDownloading = if (isGithubBanner) githubDownloadState.isDownloading else playUpdateState.isDownloading
             val bannerReady = if (isGithubBanner) githubDownloadState.isDownloadedReady else playUpdateState.isDownloadedReadyToInstall
             val bannerInstalling = if (isGithubBanner) false else playUpdateState.isInstalling
-            val bannerError = if (isGithubBanner) githubDownloadState.errorMessage else playUpdateState.lastErrorMessage
+            val bannerError = if (isGithubBanner) {
+                githubDownloadState.errorMessage?.let {
+                    AppUpdateChecker.formatDownloadErrorMessage(it, isArabic)
+                }
+            } else {
+                playUpdateState.lastErrorMessage
+            }
             val bannerProgress = if (isGithubBanner) githubDownloadState.downloadProgress else playUpdateState.downloadProgress
             val bannerPercent = if (isGithubBanner) githubDownloadState.progressPercent else playUpdateState.progressPercent
             val bannerTotalBytes = if (isGithubBanner) githubDownloadState.totalBytesToDownload else playUpdateState.totalBytesToDownload
@@ -1340,7 +1346,8 @@ fun VideoPulseApp(
                                             AppUpdateChecker.openDownloadedApkForInstall(
                                                 context = context,
                                                 fallbackReleaseUrl = availableUpdate?.releasePageUrl
-                                                    ?: AppUpdateChecker.REPO_URL
+                                                    ?: AppUpdateChecker.REPO_URL,
+                                                directApkUrl = availableUpdate?.apkDownloadUrl
                                             )
                                         } else {
                                             playUpdateController.completeFlexibleUpdate()

@@ -154,7 +154,10 @@ fun AppUpdateDialog(
                         openOfficialReleasePage()
                     }
                 } else {
-                    errorMessage = githubDownloadState.errorMessage
+                    errorMessage = AppUpdateChecker.formatDownloadErrorMessage(
+                        githubDownloadState.errorMessage,
+                        isArabic
+                    )
                     phase = UpdateModalPhase.ERROR
                 }
             }
@@ -720,19 +723,29 @@ fun AppUpdateDialog(
 
                             UpdateModalPhase.READY_TO_INSTALL -> {
                                 val fileLabel = githubDownloadState.downloadedFileName
+                                val canDirectInstall = remember(context) {
+                                    AppUpdateChecker.canInstallPackagesDirectly(context)
+                                }
                                 val readyText = when {
+                                    githubDownloadState.isDownloadedReady && canDirectInstall -> {
+                                        if (isArabic) {
+                                            "تم تحميل ملف التحديث بالكامل (${fileLabel ?: "APK"}). اضغط للتثبيت."
+                                        } else {
+                                            "Update package downloaded (${fileLabel ?: "APK"}). Tap to install."
+                                        }
+                                    }
                                     githubDownloadState.isDownloadedReady && githubDownloadState.savedToPublicDownloads -> {
                                         if (isArabic) {
-                                            "تم تحميل التحديث وحفظه في مجلد التنزيلات (${fileLabel ?: "APK"}). اضغط للتثبيت."
+                                            "تم حفظ التحديث في مجلد التنزيلات (${fileLabel ?: "APK"}). افتح التنزيلات واضغط على الملف لتثبيته، أو ثبّته عبر المتصفح."
                                         } else {
-                                            "Update downloaded and saved to Downloads (${fileLabel ?: "APK"}). Tap to install."
+                                            "Update saved to Downloads (${fileLabel ?: "APK"}). Open Downloads and tap the file to install, or install via browser."
                                         }
                                     }
                                     githubDownloadState.isDownloadedReady -> {
                                         if (isArabic) {
-                                            "تم تحميل ملف التحديث بالكامل. اضغط للتثبيت."
+                                            "تم التحقق من التحديث (${fileLabel ?: "APK"}). اضغط لإكمال التحميل والتثبيت عبر المتصفح."
                                         } else {
-                                            "Update package downloaded. Tap to install."
+                                            "Update verified (${fileLabel ?: "APK"}). Tap to install via your browser."
                                         }
                                     }
                                     else -> {
@@ -756,10 +769,15 @@ fun AppUpdateDialog(
                                 )
                                 Spacer(modifier = Modifier.height(20.dp))
                                 PrimaryCrimsonPillButton(
-                                    label = if (githubDownloadState.isDownloadedReady) {
-                                        if (isArabic) "تثبيت التحديث الآن" else "Install Update Now"
-                                    } else {
-                                        if (isArabic) "تثبيت وإعادة التشغيل" else "Install & Restart"
+                                    label = when {
+                                        githubDownloadState.isDownloadedReady && canDirectInstall ->
+                                            if (isArabic) "تثبيت التحديث الآن" else "Install Update Now"
+                                        githubDownloadState.isDownloadedReady && githubDownloadState.savedToPublicDownloads ->
+                                            if (isArabic) "فتح مجلد التنزيلات للتثبيت" else "Open Downloads to Install"
+                                        githubDownloadState.isDownloadedReady ->
+                                            if (isArabic) "التثبيت عبر المتصفح" else "Install via Browser"
+                                        else ->
+                                            if (isArabic) "تثبيت وإعادة التشغيل" else "Install & Restart"
                                     },
                                     crimsonBright = Color(0xFF22C55E),
                                     crimsonPrimary = Color(0xFF16A34A),
@@ -770,7 +788,8 @@ fun AppUpdateDialog(
                                         if (githubDownloadState.isDownloadedReady) {
                                             AppUpdateChecker.openDownloadedApkForInstall(
                                                 context = context,
-                                                fallbackReleaseUrl = updateInfo.releasePageUrl
+                                                fallbackReleaseUrl = updateInfo.releasePageUrl,
+                                                directApkUrl = updateInfo.apkDownloadUrl
                                             )
                                         } else {
                                             onCompleteInAppUpdate()
@@ -779,15 +798,20 @@ fun AppUpdateDialog(
                                 )
                                 if (githubDownloadState.isDownloadedReady) {
                                     Spacer(modifier = Modifier.height(8.dp))
+                                    val browserInstallUrl = updateInfo.apkDownloadUrl
+                                        ?.takeIf { it.startsWith("https://", ignoreCase = true) }
+                                        ?: updateInfo.releasePageUrl
                                     Text(
-                                        text = if (isArabic) "فتح صفحة الإصدار على GitHub" else "Open GitHub Release Page",
+                                        text = if (isArabic) "التحميل والتثبيت عبر المتصفح" else "Download & Install via Browser",
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             color = aura.textSecondary,
                                             fontWeight = FontWeight.SemiBold
                                         ),
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(8.dp))
-                                            .clickable { openOfficialReleasePage() }
+                                            .clickable {
+                                                AppUpdateChecker.openReleasePage(context, browserInstallUrl)
+                                            }
                                             .padding(horizontal = 12.dp, vertical = 6.dp)
                                     )
                                 }

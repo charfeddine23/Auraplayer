@@ -111,8 +111,6 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
 
-    val liveAudioLevel: StateFlow<Float> = MediaPlaybackActivityBus.audioTrackLevel
-
     private val _currentPositionMs = MutableStateFlow(0f)
     val currentPositionMs: StateFlow<Float> = _currentPositionMs.asStateFlow()
 

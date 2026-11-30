@@ -30,6 +30,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipFile
 
 data class AppUpdateInfo(
     val versionName: String,
@@ -275,8 +276,8 @@ object AppUpdateChecker {
                     contentType.equals("application/vnd.android.package-archive", ignoreCase = true)
 
                 if (isApk && dlUrl.startsWith("https://", ignoreCase = true)) {
-                    val isDebug = name.contains("debug", ignoreCase = true)
-                    if (!isDebug) {
+                    val isDebugAsset = name.contains("debug", ignoreCase = true)
+                    if (!isDebugAsset) {
                         apkUrl = dlUrl
                         apkName = name.ifBlank { "Auraplayer.apk" }
                         assetSize = size
@@ -559,11 +560,11 @@ object AppUpdateChecker {
 
                     val contentLength = body.contentLength().takeIf { it > 0L }
                         ?: updateInfo.releaseSizeBytes
+                    var totalDownloaded = 0L
 
                     body.byteStream().use { input ->
                         FileOutputStream(tempFile).use { output ->
                             val buffer = ByteArray(16 * 1024)
-                            var downloaded = 0L
                             var lastEmitTime = System.currentTimeMillis()
                             var lastSpeedSampleBytes = 0L
                             var currentSpeed = 0L
@@ -572,19 +573,19 @@ object AppUpdateChecker {
                                 val read = input.read(buffer)
                                 if (read == -1) break
                                 output.write(buffer, 0, read)
-                                downloaded += read
+                                totalDownloaded += read
 
                                 val now = System.currentTimeMillis()
                                 val elapsed = now - lastEmitTime
                                 if (elapsed >= 120L) {
-                                    val deltaBytes = downloaded - lastSpeedSampleBytes
+                                    val deltaBytes = totalDownloaded - lastSpeedSampleBytes
                                     currentSpeed = ((deltaBytes * 1000L) / elapsed.coerceAtLeast(1L))
                                     lastEmitTime = now
-                                    lastSpeedSampleBytes = downloaded
+                                    lastSpeedSampleBytes = totalDownloaded
                                     _downloadState.update {
                                         it.copy(
                                             isDownloading = true,
-                                            bytesDownloaded = downloaded,
+                                            bytesDownloaded = totalDownloaded,
                                             totalBytesToDownload = contentLength,
                                             speedBytesPerSec = currentSpeed,
                                             errorMessage = null
@@ -602,11 +603,21 @@ object AppUpdateChecker {
                         return@launch
                     }
 
-                    if (!isValidApkFile(tempFile)) {
+                    if (contentLength > 0L && totalDownloaded < contentLength) {
                         tempFile.delete()
                         _downloadState.value = InAppUpdateDownloadState(
                             isDownloading = false,
-                            errorMessage = "Invalid APK package received"
+                            errorMessage = "INCOMPLETE_DOWNLOAD:$totalDownloaded:$contentLength"
+                        )
+                        return@launch
+                    }
+
+                    val validationError = validateDownloadedApk(appContext, tempFile)
+                    if (validationError != null) {
+                        tempFile.delete()
+                        _downloadState.value = InAppUpdateDownloadState(
+                            isDownloading = false,
+                            errorMessage = validationError
                         )
                         return@launch
                     }
@@ -652,24 +663,40 @@ object AppUpdateChecker {
         }
     }
 
+    fun canInstallPackagesDirectly(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        return runCatching {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    PackageManager.GET_PERMISSIONS
+                )
+            }
+            info.requestedPermissions?.contains(android.Manifest.permission.REQUEST_INSTALL_PACKAGES) == true
+        }.getOrDefault(false)
+    }
+
     /**
-     * Opens the downloaded APK / system Downloads manager so the user can complete
-     * installation seamlessly without declaring restricted `REQUEST_INSTALL_PACKAGES`.
+     * Opens the downloaded APK directly when permitted (< Android O or install permission granted),
+     * or opens the system Files / Downloads folder where the user can tap the verified APK to install
+     * without requiring `REQUEST_INSTALL_PACKAGES`, with direct browser download fallback.
      */
-    fun openDownloadedApkForInstall(context: Context, fallbackReleaseUrl: String): Boolean {
+    fun openDownloadedApkForInstall(
+        context: Context,
+        fallbackReleaseUrl: String,
+        directApkUrl: String? = null
+    ): Boolean {
         val state = _downloadState.value
         val filePath = state.downloadedFilePath
         val file = filePath?.let { File(it) }?.takeIf { it.exists() && it.length() > 0L }
 
-        val hasInstallPerm = runCatching {
-            val info = context.packageManager.getPackageInfo(
-                context.packageName,
-                PackageManager.GET_PERMISSIONS
-            )
-            info.requestedPermissions?.contains(android.Manifest.permission.REQUEST_INSTALL_PACKAGES) == true
-        }.getOrDefault(false)
-
-        if (file != null && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || hasInstallPerm)) {
+        if (file != null && canInstallPackagesDirectly(context)) {
             val openedDirect = runCatching {
                 val uri = FileProvider.getUriForFile(
                     context,
@@ -686,34 +713,80 @@ object AppUpdateChecker {
             if (openedDirect) return true
         }
 
-        // Open the saved Downloads entry or system Downloads viewer so Android's Files app handles installation
-        val downloadsUri = state.downloadedDownloadsUri?.let { Uri.parse(it) }
-        if (downloadsUri != null) {
-            val openedDoc = runCatching {
-                val intent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(downloadsUri, "application/vnd.android.package-archive")
+        if (state.savedToPublicDownloads) {
+            // 1. Open internal Download directory directly in the system Files app (shows MediaStore Downloads APK)
+            val openedFilesDownloads = runCatching {
+                val downloadsDirUri = Uri.parse(
+                    "content://com.android.externalstorage.documents/document/primary%3ADownload"
+                )
+                val dirIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(downloadsDirUri, "vnd.android.document/directory")
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                if (intent.resolveActivity(context.packageManager) != null) {
-                    context.startActivity(intent)
-                    true
-                } else {
-                    false
-                }
+                context.startActivity(dirIntent)
+                true
             }.getOrDefault(false)
-            if (openedDoc) return true
+            if (openedFilesDownloads) return true
+
+            // 2. Fallback to system Downloads viewer
+            val openedDownloadsFolder = runCatching {
+                val intent = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+                true
+            }.getOrDefault(false)
+            if (openedDownloadsFolder) return true
         }
 
-        val openedDownloadsFolder = runCatching {
-            val intent = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-            true
-        }.getOrDefault(false)
-        if (openedDownloadsFolder) return true
+        val browserTarget = directApkUrl?.takeIf { it.startsWith("https://", ignoreCase = true) }
+            ?: fallbackReleaseUrl
+        return openReleasePage(context, browserTarget)
+    }
 
-        return openReleasePage(context, fallbackReleaseUrl)
+    fun formatDownloadErrorMessage(rawError: String?, isArabic: Boolean): String {
+        if (rawError.isNullOrBlank()) {
+            return if (isArabic) "تعذر تحميل أو تجهيز ملف التحديث." else "Unable to download or prepare the update."
+        }
+        return when {
+            rawError == "SIGNATURE_MISMATCH" -> {
+                if (isArabic) {
+                    "توقيع ملف التحديث يختلف عن توقيع النسخة المثبتة حالياً، لذلك يرفض أندرويد تثبيته فوق التطبيق الحالي. يرجى تثبيت نسخة متطابقة التوقيع أو حذف النسخة الحالية أولاً."
+                } else {
+                    "The downloaded APK has a different signing certificate than the installed app, so Android cannot install it as an update."
+                }
+            }
+            rawError.startsWith("PACKAGE_MISMATCH:") -> {
+                val pkg = rawError.substringAfter("PACKAGE_MISMATCH:")
+                if (isArabic) {
+                    "معرّف الحزمة داخل التحديث ($pkg) يختلف عن معرّف التطبيق المثبت، لذا لا يمكن التحديث فوقه."
+                } else {
+                    "The update APK package ID ($pkg) does not match this app."
+                }
+            }
+            rawError.startsWith("DOWNGRADE_NOT_ALLOWED:") -> {
+                if (isArabic) {
+                    "رقم إصدار ملف التحديث أقدم من الإصدار المثبت حالياً، ولا يسمح أندرويد بالرجوع لإصدار أقدم."
+                } else {
+                    "The downloaded APK has an older version code than the currently installed app."
+                }
+            }
+            rawError == "CORRUPT_APK" -> {
+                if (isArabic) {
+                    "ملف التحديث المحمّل غير مكتمل أو تالف. يرجى إعادة المحاولة أو التحميل عبر المتصفح."
+                } else {
+                    "The downloaded APK file is corrupted or invalid. Please retry or download via browser."
+                }
+            }
+            rawError.startsWith("INCOMPLETE_DOWNLOAD:") -> {
+                if (isArabic) {
+                    "انقطع الاتصال قبل اكتمال تحميل ملف التحديث. يرجى إعادة المحاولة."
+                } else {
+                    "Download ended before receiving the complete APK file. Please retry."
+                }
+            }
+            else -> rawError
+        }
     }
 
     private fun resolveDirectApkUrl(updateInfo: AppUpdateInfo): String? {
@@ -742,6 +815,14 @@ object AppUpdateChecker {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         return runCatching {
             val resolver = context.contentResolver
+            runCatching {
+                resolver.delete(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    "${MediaStore.Downloads.DISPLAY_NAME} = ?",
+                    arrayOf(fileName)
+                )
+            }
+
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, fileName)
                 put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive")
@@ -751,21 +832,109 @@ object AppUpdateChecker {
             val itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 ?: return@runCatching null
 
-            resolver.openOutputStream(itemUri)?.use { out ->
-                sourceFile.inputStream().use { input ->
-                    input.copyTo(out, bufferSize = 16 * 1024)
-                }
-            }
+            try {
+                resolver.openOutputStream(itemUri)?.use { out ->
+                    sourceFile.inputStream().use { input ->
+                        input.copyTo(out, bufferSize = 16 * 1024)
+                    }
+                } ?: throw IllegalStateException("Failed to open MediaStore Downloads stream")
 
-            values.clear()
-            values.put(MediaStore.Downloads.IS_PENDING, 0)
-            resolver.update(itemUri, values, null, null)
-            itemUri
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(itemUri, values, null, null)
+                itemUri
+            } catch (e: Throwable) {
+                runCatching { resolver.delete(itemUri, null, null) }
+                throw e
+            }
         }.getOrNull()
     }
 
+    private fun validateDownloadedApk(context: Context, file: File): String? {
+        if (!isValidApkFile(file)) return "CORRUPT_APK"
+
+        val hasManifestEntry = runCatching {
+            ZipFile(file).use { zip ->
+                zip.getEntry("AndroidManifest.xml") != null
+            }
+        }.getOrDefault(false)
+        if (!hasManifestEntry) return "CORRUPT_APK"
+
+        val pm = context.packageManager
+        val archiveFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            PackageManager.GET_SIGNATURES
+        }
+
+        val archiveInfo = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageArchiveInfo(
+                    file.absolutePath,
+                    PackageManager.PackageInfoFlags.of(archiveFlags.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageArchiveInfo(file.absolutePath, archiveFlags)
+            }
+        }.getOrNull() ?: return "CORRUPT_APK"
+
+        if (archiveInfo.packageName != context.packageName) {
+            return "PACKAGE_MISMATCH:${archiveInfo.packageName}"
+        }
+
+        val archiveVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            archiveInfo.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            archiveInfo.versionCode.toLong()
+        }
+        if (archiveVersionCode > 0L && archiveVersionCode < BuildConfig.VERSION_CODE.toLong()) {
+            return "DOWNGRADE_NOT_ALLOWED:$archiveVersionCode:${BuildConfig.VERSION_CODE}"
+        }
+
+        val installedInfo = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(
+                    context.packageName,
+                    PackageManager.PackageInfoFlags.of(archiveFlags.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(context.packageName, archiveFlags)
+            }
+        }.getOrNull()
+
+        if (installedInfo != null) {
+            val installedSigners = extractSignerByteArrays(installedInfo)
+            val archiveSigners = extractSignerByteArrays(archiveInfo)
+            if (installedSigners.isNotEmpty() && archiveSigners.isNotEmpty()) {
+                val anyMatch = archiveSigners.any { cand ->
+                    installedSigners.any { inst -> cand.contentEquals(inst) }
+                }
+                if (!anyMatch) {
+                    return "SIGNATURE_MISMATCH"
+                }
+            }
+        }
+
+        return null
+    }
+
+    private fun extractSignerByteArrays(pkgInfo: android.content.pm.PackageInfo): List<ByteArray> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = pkgInfo.signingInfo ?: return emptyList()
+            val signers = signingInfo.apkContentsSigners ?: signingInfo.signingCertificateHistory
+            signers?.map { it.toByteArray() }.orEmpty()
+        } else {
+            @Suppress("DEPRECATION")
+            pkgInfo.signatures?.map { it.toByteArray() }.orEmpty()
+        }
+    }
+
     private fun isValidApkFile(file: File): Boolean {
-        if (!file.exists() || file.length() < 10_000L) return false
+        if (!file.exists() || file.length() < 100_000L) return false
         return runCatching {
             file.inputStream().use { stream ->
                 val b0 = stream.read()

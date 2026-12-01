@@ -438,15 +438,19 @@ internal fun CreateAudioPlaylistDialog(
     isArabic: Boolean,
     availableTracks: List<LocalAudioTrack>,
     initialSelectedTrackId: String? = null,
+    initialSelectedTrackIds: List<String> = emptyList(),
     onDismiss: () -> Unit,
     onCreate: (name: String, selectedTrackIds: List<String>) -> Unit
 ) {
     val aura = MaterialTheme.aura
     var name by remember { mutableStateOf("") }
-    val selectedIds = remember(initialSelectedTrackId) {
+    val selectedIds = remember(initialSelectedTrackId, initialSelectedTrackIds) {
         mutableStateListOf<String>().apply {
             if (!initialSelectedTrackId.isNullOrBlank()) {
                 add(initialSelectedTrackId)
+            }
+            initialSelectedTrackIds.forEach { id ->
+                if (id.isNotBlank() && id !in this) add(id)
             }
         }
     }

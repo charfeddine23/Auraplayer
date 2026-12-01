@@ -31,6 +31,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,10 +41,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,6 +59,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
@@ -66,9 +70,12 @@ import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
@@ -80,8 +87,12 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sensors
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Translate
@@ -98,6 +109,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -140,15 +153,18 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
+import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import com.example.data.model.LocalAudioTrack
 import com.example.data.util.LocalMediaScanner
@@ -165,6 +181,7 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private enum class NowPlayingSurfaceMode {
@@ -235,6 +252,15 @@ internal fun ListenNowPlayingOverlay(
     onOpenSleepTimer: () -> Unit = {},
     onOpenEqualizer: () -> Unit = {},
     onDownloadHdCover: () -> Unit = {},
+    isShuffleEnabled: Boolean = false,
+    repeatMode: Int = Player.REPEAT_MODE_ALL,
+    isAutoplayInfinite: Boolean = true,
+    onToggleShuffle: () -> Unit = {},
+    onCycleRepeat: () -> Unit = {},
+    onToggleAutoplayInfinite: () -> Unit = {},
+    onMoveQueueItem: (Int, Int) -> Unit = { _, _ -> },
+    onRemoveQueueIndices: (Set<Int>) -> Unit = {},
+    onSaveQueueAsPlaylist: () -> Unit = {},
     onCastClick: () -> Unit
 ) {
     var surfaceMode by remember { mutableStateOf(NowPlayingSurfaceMode.ARTWORK) }
@@ -1048,8 +1074,10 @@ internal fun ListenNowPlayingOverlay(
                             coverBitmap = coverBitmap,
                             playlist = playlist,
                             currentTrackIndex = currentTrackIndex,
-                            isPlaying = isPlaying,
                             isFavorite = isFavorite,
+                            positionMs = effectivePosMs.toLong(),
+                            lyricsState = lyricsState,
+                            isKaraokeSweepEnabled = isKaraokeSweepEnabled,
                             onReturnToArtwork = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 surfaceMode = NowPlayingSurfaceMode.ARTWORK
@@ -1062,14 +1090,17 @@ internal fun ListenNowPlayingOverlay(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 showFloatingOptionsMenu = true
                             },
+                            onOpenLyricsMode = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                surfaceMode = NowPlayingSurfaceMode.LYRICS
+                            },
                             onSelectQueueIndex = { idx ->
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSelectQueueIndex(idx)
                             },
-                            onRemoveQueueIndex = { idx ->
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onRemoveQueueIndex(idx)
-                            }
+                            onMoveQueueItem = onMoveQueueItem,
+                            onRemoveQueueIndices = onRemoveQueueIndices,
+                            onSaveQueueAsPlaylist = onSaveQueueAsPlaylist
                         )
                     }
 
@@ -1190,7 +1221,7 @@ internal fun ListenNowPlayingOverlay(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Bottom 3-Action Bar: Lyrics | Cast ("This phone") | Queue
+            // Bottom 3-Action Bar: Lyrics | (Cast OR Shuffle/Repeat/Infinity Pill in Queue mode) | Queue
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1199,7 +1230,7 @@ internal fun ListenNowPlayingOverlay(
                         translationY = morphT * 38f
                     }
                     .padding(bottom = 14.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
                 BottomDockModeButton(
@@ -1217,37 +1248,176 @@ internal fun ListenNowPlayingOverlay(
                     }
                 )
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onCastClick()
+                AnimatedContent(
+                    targetState = surfaceMode == NowPlayingSurfaceMode.QUEUE,
+                    transitionSpec = {
+                        fadeIn(tween(200)) togetherWith fadeOut(tween(150))
+                    },
+                    label = "bottom_center_dock_mode"
+                ) { inQueueMode ->
+                    if (inQueueMode) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            // 3-Segment Frosted Glass Pill: Shuffle | Repeat | Infinite Autoplay
+                            val pillShape = RoundedCornerShape(22.dp)
+                            Row(
+                                modifier = Modifier
+                                    .height(44.dp)
+                                    .clip(pillShape)
+                                    .background(Color.White.copy(alpha = 0.14f))
+                                    .border(0.7.dp, Color.White.copy(alpha = 0.16f), pillShape),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // 1. Shuffle
+                                Box(
+                                    modifier = Modifier
+                                        .width(58.dp)
+                                        .fillMaxHeight()
+                                        .background(
+                                            if (isShuffleEnabled) Color.White.copy(alpha = 0.22f)
+                                            else Color.Transparent
+                                        )
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onToggleShuffle()
+                                        }
+                                        .testTag("queue_shuffle_pill_button"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Shuffle,
+                                        contentDescription = if (isArabic) "عشوائي" else "Shuffle",
+                                        tint = if (isShuffleEnabled) Color.White else Color.White.copy(alpha = 0.72f),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .width(0.8.dp)
+                                        .fillMaxHeight()
+                                        .background(Color.White.copy(alpha = 0.16f))
+                                )
+
+                                // 2. Repeat
+                                val repeatActive = repeatMode != Player.REPEAT_MODE_OFF
+                                Box(
+                                    modifier = Modifier
+                                        .width(58.dp)
+                                        .fillMaxHeight()
+                                        .background(
+                                            if (repeatActive) Color.White.copy(alpha = 0.22f)
+                                            else Color.Transparent
+                                        )
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onCycleRepeat()
+                                        }
+                                        .testTag("queue_repeat_pill_button"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (repeatMode == Player.REPEAT_MODE_ONE) {
+                                            Icons.Rounded.RepeatOne
+                                        } else {
+                                            Icons.Rounded.Repeat
+                                        },
+                                        contentDescription = if (isArabic) "تكرار" else "Repeat",
+                                        tint = if (repeatActive) Color.White else Color.White.copy(alpha = 0.72f),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .width(0.8.dp)
+                                        .fillMaxHeight()
+                                        .background(Color.White.copy(alpha = 0.16f))
+                                )
+
+                                // 3. Endless Autoplay (Infinity)
+                                Box(
+                                    modifier = Modifier
+                                        .width(58.dp)
+                                        .fillMaxHeight()
+                                        .background(
+                                            if (isAutoplayInfinite) Color.White.copy(alpha = 0.22f)
+                                            else Color.Transparent
+                                        )
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onToggleAutoplayInfinite()
+                                        }
+                                        .testTag("queue_infinite_pill_button"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AllInclusive,
+                                        contentDescription = if (isArabic) "تشغيل مستمر" else "Endless autoplay",
+                                        tint = if (isAutoplayInfinite) Color.White else Color.White.copy(alpha = 0.72f),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            Text(
+                                text = castDeviceName,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = Color.White.copy(alpha = 0.56f),
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 11.sp
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onCastClick()
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
                         }
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Cast,
-                        contentDescription = "Cast",
-                        tint = Color.White.copy(alpha = 0.72f),
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = castDeviceName,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = Color.White.copy(alpha = 0.62f),
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 10.5.sp
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onCastClick()
+                                }
+                                .padding(horizontal = 14.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier.height(48.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Cast,
+                                    contentDescription = "Cast",
+                                    tint = Color.White.copy(alpha = 0.78f),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = castDeviceName,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = Color.White.copy(alpha = 0.58f),
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 11.sp
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
 
                 BottomDockModeButton(
-                    icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                    icon = Icons.AutoMirrored.Rounded.FormatListBulleted,
                     contentDescription = if (isArabic) "قائمة الانتظار" else "Queue",
                     isActive = surfaceMode == NowPlayingSurfaceMode.QUEUE,
                     testTag = "listen_bottom_queue_button",
@@ -2364,14 +2534,41 @@ private fun InlineQueueStage(
     coverBitmap: Bitmap?,
     playlist: List<LocalAudioTrack>,
     currentTrackIndex: Int,
-    isPlaying: Boolean,
     isFavorite: Boolean,
+    positionMs: Long,
+    lyricsState: TrackLyricsUiState,
+    isKaraokeSweepEnabled: Boolean,
     onReturnToArtwork: () -> Unit,
     onToggleFavorite: () -> Unit,
     onOpenOptions: () -> Unit,
+    onOpenLyricsMode: () -> Unit,
     onSelectQueueIndex: (Int) -> Unit,
-    onRemoveQueueIndex: (Int) -> Unit
+    onMoveQueueItem: (Int, Int) -> Unit,
+    onRemoveQueueIndices: (Set<Int>) -> Unit,
+    onSaveQueueAsPlaylist: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    var isSelectMode by remember { mutableStateOf(false) }
+    val selectedIndices = remember { mutableStateListOf<Int>() }
+
+    LaunchedEffect(playlist.size, currentTrackIndex) {
+        selectedIndices.removeAll { it !in playlist.indices || it == currentTrackIndex }
+    }
+
+    val upcomingIndexed = remember(playlist, currentTrackIndex) {
+        if (playlist.size <= 1) {
+            emptyList()
+        } else {
+            buildList(playlist.size - 1) {
+                for (offset in 1 until playlist.size) {
+                    val idx = (currentTrackIndex + offset) % playlist.size
+                    add(idx to playlist[idx])
+                }
+            }
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         CompactModeTopHeader(
             currentTrack = currentTrack,
@@ -2384,191 +2581,453 @@ private fun InlineQueueStage(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        Text(
-            text = if (isArabic) "قائمة الانتظار" else "Queue",
-            style = MaterialTheme.typography.titleLarge.copy(
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                fontSize = 20.sp
-            )
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Text(
-            text = if (isArabic) "قيد التشغيل الآن" else "Now playing",
-            style = MaterialTheme.typography.labelMedium.copy(
-                color = Color.White.copy(alpha = 0.64f),
-                fontWeight = FontWeight.Medium,
-                fontSize = 12.5.sp
-            )
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        // Current Track Highlight Row
+        // Queue Header Row: "Queue" + "Select"
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onReturnToArtwork)
-                .padding(vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(8.dp))
-            ) {
-                TrackArtworkImage(track = currentTrack, coverBitmap = coverBitmap)
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = if (isArabic) "قائمة الانتظار" else "Queue",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp
+                )
+            )
+            if (upcomingIndexed.isNotEmpty()) {
                 Text(
-                    text = currentTrack.title,
+                    text = if (isSelectMode) {
+                        if (isArabic) "تم" else "Done"
+                    } else {
+                        if (isArabic) "تحديد" else "Select"
+                    },
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.5.sp
+                        color = Color.White.copy(alpha = 0.88f),
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 14.sp
                     ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = currentTrack.artist,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = Color.White.copy(alpha = 0.65f),
-                        fontSize = 12.5.sp
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            MiniPlayingBars(
-                isPlaying = isPlaying,
-                color = Color.White.copy(alpha = 0.9f)
-            )
-            if (playlist.size > 1) {
-                Spacer(modifier = Modifier.width(12.dp))
-                Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .clickable { onRemoveQueueIndex(currentTrackIndex) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Skip",
-                        tint = Color.White.copy(alpha = 0.65f),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (isSelectMode) {
+                                isSelectMode = false
+                                selectedIndices.clear()
+                            } else {
+                                isSelectMode = true
+                            }
+                        }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .testTag("queue_select_toggle_button")
+                )
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        val sourceLabel = currentTrack.folderName.ifBlank {
-            if (isArabic) "الموسيقى المحلية" else "Local Music"
-        }
-        Text(
-            text = if (isArabic) "التالي من: $sourceLabel" else "Next from: $sourceLabel",
-            style = MaterialTheme.typography.labelMedium.copy(
-                color = Color.White.copy(alpha = 0.64f),
-                fontWeight = FontWeight.Medium,
-                fontSize = 12.5.sp
-            )
-        )
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        val upcomingIndexed = remember(playlist, currentTrackIndex) {
-            if (playlist.size <= 1) {
-                emptyList()
-            } else {
-                buildList(playlist.size - 1) {
-                    for (offset in 1 until playlist.size) {
-                        val idx = (currentTrackIndex + offset) % playlist.size
-                        add(idx to playlist[idx])
+        // Contextual Batch Action Bar when Select mode is active
+        AnimatedVisibility(visible = isSelectMode) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 2.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isArabic) "${selectedIndices.size} محدد" else "${selectedIndices.size} selected",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = Color.White.copy(alpha = 0.88f),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.5.sp
+                    )
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isArabic) "تحديد الكل" else "All",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                val allUpcoming = upcomingIndexed.map { it.first }
+                                if (selectedIndices.size == allUpcoming.size) {
+                                    selectedIndices.clear()
+                                } else {
+                                    selectedIndices.clear()
+                                    selectedIndices.addAll(allUpcoming)
+                                }
+                            }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                    if (selectedIndices.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFFE5484D).copy(alpha = 0.25f))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onRemoveQueueIndices(selectedIndices.toSet())
+                                    selectedIndices.clear()
+                                    isSelectMode = false
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = if (isArabic) "إزالة" else "Remove",
+                                tint = Color(0xFFFF8A8E),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (isArabic) "إزالة" else "Remove",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = Color(0xFFFF8A8E),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                        }
                     }
                 }
             }
         }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Subheader Row: "Next from: Local Music" + Save Queue as Playlist icon
+        val sourceLabel = currentTrack.folderName.ifBlank {
+            if (isArabic) "الموسيقى المحلية" else "Local Music"
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (isArabic) "التالي من: $sourceLabel" else "Next from: $sourceLabel",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    color = Color.White.copy(alpha = 0.78f),
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 14.sp
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSaveQueueAsPlaylist()
+                    }
+                    .testTag("queue_save_playlist_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                    contentDescription = if (isArabic) "حفظ كقائمة تشغيل" else "Save queue to playlist",
+                    tint = Color.White.copy(alpha = 0.88f),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Borderless Clean Queue Tracks List (matches screenshot proportions)
+        val rowStridePx = with(density) { 64.dp.toPx() }
+        var draggingListPos by remember { mutableIntStateOf(-1) }
+        var draggingOffsetYPx by remember { mutableFloatStateOf(0f) }
 
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .fadingVerticalEdges(topFade = 0.04f, bottomFade = 0.12f),
-            contentPadding = PaddingValues(top = 4.dp, bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .fadingVerticalEdges(topFade = 0.02f, bottomFade = 0.14f),
+            contentPadding = PaddingValues(top = 2.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             itemsIndexed(
                 items = upcomingIndexed,
-                key = { pos, pair -> "${pair.second.id}_${pair.first}_$pos" }
-            ) { _, (actualIdx, track) ->
+                key = { _, pair -> "${pair.second.id}_${pair.first}" }
+            ) { listPos, (actualIdx, track) ->
+                val isSelected = selectedIndices.contains(actualIdx)
+                val isDraggingThis = draggingListPos == listPos
+                val rowTranslationY = if (isDraggingThis) draggingOffsetYPx else 0f
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onSelectQueueIndex(actualIdx) }
-                        .padding(vertical = 6.dp),
+                        .zIndex(if (isDraggingThis) 10f else 0f)
+                        .offset { IntOffset(0, rowTranslationY.roundToInt()) }
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (isDraggingThis) Color.White.copy(alpha = 0.10f)
+                            else Color.Transparent
+                        )
+                        .clickable {
+                            if (isSelectMode) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (isSelected) selectedIndices.remove(actualIdx)
+                                else selectedIndices.add(actualIdx)
+                            } else {
+                                onSelectQueueIndex(actualIdx)
+                            }
+                        }
+                        .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DragHandle,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.42f),
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    if (isSelectMode) {
+                        Icon(
+                            imageVector = if (isSelected) {
+                                Icons.Rounded.CheckCircle
+                            } else {
+                                Icons.Rounded.RadioButtonUnchecked
+                            },
+                            contentDescription = null,
+                            tint = if (isSelected) Color.White else Color.White.copy(alpha = 0.45f),
+                            modifier = Modifier
+                                .padding(end = 10.dp)
+                                .size(22.dp)
+                        )
+                    }
+
                     Box(
                         modifier = Modifier
-                            .size(42.dp)
+                            .size(48.dp)
                             .clip(RoundedCornerShape(8.dp))
                     ) {
-                        TrackArtworkImage(track = track, coverBitmap = null)
+                        QueueTrackThumbnail(track = track)
                     }
+
                     Spacer(modifier = Modifier.width(12.dp))
+
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = track.title,
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                color = Color.White.copy(alpha = 0.94f),
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 14.5.sp
+                                color = Color.White.copy(alpha = 0.96f),
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.5.sp
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        Spacer(modifier = Modifier.height(1.dp))
                         Text(
                             text = track.artist,
                             style = MaterialTheme.typography.bodySmall.copy(
-                                color = Color.White.copy(alpha = 0.62f),
-                                fontSize = 12.5.sp
+                                color = Color.White.copy(alpha = 0.60f),
+                                fontSize = 13.5.sp
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+
+                    // Minimalist two-line drag handle ("=") on the right for real reordering
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
-                            .clickable { onRemoveQueueIndex(actualIdx) },
+                            .pointerInput(listPos, upcomingIndexed.size) {
+                                detectVerticalDragGestures(
+                                    onDragStart = {
+                                        draggingListPos = listPos
+                                        draggingOffsetYPx = 0f
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    },
+                                    onDragEnd = {
+                                        val deltaSlots = (draggingOffsetYPx / rowStridePx).roundToInt()
+                                        if (deltaSlots != 0 && draggingListPos in upcomingIndexed.indices) {
+                                            val targetListPos = (draggingListPos + deltaSlots)
+                                                .coerceIn(0, upcomingIndexed.lastIndex)
+                                            if (targetListPos != draggingListPos) {
+                                                val fromActual = upcomingIndexed[draggingListPos].first
+                                                val toActual = upcomingIndexed[targetListPos].first
+                                                onMoveQueueItem(fromActual, toActual)
+                                            }
+                                        }
+                                        draggingListPos = -1
+                                        draggingOffsetYPx = 0f
+                                    },
+                                    onDragCancel = {
+                                        draggingListPos = -1
+                                        draggingOffsetYPx = 0f
+                                    },
+                                    onVerticalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        draggingOffsetYPx += dragAmount
+                                    }
+                                )
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Remove from queue",
-                            tint = Color.White.copy(alpha = 0.56f),
-                            modifier = Modifier.size(18.dp)
+                            imageVector = Icons.Rounded.DragHandle,
+                            contentDescription = if (isArabic) "إعادة ترتيب" else "Reorder",
+                            tint = Color.White.copy(alpha = 0.48f),
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
             }
         }
+
+        // Single-line Live Lyrics Cue right above the Seekbar (matches screenshot)
+        QueueInlineLyricsCue(
+            isArabic = isArabic,
+            positionMs = positionMs,
+            lyricsState = lyricsState,
+            isKaraokeSweepEnabled = isKaraokeSweepEnabled,
+            onClick = onOpenLyricsMode
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun QueueTrackThumbnail(track: LocalAudioTrack) {
+    val context = LocalContext.current
+    var bitmap by remember(track.id, track.audioUri, track.albumArtUri) {
+        mutableStateOf(LocalMediaScanner.getCachedAudioCoverArt(track.audioUri, track.albumArtUri))
+    }
+    LaunchedEffect(track.id, track.audioUri, track.albumArtUri) {
+        if (bitmap == null && track.isFromDevice && (track.audioUri != null || track.albumArtUri != null)) {
+            bitmap = withContext(Dispatchers.IO) {
+                LocalMediaScanner.extractAudioCoverArt(
+                    context = context,
+                    audioUriStr = track.audioUri,
+                    albumArtUriStr = track.albumArtUri
+                )
+            }
+        }
+    }
+    TrackArtworkImage(track = track, coverBitmap = bitmap)
+}
+
+@Composable
+private fun QueueInlineLyricsCue(
+    isArabic: Boolean,
+    positionMs: Long,
+    lyricsState: TrackLyricsUiState,
+    isKaraokeSweepEnabled: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 32.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp)
+            .testTag("queue_lyrics_preview_line"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.weight(1f)) {
+            when (lyricsState) {
+                is TrackLyricsUiState.Searching -> {
+                    Text(
+                        text = if (isArabic) "جاري البحث عن كلمات الأغنية..." else "Searching for lyrics...",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 14.sp
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                is TrackLyricsUiState.Ready -> {
+                    val result = lyricsState.result
+                    if (result.isTimeSynced && result.syncedLines.isNotEmpty()) {
+                        val firstTime = result.syncedLines.first().timeMs
+                        if (positionMs < firstTime) {
+                            Text(
+                                text = result.syncedLines.first().text.ifBlank {
+                                    if (isArabic) "عرض كلمات الأغنية" else "View song lyrics"
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 14.sp
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } else {
+                            val activeIdx = findActiveLyricIndex(result.syncedLines, positionMs)
+                            val activeLine = result.syncedLines.getOrNull(activeIdx)
+                            if (activeLine != null) {
+                                val spanDur = (activeLine.endTimeMs - activeLine.timeMs).coerceAtLeast(500L)
+                                val progress = ((positionMs - activeLine.timeMs).toFloat() / spanDur.toFloat()).coerceIn(0f, 1f)
+                                val annotated = if (isKaraokeSweepEnabled) {
+                                    buildKaraokeLineAnnotatedString(activeLine.text, progress)
+                                } else {
+                                    buildAnnotatedString {
+                                        withStyle(SpanStyle(color = Color.White)) { append(activeLine.text) }
+                                    }
+                                }
+                                Text(
+                                    text = annotated,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 14.sp
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    } else {
+                        val firstPlain = result.plainLines.firstOrNull()
+                            ?: if (isArabic) "عرض كلمات الأغنية" else "View song lyrics"
+                        Text(
+                            text = firstPlain,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 14.sp
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                else -> {
+                    Text(
+                        text = if (isArabic) "عرض كلمات الأغنية" else "View song lyrics",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 14.sp
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.width(6.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.62f),
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 
@@ -2599,7 +3058,7 @@ private fun InlineSyncedLyricsStage(
             onOpenOptions = onOpenOptions
         )
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         Box(
             modifier = Modifier
@@ -2640,7 +3099,7 @@ private fun InlineSyncedLyricsStage(
                             val targetIdx = if (isInIntroWait) 0 else (activeIdx + 1).coerceIn(0, result.syncedLines.size)
                             listState.animateScrollToItem(
                                 index = targetIdx,
-                                scrollOffset = -110
+                                scrollOffset = -80
                             )
                         }
 
@@ -2648,15 +3107,15 @@ private fun InlineSyncedLyricsStage(
                             state = listState,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .fadingVerticalEdges(topFade = 0.08f, bottomFade = 0.14f),
-                            contentPadding = PaddingValues(top = 18.dp, bottom = 58.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                                .fadingVerticalEdges(topFade = 0.04f, bottomFade = 0.28f),
+                            contentPadding = PaddingValues(top = 10.dp, bottom = 74.dp),
+                            verticalArrangement = Arrangement.spacedBy(22.dp)
                         ) {
                             item(key = "intro_dots") {
                                 if (isInIntroWait) {
                                     PulsingInterludeDots(isPlaying = isPlaying)
                                 } else {
-                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Spacer(modifier = Modifier.height(2.dp))
                                 }
                             }
 
@@ -2691,7 +3150,7 @@ private fun InlineSyncedLyricsStage(
                                     }
                                     else -> {
                                         buildAnnotatedString {
-                                            withStyle(SpanStyle(color = Color.White.copy(alpha = 0.36f))) {
+                                            withStyle(SpanStyle(color = Color.White.copy(alpha = 0.34f))) {
                                                 append(line.text)
                                             }
                                         }
@@ -2702,15 +3161,15 @@ private fun InlineSyncedLyricsStage(
                                     text = styledText,
                                     style = MaterialTheme.typography.headlineSmall.copy(
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 24.sp,
-                                        lineHeight = 31.sp
+                                        fontSize = 27.sp,
+                                        lineHeight = 34.sp
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .graphicsLayer {
                                             scaleX = lineScale
                                             scaleY = lineScale
-                                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                                            transformOrigin = TransformOrigin(0f, 0.5f)
                                         }
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable { onSeekLineMs(line.timeMs) }
@@ -2722,18 +3181,19 @@ private fun InlineSyncedLyricsStage(
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .fadingVerticalEdges(topFade = 0.08f, bottomFade = 0.14f),
-                            contentPadding = PaddingValues(top = 18.dp, bottom = 58.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                                .fadingVerticalEdges(topFade = 0.04f, bottomFade = 0.28f),
+                            contentPadding = PaddingValues(top = 10.dp, bottom = 74.dp),
+                            verticalArrangement = Arrangement.spacedBy(20.dp)
                         ) {
-                            itemsIndexed(result.plainLines) { _, line ->
+                            itemsIndexed(result.plainLines) { idx, line ->
+                                val lineAlpha = if (idx == 0) 0.96f else 0.42f
                                 Text(
                                     text = line,
-                                    style = MaterialTheme.typography.titleLarge.copy(
-                                        color = Color.White.copy(alpha = 0.90f),
+                                    style = MaterialTheme.typography.headlineSmall.copy(
+                                        color = Color.White.copy(alpha = lineAlpha),
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 21.sp,
-                                        lineHeight = 29.sp
+                                        fontSize = 26.sp,
+                                        lineHeight = 33.sp
                                     ),
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -2794,54 +3254,68 @@ private fun InlineSyncedLyricsStage(
                     }
                 }
             }
+
+            // Floating Frosted Globe & Translate Buttons overlapping bottom edges of lyrics (exact screenshot layout)
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FrostedActionCircle(
+                    icon = Icons.Rounded.Language,
+                    contentDescription = if (isArabic) "محرك البحث عن الكلمات" else "Search lyrics online",
+                    tint = Color.White,
+                    testTag = "listen_lyrics_search_button",
+                    onClick = onOpenLyricsSearch
+                )
+
+                FrostedActionCircle(
+                    icon = Icons.Rounded.Translate,
+                    contentDescription = if (isArabic) "نمط تمييز الكلمات" else "Toggle karaoke sweep",
+                    tint = if (isKaraokeSweepEnabled) Color.White else Color.White.copy(alpha = 0.58f),
+                    testTag = "listen_lyrics_style_button",
+                    onClick = onToggleKaraokeStyle
+                )
+            }
         }
 
-        // Floating Lyrics Toolbar directly above Seekbar (Globe/Search + Status Label + Translate/Style)
-        Row(
+        // Underlined Status Line directly above Seekbar (matches "Lyrics saved with this download")
+        val statusLabel = when (lyricsState) {
+            is TrackLyricsUiState.Searching -> if (isArabic) "جاري البحث عن الكلمات..." else "Searching lyrics..."
+            is TrackLyricsUiState.Ready -> {
+                val res = lyricsState.result
+                if (res.isSavedLocally) {
+                    if (isArabic) "تم حفظ الكلمات مع هذا المقطع" else "Lyrics saved with this download"
+                } else {
+                    res.sourceLabel
+                }
+            }
+            else -> if (isArabic) "اضغط للبحث عن كلمات متزامنة" else "Tap to search synced lyrics"
+        }
+
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(top = 6.dp, bottom = 6.dp),
+            contentAlignment = Alignment.CenterStart
         ) {
-            FrostedActionCircle(
-                icon = Icons.Rounded.Language,
-                contentDescription = if (isArabic) "محرك البحث عن الكلمات" else "Search lyrics online",
-                tint = Color.White,
-                testTag = "listen_lyrics_search_button",
-                onClick = onOpenLyricsSearch
-            )
-
-            val statusLabel = when (lyricsState) {
-                is TrackLyricsUiState.Searching -> if (isArabic) "جاري البحث عن الكلمات..." else "Searching LRCLIB..."
-                is TrackLyricsUiState.Ready -> {
-                    val res = lyricsState.result
-                    if (res.isSavedLocally) {
-                        if (isArabic) "تم حفظ الكلمات محلياً" else "Lyrics saved with this song"
-                    } else {
-                        res.sourceLabel
-                    }
-                }
-                else -> if (isArabic) "ابحث عن كلمات متزامنة" else "Tap globe to search lyrics"
-            }
             Text(
                 text = statusLabel,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    color = Color(0xFF7DD3FC),
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.5.sp
+                style = MaterialTheme.typography.bodySmall.copy(
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 13.sp,
+                    textDecoration = TextDecoration.Underline
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 8.dp)
-            )
-
-            FrostedActionCircle(
-                icon = Icons.Rounded.Translate,
-                contentDescription = if (isArabic) "نمط تمييز الكلمات" else "Toggle karaoke sweep",
-                tint = if (isKaraokeSweepEnabled) Color.White else Color.White.copy(alpha = 0.58f),
-                testTag = "listen_lyrics_style_button",
-                onClick = onToggleKaraokeStyle
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onOpenLyricsSearch)
+                    .padding(vertical = 2.dp)
             )
         }
     }
@@ -3046,17 +3520,24 @@ private fun BottomDockModeButton(
         modifier = Modifier
             .size(48.dp)
             .clip(RoundedCornerShape(13.dp))
-            .background(if (isActive) Color.White.copy(alpha = 0.22f) else Color.Transparent)
             .clickable(onClick = onClick)
             .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (isActive) Color.White else Color.White.copy(alpha = 0.72f),
-            modifier = Modifier.size(23.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (isActive) Color.White.copy(alpha = 0.86f) else Color.Transparent),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (isActive) Color(0xFF1A1E24) else Color.White.copy(alpha = 0.78f),
+                modifier = Modifier.size(22.dp)
+            )
+        }
     }
 }
 

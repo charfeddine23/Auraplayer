@@ -158,6 +158,15 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
     private val _currentLyricsState = MutableStateFlow<TrackLyricsUiState>(TrackLyricsUiState.Idle)
     val currentLyricsState: StateFlow<TrackLyricsUiState> = _currentLyricsState.asStateFlow()
 
+    private val _isShuffleEnabled = MutableStateFlow(false)
+    val isShuffleEnabled: StateFlow<Boolean> = _isShuffleEnabled.asStateFlow()
+
+    private val _repeatMode = MutableStateFlow(Player.REPEAT_MODE_ALL)
+    val repeatMode: StateFlow<Int> = _repeatMode.asStateFlow()
+
+    private val _isAutoplayInfinite = MutableStateFlow(true)
+    val isAutoplayInfinite: StateFlow<Boolean> = _isAutoplayInfinite.asStateFlow()
+
     private val artworkBytesCache = object : LruCache<String, ByteArray>(8 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ByteArray): Int = value.size
     }
@@ -288,6 +297,17 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
             MediaPlaybackActivityBus.setAudioPlaying(false)
             showMessage("Unable to play selected audio track")
         }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            _isShuffleEnabled.value = shuffleModeEnabled
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            _repeatMode.value = repeatMode
+            if (repeatMode == Player.REPEAT_MODE_ALL) {
+                _isAutoplayInfinite.value = true
+            }
+        }
     }
 
     init {
@@ -365,6 +385,8 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
                 _currentDurationMs.value = dur.toFloat()
             }
             MediaPlaybackActivityBus.setAudioPlaying(controller.isPlaying)
+            _isShuffleEnabled.value = controller.shuffleModeEnabled
+            _repeatMode.value = controller.repeatMode
             if (controller.isPlaying) {
                 startActiveLoopers()
             }
@@ -717,6 +739,8 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
 
             suppressNextAutoTransitionTelemetry = true
             isManualPlayTrackTransition = true
+            controller.shuffleModeEnabled = _isShuffleEnabled.value
+            controller.repeatMode = _repeatMode.value
             controller.setMediaItems(mediaItems, index, resumePosMs)
             controller.prepare()
             controller.play()
@@ -801,7 +825,12 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
     fun skipNext(isArabic: Boolean = false) {
         val list = _playlist.value
         if (list.isEmpty()) return
-        val nextIndex = (_currentTrackIndex.value + 1) % list.size
+        val nextIndex = if (_isShuffleEnabled.value && list.size > 1) {
+            val candidates = list.indices.filter { it != _currentTrackIndex.value }
+            candidates.random()
+        } else {
+            (_currentTrackIndex.value + 1) % list.size
+        }
         playTrack(nextIndex, isArabic)
     }
 
@@ -810,6 +839,67 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
         if (list.isEmpty()) return
         val prevIndex = if (_currentTrackIndex.value > 0) _currentTrackIndex.value - 1 else list.lastIndex
         playTrack(prevIndex, isArabic)
+    }
+
+    fun toggleShuffleMode(isArabic: Boolean = false) {
+        val next = !_isShuffleEnabled.value
+        _isShuffleEnabled.value = next
+        val ctrl = mediaController
+        if (ctrl != null && ctrl.isConnected) {
+            ctrl.shuffleModeEnabled = next
+        }
+        showMessage(
+            if (next) {
+                if (isArabic) "تم تفعيل التشغيل العشوائي" else "Shuffle on"
+            } else {
+                if (isArabic) "تم إيقاف التشغيل العشوائي" else "Shuffle off"
+            }
+        )
+    }
+
+    fun cycleRepeatMode(isArabic: Boolean = false) {
+        val next = when (_repeatMode.value) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+        _repeatMode.value = next
+        if (next == Player.REPEAT_MODE_ALL) {
+            _isAutoplayInfinite.value = true
+        }
+        val ctrl = mediaController
+        if (ctrl != null && ctrl.isConnected) {
+            ctrl.repeatMode = next
+        }
+        showMessage(
+            when (next) {
+                Player.REPEAT_MODE_ONE -> if (isArabic) "تكرار المقطع الحالي" else "Repeat one"
+                Player.REPEAT_MODE_ALL -> if (isArabic) "تكرار قائمة التشغيل" else "Repeat all"
+                else -> if (isArabic) "إيقاف التكرار" else "Repeat off"
+            }
+        )
+    }
+
+    fun toggleAutoplayInfinite(isArabic: Boolean = false) {
+        val next = !_isAutoplayInfinite.value
+        _isAutoplayInfinite.value = next
+        val targetRepeat = if (next) {
+            if (_repeatMode.value == Player.REPEAT_MODE_OFF) Player.REPEAT_MODE_ALL else _repeatMode.value
+        } else {
+            if (_repeatMode.value == Player.REPEAT_MODE_ALL) Player.REPEAT_MODE_OFF else _repeatMode.value
+        }
+        _repeatMode.value = targetRepeat
+        val ctrl = mediaController
+        if (ctrl != null && ctrl.isConnected) {
+            ctrl.repeatMode = targetRepeat
+        }
+        showMessage(
+            if (next) {
+                if (isArabic) "التشغيل المستمر مفعّل" else "Endless autoplay on"
+            } else {
+                if (isArabic) "التشغيل المستمر متوقف" else "Endless autoplay off"
+            }
+        )
     }
 
     fun queueTrackNext(track: LocalAudioTrack, isArabic: Boolean = false) {
@@ -1004,6 +1094,54 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
         if (controller != null && controller.isConnected && index < controller.mediaItemCount) {
             controller.removeMediaItem(index)
         }
+    }
+
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        val list = _playlist.value
+        if (fromIndex !in list.indices || toIndex !in list.indices || fromIndex == toIndex) return
+        val currentIdx = _currentTrackIndex.value
+        val currentId = list.getOrNull(currentIdx)?.id
+        val mutable = list.toMutableList()
+        val moved = mutable.removeAt(fromIndex)
+        mutable.add(toIndex, moved)
+        _playlist.value = mutable
+        if (currentId != null) {
+            val newCurrent = mutable.indexOfFirst { it.id == currentId }
+            if (newCurrent >= 0) {
+                _currentTrackIndex.value = newCurrent
+            }
+        }
+        val controller = mediaController
+        if (controller != null && controller.isConnected &&
+            fromIndex < controller.mediaItemCount && toIndex < controller.mediaItemCount
+        ) {
+            controller.moveMediaItem(fromIndex, toIndex)
+        }
+    }
+
+    fun removeQueueIndices(indices: Set<Int>, isArabic: Boolean = false) {
+        val list = _playlist.value
+        if (indices.isEmpty() || list.size <= 1) return
+        val currentIdx = _currentTrackIndex.value
+        val currentTrackId = list.getOrNull(currentIdx)?.id
+        val filtered = list.filterIndexed { idx, _ -> idx !in indices || idx == currentIdx }
+        if (filtered.size == list.size) return
+        _playlist.value = filtered
+        val newCurrentIdx = currentTrackId?.let { id -> filtered.indexOfFirst { it.id == id } }
+            ?.takeIf { it >= 0 } ?: 0
+        _currentTrackIndex.value = newCurrentIdx.coerceIn(0, (filtered.size - 1).coerceAtLeast(0))
+
+        val controller = mediaController
+        if (controller != null && controller.isConnected) {
+            val sortedDesc = indices.filter { it != currentIdx && it in 0 until controller.mediaItemCount }
+                .sortedDescending()
+            sortedDesc.forEach { idx ->
+                controller.removeMediaItem(idx)
+            }
+        }
+        showMessage(
+            if (isArabic) "تمت إزالة المقاطع المحددة من قائمة الانتظار" else "Removed selected tracks from queue"
+        )
     }
 
     fun ensureLyricsForTrack(track: LocalAudioTrack, forceRefresh: Boolean = false) {

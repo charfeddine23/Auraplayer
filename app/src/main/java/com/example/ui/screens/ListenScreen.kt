@@ -110,6 +110,9 @@ fun ListenScreen(
     val currentPositionMs by playbackManager.currentPositionMs.collectAsStateWithLifecycle()
     val currentDurationMs by playbackManager.currentDurationMs.collectAsStateWithLifecycle()
     val currentLyricsState by playbackManager.currentLyricsState.collectAsStateWithLifecycle()
+    val isShuffleEnabled by playbackManager.isShuffleEnabled.collectAsStateWithLifecycle()
+    val repeatMode by playbackManager.repeatMode.collectAsStateWithLifecycle()
+    val isAutoplayInfinite by playbackManager.isAutoplayInfinite.collectAsStateWithLifecycle()
 
     // View & Modal States
     var showLocalMusicScreen by remember { mutableStateOf(false) }
@@ -130,6 +133,7 @@ fun ListenScreen(
     var showAddToPlaylistSheet by remember { mutableStateOf(false) }
     var showSongInfoDialog by remember { mutableStateOf(false) }
     var createPlaylistPreselectedTrackId by remember { mutableStateOf<String?>(null) }
+    var createPlaylistPreselectedTrackIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var activeGroupFilter by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val snackbarMessage by playbackManager.snackbarMessage.collectAsStateWithLifecycle()
     var castDeviceName by remember { mutableStateOf(if (isArabic) "هذا الهاتف" else "This phone") }
@@ -409,6 +413,7 @@ fun ListenScreen(
                     onNewPlaylistClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         createPlaylistPreselectedTrackId = null
+                        createPlaylistPreselectedTrackIds = emptyList()
                         showCreatePlaylistDialog = true
                     },
                     onOpenUserPlaylist = { selected ->
@@ -645,6 +650,29 @@ fun ListenScreen(
                         isArabic = isArabic
                     )
                 },
+                isShuffleEnabled = isShuffleEnabled,
+                repeatMode = repeatMode,
+                isAutoplayInfinite = isAutoplayInfinite,
+                onToggleShuffle = {
+                    playbackManager.toggleShuffleMode(isArabic)
+                },
+                onCycleRepeat = {
+                    playbackManager.cycleRepeatMode(isArabic)
+                },
+                onToggleAutoplayInfinite = {
+                    playbackManager.toggleAutoplayInfinite(isArabic)
+                },
+                onMoveQueueItem = { fromIdx, toIdx ->
+                    playbackManager.moveQueueItem(fromIdx, toIdx)
+                },
+                onRemoveQueueIndices = { indices ->
+                    playbackManager.removeQueueIndices(indices, isArabic)
+                },
+                onSaveQueueAsPlaylist = {
+                    createPlaylistPreselectedTrackId = null
+                    createPlaylistPreselectedTrackIds = playlist.map { it.id }
+                    showCreatePlaylistDialog = true
+                },
                 onCastClick = {
                     if (!openSystemAudioOrCastSettings(context, preferCast = true)) {
                         playbackManager.showMessage(
@@ -736,9 +764,11 @@ fun ListenScreen(
                 isArabic = isArabic,
                 availableTracks = playlist.toList(),
                 initialSelectedTrackId = createPlaylistPreselectedTrackId,
+                initialSelectedTrackIds = createPlaylistPreselectedTrackIds,
                 onDismiss = {
                     showCreatePlaylistDialog = false
                     createPlaylistPreselectedTrackId = null
+                    createPlaylistPreselectedTrackIds = emptyList()
                 },
                 onCreate = { name, trackIds ->
                     val newPlaylist = UserAudioPlaylist(
@@ -750,6 +780,7 @@ fun ListenScreen(
                     playbackManager.saveUserPlaylists(updated)
                     showCreatePlaylistDialog = false
                     createPlaylistPreselectedTrackId = null
+                    createPlaylistPreselectedTrackIds = emptyList()
                     playbackManager.showMessage(
                         if (isArabic) "تم إنشاء القائمة: $name" else "Created playlist: $name"
                     )

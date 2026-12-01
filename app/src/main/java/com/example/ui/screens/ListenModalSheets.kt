@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
 import android.graphics.Bitmap
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -34,17 +38,20 @@ import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
@@ -86,6 +93,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -1013,6 +1021,7 @@ internal fun SongOptionsBottomSheet(
     onOpenFiles: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onOpenLyricsSearch: () -> Unit,
+    onEditMetadata: () -> Unit,
     onDownloadHdCover: () -> Unit,
     onToggleDownload: () -> Unit,
     onAddToPlaylistClick: () -> Unit,
@@ -1116,6 +1125,14 @@ internal fun SongOptionsBottomSheet(
             )
             Spacer(modifier = Modifier.height(8.dp))
 
+            MusicOptionItem(
+                icon = Icons.Default.Edit,
+                title = if (isArabic) "تعديل معلومات الأغنية" else "Edit song info",
+                onClick = {
+                    onDismiss()
+                    onEditMetadata()
+                }
+            )
             MusicOptionItem(
                 icon = Icons.Default.ImageSearch,
                 title = if (isArabic) "تحميل غلاف الأغنية بأعلى دقة" else "Download Ultra-HD Song Cover",
@@ -1551,6 +1568,350 @@ private fun MusicOptionItem(
         }
         if (trailingAction != null) {
             trailingAction()
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun EditSongMetadataSheet(
+    isArabic: Boolean,
+    track: LocalAudioTrack,
+    onDismiss: () -> Unit,
+    onDownloadHdCover: () -> Unit,
+    onResetMetadata: () -> Unit,
+    onSaveMetadata: (title: String, artist: String, album: String, pickedCoverUri: Uri?) -> Unit
+) {
+    val aura = MaterialTheme.aura
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+
+    var titleText by remember(track.id) { mutableStateOf(track.title) }
+    var artistText by remember(track.id) { mutableStateOf(track.artist) }
+    var albumText by remember(track.id) { mutableStateOf(track.album) }
+    var pickedCoverUri by remember(track.id) { mutableStateOf<Uri?>(null) }
+
+    var existingBitmap by remember(track.id, track.audioUri, track.albumArtUri) {
+        mutableStateOf(LocalMediaScanner.getCachedAudioCoverArt(track.audioUri, track.albumArtUri))
+    }
+    LaunchedEffect(track.id, track.audioUri, track.albumArtUri) {
+        existingBitmap = if (track.isFromDevice && (track.audioUri != null || track.albumArtUri != null)) {
+            withContext(Dispatchers.IO) {
+                LocalMediaScanner.extractAudioCoverArt(
+                    context = context,
+                    audioUriStr = track.audioUri,
+                    albumArtUriStr = track.albumArtUri
+                )
+            }
+        } else {
+            null
+        }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            pickedCoverUri = uri
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = aura.dialogBg,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 22.dp, vertical = 10.dp)
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = null,
+                        tint = aura.accentCyan,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isArabic) "تعديل معلومات الأغنية" else "Edit Song Info",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            color = aura.textPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                }
+
+                TextButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onResetMetadata()
+                        onDismiss()
+                    },
+                    modifier = Modifier.testTag("edit_metadata_reset_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Restore,
+                        contentDescription = null,
+                        tint = aura.textSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (isArabic) "استعادة" else "Reset",
+                        color = aura.textSecondary,
+                        fontSize = 12.5.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Editable Cover Artwork Preview
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = aura.surfaceCard,
+                border = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .size(124.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    }
+                    .testTag("edit_metadata_cover_preview")
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    when {
+                        pickedCoverUri != null -> {
+                            AsyncImage(
+                                model = pickedCoverUri,
+                                contentDescription = titleText,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+                        existingBitmap != null && !existingBitmap!!.isRecycled -> {
+                            Image(
+                                bitmap = existingBitmap!!.asImageBitmap(),
+                                contentDescription = titleText,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+                        track.albumArtUri != null &&
+                            !track.albumArtUri.startsWith("content://media/external/audio/albumart") -> {
+                            AsyncImage(
+                                model = track.albumArtUri,
+                                contentDescription = titleText,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+                        else -> {
+                            Image(
+                                painter = painterResource(id = track.albumCoverRes),
+                                contentDescription = titleText,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(6.dp)
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.Black.copy(alpha = 0.68f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PhotoLibrary,
+                            contentDescription = if (isArabic) "تغيير الغلاف" else "Change cover",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    modifier = Modifier.testTag("edit_metadata_pick_cover_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PhotoLibrary,
+                        contentDescription = null,
+                        tint = aura.accentCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isArabic) "صورة من المعرض" else "Gallery Cover",
+                        color = aura.accentCyan,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.5.sp
+                    )
+                }
+
+                TextButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onDownloadHdCover()
+                    },
+                    modifier = Modifier.testTag("edit_metadata_auto_hd_cover_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ImageSearch,
+                        contentDescription = null,
+                        tint = aura.textPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isArabic) "جلب غلاف HD" else "Fetch HD Cover",
+                        color = aura.textPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.5.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            val fieldColors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = aura.textPrimary,
+                unfocusedTextColor = aura.textPrimary,
+                focusedBorderColor = aura.accentCyan,
+                unfocusedBorderColor = aura.borderSubtle,
+                focusedLabelColor = aura.accentCyan,
+                unfocusedLabelColor = aura.textSecondary,
+                cursorColor = aura.accentCyan
+            )
+
+            OutlinedTextField(
+                value = titleText,
+                onValueChange = { titleText = it },
+                label = { Text(if (isArabic) "اسم الأغنية" else "Song Title") },
+                singleLine = true,
+                colors = fieldColors,
+                shape = RoundedCornerShape(14.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("edit_metadata_title_input")
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedTextField(
+                value = artistText,
+                onValueChange = { artistText = it },
+                label = { Text(if (isArabic) "اسم الفنان" else "Artist") },
+                singleLine = true,
+                colors = fieldColors,
+                shape = RoundedCornerShape(14.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("edit_metadata_artist_input")
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedTextField(
+                value = albumText,
+                onValueChange = { albumText = it },
+                label = { Text(if (isArabic) "الألبوم" else "Album") },
+                singleLine = true,
+                colors = fieldColors,
+                shape = RoundedCornerShape(14.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        onSaveMetadata(titleText, artistText, albumText, pickedCoverUri)
+                        onDismiss()
+                    }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("edit_metadata_album_input")
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                ) {
+                    Text(
+                        text = if (isArabic) "إلغاء" else "Cancel",
+                        color = aura.textSecondary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onSaveMetadata(titleText, artistText, albumText, pickedCoverUri)
+                        onDismiss()
+                    },
+                    enabled = titleText.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = aura.accentCyan,
+                        contentColor = Color.Black
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1.6f)
+                        .heightIn(min = 48.dp)
+                        .testTag("edit_metadata_save_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isArabic) "حفظ التعديلات" else "Save Changes",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }

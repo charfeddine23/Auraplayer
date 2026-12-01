@@ -179,6 +179,7 @@ class StreakPreferencesRepository private constructor(context: Context) {
         private const val KEY_SHORT_SAVED_VIDEO_KEYS = "key_short_saved_video_keys"
         private const val KEY_SHORT_LAST_PLAYED_KEY = "key_short_last_played_key"
         private const val KEY_SHORT_AUTO_SCROLL = "key_short_auto_scroll"
+        private const val KEY_LISTEN_TRACK_METADATA_OVERRIDES_JSON = "key_listen_track_metadata_overrides_json"
 
         @Volatile
         private var instance: StreakPreferencesRepository? = null
@@ -2410,7 +2411,96 @@ class StreakPreferencesRepository private constructor(context: Context) {
     fun saveLocalMusicSortOrder(sortName: String) {
         prefs.edit().putString(KEY_LOCAL_MUSIC_SORT_ORDER, sortName).commit()
     }
+
+    fun getAllAudioTrackMetadataOverrides(): Map<String, AudioTrackMetadataOverride> {
+        val raw = prefs.getString(KEY_LISTEN_TRACK_METADATA_OVERRIDES_JSON, null) ?: return emptyMap()
+        return try {
+            val obj = org.json.JSONObject(raw)
+            val result = LinkedHashMap<String, AudioTrackMetadataOverride>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val storageKey = keys.next()
+                val entry = obj.optJSONObject(storageKey) ?: continue
+                val title = entry.optString("title", "")
+                val artist = entry.optString("artist", "")
+                val album = entry.optString("album", "")
+                val customCoverUri = entry.optString("customCoverUri").takeIf { it.isNotBlank() }
+                if (storageKey.isNotBlank() && title.isNotBlank()) {
+                    result[storageKey] = AudioTrackMetadataOverride(
+                        title = title,
+                        artist = artist,
+                        album = album,
+                        customAlbumArtUri = customCoverUri
+                    )
+                }
+            }
+            result
+        } catch (_: Throwable) {
+            emptyMap()
+        }
+    }
+
+    fun saveAudioTrackMetadataOverride(
+        track: LocalAudioTrack,
+        overrideData: AudioTrackMetadataOverride
+    ) {
+        val storageKey = audioProgressKey(track.id, track.audioUri)
+        val current = getAllAudioTrackMetadataOverrides().toMutableMap()
+        current[storageKey] = overrideData
+        persistAudioTrackMetadataOverrides(current)
+    }
+
+    fun clearAudioTrackMetadataOverride(track: LocalAudioTrack) {
+        val storageKey = audioProgressKey(track.id, track.audioUri)
+        val current = getAllAudioTrackMetadataOverrides().toMutableMap()
+        if (current.remove(storageKey) != null) {
+            persistAudioTrackMetadataOverrides(current)
+        }
+    }
+
+    fun applyTrackMetadataOverrides(tracks: List<LocalAudioTrack>): List<LocalAudioTrack> {
+        if (tracks.isEmpty()) return tracks
+        val overrides = getAllAudioTrackMetadataOverrides()
+        if (overrides.isEmpty()) return tracks
+        return tracks.map { track ->
+            val key = audioProgressKey(track.id, track.audioUri)
+            val ov = overrides[key] ?: overrides["id:${track.id}"]
+            if (ov != null) {
+                track.copy(
+                    title = ov.title.ifBlank { track.title },
+                    artist = ov.artist.ifBlank { track.artist },
+                    album = ov.album.ifBlank { track.album },
+                    albumArtUri = ov.customAlbumArtUri ?: track.albumArtUri
+                )
+            } else {
+                track
+            }
+        }
+    }
+
+    private fun persistAudioTrackMetadataOverrides(map: Map<String, AudioTrackMetadataOverride>) {
+        val rootObj = org.json.JSONObject()
+        map.forEach { (k, v) ->
+            val entryObj = org.json.JSONObject().apply {
+                put("title", v.title)
+                put("artist", v.artist)
+                put("album", v.album)
+                if (!v.customAlbumArtUri.isNullOrBlank()) {
+                    put("customCoverUri", v.customAlbumArtUri)
+                }
+            }
+            rootObj.put(k, entryObj)
+        }
+        prefs.edit().putString(KEY_LISTEN_TRACK_METADATA_OVERRIDES_JSON, rootObj.toString()).apply()
+    }
 }
+
+data class AudioTrackMetadataOverride(
+    val title: String,
+    val artist: String,
+    val album: String,
+    val customAlbumArtUri: String? = null
+)
 
 data class AudioTrackProgress(
     val trackKey: String,

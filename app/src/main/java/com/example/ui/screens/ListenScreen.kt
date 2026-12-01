@@ -126,6 +126,7 @@ fun ListenScreen(
     var activeUserPlaylist by remember { mutableStateOf<UserAudioPlaylist?>(null) }
     var showLyricsDialog by remember { mutableStateOf(false) }
     var showOptionsSheet by remember { mutableStateOf(false) }
+    var showEditMetadataSheet by remember { mutableStateOf(false) }
     val snackbarMessage by playbackManager.snackbarMessage.collectAsStateWithLifecycle()
     var castDeviceName by remember { mutableStateOf(if (isArabic) "هذا الهاتف" else "This phone") }
 
@@ -495,6 +496,15 @@ fun ListenScreen(
                         isPlaying = isPlaying,
                         isArabic = isArabic,
                         dockImpulseNonce = morphDockImpulseNonce,
+                        hasMultipleTracks = playlist.size > 1,
+                        onSwipeNext = {
+                            ensureNotificationPermissionPrompted()
+                            playbackManager.skipNext(isArabic)
+                        },
+                        onSwipePrevious = {
+                            ensureNotificationPermissionPrompted()
+                            playbackManager.skipPrevious(isArabic)
+                        },
                         onOpenFullPlayer = {
                             if (!showFullNowPlaying) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -597,6 +607,7 @@ fun ListenScreen(
                 },
                 onOpenOptions = { showOptionsSheet = true },
                 onOpenLyricsSearch = { showLyricsDialog = true },
+                onEditMetadata = { showEditMetadataSheet = true },
                 onCastClick = {
                     if (!openSystemAudioOrCastSettings(context, preferCast = true)) {
                         playbackManager.showMessage(
@@ -776,6 +787,7 @@ fun ListenScreen(
                 },
                 onOpenEqualizer = { showEqualizerSheet = true },
                 onOpenLyricsSearch = { showLyricsDialog = true },
+                onEditMetadata = { showEditMetadataSheet = true },
                 onDownloadHdCover = {
                     playbackManager.ensureHighResCoverForTrack(
                         track = currentTrack,
@@ -792,6 +804,34 @@ fun ListenScreen(
                 },
                 onOpenSleepTimer = { showSleepTimerSheet = true },
                 onShowMessage = { msg -> playbackManager.showMessage(msg) }
+            )
+        }
+
+        if (showEditMetadataSheet) {
+            EditSongMetadataSheet(
+                isArabic = isArabic,
+                track = currentTrack,
+                onDismiss = { showEditMetadataSheet = false },
+                onDownloadHdCover = {
+                    playbackManager.ensureHighResCoverForTrack(
+                        track = currentTrack,
+                        forceRefresh = true,
+                        isArabic = isArabic
+                    )
+                },
+                onResetMetadata = {
+                    playbackManager.resetTrackMetadata(currentTrack, isArabic)
+                },
+                onSaveMetadata = { newTitle, newArtist, newAlbum, pickedCoverUri ->
+                    playbackManager.updateTrackMetadata(
+                        track = currentTrack,
+                        newTitle = newTitle,
+                        newArtist = newArtist,
+                        newAlbum = newAlbum,
+                        pickedCoverUri = pickedCoverUri,
+                        isArabic = isArabic
+                    )
+                }
             )
         }
 

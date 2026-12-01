@@ -150,6 +150,70 @@ object OnlineSongCoverFetcher {
         }
     }
 
+    suspend fun saveCustomCoverFromUri(
+        context: Context,
+        track: LocalAudioTrack,
+        sourceUri: Uri
+    ): SongCoverResult? = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
+        val key = buildTrackCoverKey(track)
+        val hashed = sha256Hex(key)
+        val mutex = inFlightMutexes.getOrPut(hashed) { Mutex() }
+
+        mutex.withLock {
+            val rawBytes = try {
+                appContext.contentResolver.openInputStream(sourceUri)?.use { stream ->
+                    readStreamCapped(stream, MAX_IMAGE_BYTES)
+                }
+            } catch (_: Exception) {
+                null
+            } ?: return@withLock null
+
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, boundsOpts)
+            val w = boundsOpts.outWidth
+            val h = boundsOpts.outHeight
+            if (w <= 0 || h <= 0) return@withLock null
+
+            val savedFile = persistCoverAtomically(appContext, hashed, rawBytes) ?: return@withLock null
+            val fileUri = Uri.fromFile(savedFile).toString()
+            appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .putString("path_$hashed", savedFile.absolutePath)
+                .putInt("w_$hashed", w)
+                .putInt("h_$hashed", h)
+                .putString("prov_$hashed", "Custom")
+                .remove("nomatch_$hashed")
+                .apply()
+
+            SongCoverResult(
+                fileUri = fileUri,
+                width = w,
+                height = h,
+                provider = "Custom",
+                fromCache = false
+            )
+        }
+    }
+
+    fun clearCachedCover(context: Context, track: LocalAudioTrack) {
+        val appContext = context.applicationContext
+        val key = buildTrackCoverKey(track)
+        val hashed = sha256Hex(key)
+        val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val path = prefs.getString("path_$hashed", null)
+        if (!path.isNullOrBlank()) {
+            runCatching { File(path).delete() }
+        }
+        runCatching { File(File(appContext.filesDir, COVERS_DIR_NAME), "$hashed.jpg").delete() }
+        prefs.edit()
+            .remove("path_$hashed")
+            .remove("w_$hashed")
+            .remove("h_$hashed")
+            .remove("prov_$hashed")
+            .remove("nomatch_$hashed")
+            .apply()
+    }
+
     suspend fun resolveAndCacheSongCover(
         context: Context,
         track: LocalAudioTrack,

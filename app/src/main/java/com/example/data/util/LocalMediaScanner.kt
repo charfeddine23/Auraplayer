@@ -68,6 +68,12 @@ object LocalMediaScanner {
         return if (cached != null && !cached.isRecycled) cached else null
     }
 
+    fun getCachedAudioCoverArt(audioUriStr: String?, albumArtUriStr: String?): Bitmap? {
+        if (audioUriStr.isNullOrBlank() && albumArtUriStr.isNullOrBlank()) return null
+        val key = "audio_art_${audioUriStr.orEmpty()}::${albumArtUriStr.orEmpty()}"
+        return getMemoryCachedThumbnail(key)
+    }
+
     private fun diskCacheFile(context: Context, key: String): File {
         val dir = File(context.cacheDir, DISK_CACHE_DIR)
         if (!dir.exists()) {

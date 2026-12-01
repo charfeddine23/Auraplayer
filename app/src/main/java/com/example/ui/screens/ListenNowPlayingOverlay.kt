@@ -204,6 +204,7 @@ internal fun ListenNowPlayingOverlay(
     onToggleFavorite: () -> Unit,
     onOpenOptions: () -> Unit,
     onOpenLyricsSearch: () -> Unit,
+    onEditMetadata: () -> Unit = {},
     onCastClick: () -> Unit
 ) {
     var surfaceMode by remember { mutableStateOf(NowPlayingSurfaceMode.ARTWORK) }
@@ -234,14 +235,22 @@ internal fun ListenNowPlayingOverlay(
     var restCoverBounds by remember { mutableStateOf<Rect?>(null) }
     val latestRestBounds by rememberUpdatedState(restCoverBounds)
     val latestOnEntryMorphReady by rememberUpdatedState(onEntryMorphReady)
+    val latestOnSkipNext by rememberUpdatedState(onSkipNext)
+    val latestOnSkipPrevious by rememberUpdatedState(onSkipPrevious)
+    val latestOnEditMetadata by rememberUpdatedState(onEditMetadata)
+    val latestHasMultipleTracks by rememberUpdatedState(playlist.size > 1)
     val dragOffsetY = remember(openSessionId) { Animatable(0f) }
+    val trackSwipeOffsetX = remember(openSessionId) { Animatable(0f) }
     val coverMorphProgress = remember(openSessionId) { Animatable(if (entryFromMiniDisc) 1f else 0f) }
     var hasFinishedEntryUnfurl by remember(openSessionId) { mutableStateOf(!entryFromMiniDisc) }
     var isExpandingFromDisc by remember(openSessionId) { mutableStateOf(entryFromMiniDisc) }
     var isMorphCollapsing by remember(openSessionId) { mutableStateOf(false) }
+    var isSwipeCommitAnimating by remember(openSessionId) { mutableStateOf(false) }
 
     LaunchedEffect(openSessionId, entryFromMiniDisc) {
         dragOffsetY.snapTo(0f)
+        trackSwipeOffsetX.snapTo(0f)
+        isSwipeCommitAnimating = false
         isMorphCollapsing = false
         if (entryFromMiniDisc) {
             isExpandingFromDisc = true
@@ -295,7 +304,9 @@ internal fun ListenNowPlayingOverlay(
     }
 
     var coverBitmap by remember(currentTrack.id, currentTrack.audioUri, currentTrack.albumArtUri) {
-        mutableStateOf<Bitmap?>(null)
+        mutableStateOf(
+            LocalMediaScanner.getCachedAudioCoverArt(currentTrack.audioUri, currentTrack.albumArtUri)
+        )
     }
     LaunchedEffect(currentTrack.id, currentTrack.audioUri, currentTrack.albumArtUri) {
         coverBitmap = if (currentTrack.isFromDevice && (currentTrack.audioUri != null || currentTrack.albumArtUri != null)) {
@@ -309,6 +320,47 @@ internal fun ListenNowPlayingOverlay(
         } else {
             null
         }
+    }
+
+    val previousTrack = remember(playlist, currentTrackIndex) {
+        if (playlist.size > 1) {
+            val prevIdx = if (currentTrackIndex > 0) currentTrackIndex - 1 else playlist.lastIndex
+            playlist.getOrNull(prevIdx)
+        } else null
+    }
+    val nextTrack = remember(playlist, currentTrackIndex) {
+        if (playlist.size > 1) {
+            val nextIdx = (currentTrackIndex + 1) % playlist.size
+            playlist.getOrNull(nextIdx)
+        } else null
+    }
+
+    var prevCoverBitmap by remember(previousTrack?.id, previousTrack?.audioUri, previousTrack?.albumArtUri) {
+        mutableStateOf(
+            previousTrack?.let { LocalMediaScanner.getCachedAudioCoverArt(it.audioUri, it.albumArtUri) }
+        )
+    }
+    LaunchedEffect(previousTrack?.id, previousTrack?.audioUri, previousTrack?.albumArtUri) {
+        val t = previousTrack
+        prevCoverBitmap = if (t != null && t.isFromDevice && (t.audioUri != null || t.albumArtUri != null)) {
+            withContext(Dispatchers.IO) {
+                LocalMediaScanner.extractAudioCoverArt(context, t.audioUri, t.albumArtUri)
+            }
+        } else null
+    }
+
+    var nextCoverBitmap by remember(nextTrack?.id, nextTrack?.audioUri, nextTrack?.albumArtUri) {
+        mutableStateOf(
+            nextTrack?.let { LocalMediaScanner.getCachedAudioCoverArt(it.audioUri, it.albumArtUri) }
+        )
+    }
+    LaunchedEffect(nextTrack?.id, nextTrack?.audioUri, nextTrack?.albumArtUri) {
+        val t = nextTrack
+        nextCoverBitmap = if (t != null && t.isFromDevice && (t.audioUri != null || t.albumArtUri != null)) {
+            withContext(Dispatchers.IO) {
+                LocalMediaScanner.extractAudioCoverArt(context, t.audioUri, t.albumArtUri)
+            }
+        } else null
     }
 
     val dynamicPalette = rememberAnimatedAlbumPalette(
@@ -342,7 +394,7 @@ internal fun ListenNowPlayingOverlay(
 
     val effectivePosMs = if (isScrubbing) currentPositionMs else smoothPositionMs
 
-    // Interactive downward drag on album cover -> gradually morphs cover to circular side disc
+    // Top handle downward drag gesture -> morphs cover to circular side disc
     val coverMorphGestureModifier = Modifier.pointerInput(surfaceMode, onCollapseByMorph) {
         val velocityTracker = VelocityTracker()
         val morphSpanPx = (containerHeightPx * 0.44f).coerceAtLeast(320f)
@@ -413,6 +465,253 @@ internal fun ListenNowPlayingOverlay(
                                 dampingRatio = 0.68f,
                                 stiffness = Spring.StiffnessMediumLow
                             )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Unified Album Cover Gesture: Long-press -> Edit Song Info, Swipe Down -> Mini Disc Morph, Swipe Left/Right -> Next / Previous Song
+    val albumCoverInteractiveGestureModifier = Modifier.pointerInput(surfaceMode, onCollapseByMorph) {
+        val velocityTracker = VelocityTracker()
+        val morphSpanPx = (containerHeightPx * 0.44f).coerceAtLeast(320f)
+        val swipeGapPx = 24.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (isSwipeCommitAnimating || isMorphCollapsing) return@awaitEachGesture
+            velocityTracker.resetTracking()
+            var prevY = down.position.y
+            var prevX = down.position.x
+            velocityTracker.addPosition(down.uptimeMillis, down.position)
+
+            var gestureAxis = 0 // 0 = undecided, 1 = vertical morph, 2 = horizontal track swipe
+            var longPressTriggered = false
+            val touchSlop = viewConfiguration.touchSlop
+            val pointerId = down.id
+            var totalDy = 0f
+            var totalDx = 0f
+            var accumulatedDragY = coverMorphProgress.value * morphSpanPx
+            var crossedSwipeThreshold = false
+
+            val slotW = (latestRestBounds?.width?.takeIf { it > 40f } ?: size.width.toFloat().coerceAtLeast(300f))
+            val swipeStridePx = slotW + swipeGapPx
+            val commitThresholdPx = slotW * 0.24f
+
+            val longPressJob = scope.launch {
+                kotlinx.coroutines.delay(viewConfiguration.longPressTimeoutMillis)
+                if (gestureAxis == 0 && !isMorphCollapsing && !isSwipeCommitAnimating) {
+                    longPressTriggered = true
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    latestOnEditMetadata()
+                }
+            }
+
+            try {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                    if (change.changedToUpIgnoreConsumed()) break
+                    if (longPressTriggered) {
+                        change.consume()
+                        continue
+                    }
+
+                    val dy = change.position.y - prevY
+                    val dx = change.position.x - prevX
+                    prevY = change.position.y
+                    prevX = change.position.x
+                    velocityTracker.addPosition(change.uptimeMillis, change.position)
+
+                    if (gestureAxis == 0) {
+                        totalDy += dy
+                        totalDx += dx
+                        if (abs(totalDx) > touchSlop && abs(totalDx) > abs(totalDy)) {
+                            longPressJob.cancel()
+                            gestureAxis = 2
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        } else if (totalDy > touchSlop && totalDy > abs(totalDx)) {
+                            longPressJob.cancel()
+                            gestureAxis = 1
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        } else if (totalDy < -touchSlop && abs(totalDy) > abs(totalDx)) {
+                            longPressJob.cancel()
+                            break
+                        }
+                    }
+
+                    if (gestureAxis == 1) {
+                        change.consume()
+                        accumulatedDragY = (accumulatedDragY + dy).coerceAtLeast(0f)
+                        val targetFraction = (accumulatedDragY / morphSpanPx).coerceIn(0f, 1f)
+                        scope.launch { coverMorphProgress.snapTo(targetFraction) }
+                    } else if (gestureAxis == 2) {
+                        change.consume()
+                        val damping = if (latestHasMultipleTracks) 1f else 0.25f
+                        val nextX = (trackSwipeOffsetX.value + dx * damping)
+                            .coerceIn(-swipeStridePx, swipeStridePx)
+                        if (latestHasMultipleTracks && abs(nextX) >= commitThresholdPx && !crossedSwipeThreshold) {
+                            crossedSwipeThreshold = true
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        } else if (abs(nextX) < commitThresholdPx) {
+                            crossedSwipeThreshold = false
+                        }
+                        scope.launch { trackSwipeOffsetX.snapTo(nextX) }
+                    }
+                }
+            } finally {
+                longPressJob.cancel()
+            }
+
+            if (longPressTriggered) return@awaitEachGesture
+
+            if (gestureAxis == 1 && !isMorphCollapsing) {
+                val vy = velocityTracker.calculateVelocity().y
+                val currentMorph = coverMorphProgress.value
+                if (currentMorph > 0.18f || (vy > 520f && currentMorph > 0.04f)) {
+                    isMorphCollapsing = true
+                    scope.launch {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        coverMorphProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(
+                                durationMillis = 420,
+                                easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                            )
+                        )
+                        onCollapseByMorph()
+                    }
+                } else {
+                    scope.launch {
+                        coverMorphProgress.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(
+                                dampingRatio = 0.68f,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        )
+                    }
+                }
+            } else if (gestureAxis == 2) {
+                val vx = velocityTracker.calculateVelocity().x
+                val offsetX = trackSwipeOffsetX.value
+                val minFlingDrag = 24.dp.toPx()
+                val commitNext = latestHasMultipleTracks &&
+                    (offsetX < -commitThresholdPx || (vx < -560f && offsetX < -minFlingDrag))
+                val commitPrev = latestHasMultipleTracks &&
+                    (offsetX > commitThresholdPx || (vx > 560f && offsetX > minFlingDrag))
+
+                if (commitNext || commitPrev) {
+                    isSwipeCommitAnimating = true
+                    val targetX = if (commitNext) -swipeStridePx else swipeStridePx
+                    scope.launch {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        trackSwipeOffsetX.animateTo(
+                            targetValue = targetX,
+                            animationSpec = tween(
+                                durationMillis = 200,
+                                easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                            )
+                        )
+                        if (commitNext) {
+                            latestOnSkipNext()
+                        } else {
+                            latestOnSkipPrevious()
+                        }
+                        trackSwipeOffsetX.snapTo(0f)
+                        isSwipeCommitAnimating = false
+                    }
+                } else {
+                    scope.launch {
+                        trackSwipeOffsetX.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(
+                                dampingRatio = 0.74f,
+                                stiffness = Spring.StiffnessMedium
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Horizontal swipe gesture for the title/artist bar below the artwork
+    val titleHorizontalSwipeModifier = Modifier.pointerInput(surfaceMode) {
+        val velocityTracker = VelocityTracker()
+        val swipeGapPx = 24.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (isSwipeCommitAnimating || isMorphCollapsing || coverMorphProgress.value > 0.02f) return@awaitEachGesture
+            velocityTracker.resetTracking()
+            var prevX = down.position.x
+            var prevY = down.position.y
+            velocityTracker.addPosition(down.uptimeMillis, down.position)
+            var isSwiping = false
+            val touchSlop = viewConfiguration.touchSlop
+            val pointerId = down.id
+            var totalDx = 0f
+            var totalDy = 0f
+            val slotW = (latestRestBounds?.width?.takeIf { it > 40f } ?: size.width.toFloat().coerceAtLeast(300f))
+            val swipeStridePx = slotW + swipeGapPx
+            val commitThresholdPx = slotW * 0.24f
+
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                if (change.changedToUpIgnoreConsumed()) break
+                val dx = change.position.x - prevX
+                val dy = change.position.y - prevY
+                prevX = change.position.x
+                prevY = change.position.y
+                velocityTracker.addPosition(change.uptimeMillis, change.position)
+
+                if (!isSwiping) {
+                    totalDx += dx
+                    totalDy += dy
+                    if (abs(totalDx) > touchSlop && abs(totalDx) > abs(totalDy)) {
+                        isSwiping = true
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    } else if (abs(totalDy) > touchSlop) {
+                        break
+                    }
+                }
+
+                if (isSwiping) {
+                    change.consume()
+                    val damping = if (latestHasMultipleTracks) 1f else 0.25f
+                    val nextX = (trackSwipeOffsetX.value + dx * damping).coerceIn(-swipeStridePx, swipeStridePx)
+                    scope.launch { trackSwipeOffsetX.snapTo(nextX) }
+                }
+            }
+
+            if (isSwiping) {
+                val vx = velocityTracker.calculateVelocity().x
+                val offsetX = trackSwipeOffsetX.value
+                val minFlingDrag = 24.dp.toPx()
+                val commitNext = latestHasMultipleTracks &&
+                    (offsetX < -commitThresholdPx || (vx < -560f && offsetX < -minFlingDrag))
+                val commitPrev = latestHasMultipleTracks &&
+                    (offsetX > commitThresholdPx || (vx > 560f && offsetX > minFlingDrag))
+
+                if (commitNext || commitPrev) {
+                    isSwipeCommitAnimating = true
+                    val targetX = if (commitNext) -swipeStridePx else swipeStridePx
+                    scope.launch {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        trackSwipeOffsetX.animateTo(
+                            targetValue = targetX,
+                            animationSpec = tween(durationMillis = 200, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
+                        )
+                        if (commitNext) latestOnSkipNext() else latestOnSkipPrevious()
+                        trackSwipeOffsetX.snapTo(0f)
+                        isSwipeCommitAnimating = false
+                    }
+                } else {
+                    scope.launch {
+                        trackSwipeOffsetX.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(dampingRatio = 0.74f, stiffness = Spring.StiffnessMedium)
                         )
                     }
                 }
@@ -667,6 +966,11 @@ internal fun ListenNowPlayingOverlay(
                             isArabic = isArabic,
                             currentTrack = currentTrack,
                             coverBitmap = coverBitmap,
+                            previousTrack = previousTrack,
+                            previousCoverBitmap = prevCoverBitmap,
+                            nextTrack = nextTrack,
+                            nextCoverBitmap = nextCoverBitmap,
+                            swipeOffsetX = trackSwipeOffsetX.value,
                             palette = dynamicPalette,
                             accentCyan = aura.accentCyan,
                             isPlaying = isPlaying,
@@ -684,7 +988,12 @@ internal fun ListenNowPlayingOverlay(
                             coverGestureModifier = if (isExpandingFromDisc || isMorphCollapsing) {
                                 Modifier
                             } else {
-                                coverMorphGestureModifier
+                                albumCoverInteractiveGestureModifier
+                            },
+                            titleSwipeModifier = if (isExpandingFromDisc || isMorphCollapsing) {
+                                Modifier
+                            } else {
+                                titleHorizontalSwipeModifier
                             },
                             onToggleFavorite = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1031,6 +1340,11 @@ private fun ArtworkCenterStage(
     isArabic: Boolean,
     currentTrack: LocalAudioTrack,
     coverBitmap: Bitmap?,
+    previousTrack: LocalAudioTrack?,
+    previousCoverBitmap: Bitmap?,
+    nextTrack: LocalAudioTrack?,
+    nextCoverBitmap: Bitmap?,
+    swipeOffsetX: Float,
     palette: AlbumDynamicPalette,
     accentCyan: Color,
     isPlaying: Boolean,
@@ -1046,6 +1360,7 @@ private fun ArtworkCenterStage(
     hideUntilEntryGeometryReady: Boolean,
     isRtl: Boolean,
     coverGestureModifier: Modifier,
+    titleSwipeModifier: Modifier,
     onToggleFavorite: () -> Unit,
     onOpenOptions: () -> Unit,
     onOpenLyricsMode: () -> Unit
@@ -1088,18 +1403,27 @@ private fun ArtworkCenterStage(
         curvedPoint.y - restBounds.center.y
     } else 0f
 
+    val swipeStridePx = restWidthPx + with(density) { 24.dp.toPx() }
+    val activeSwipeOffsetX = if (morphProgress <= 0.01f) swipeOffsetX else 0f
+    val swipeProgress = (abs(activeSwipeOffsetX) / swipeStridePx).coerceIn(0f, 1f)
+    val swipeScaleFactor = lerpFloat(1f, 0.89f, swipeProgress)
+    val swipeTiltYDeg = (activeSwipeOffsetX / swipeStridePx) * -7f
+
     val launchPop = 1f + 0.035f * sin(circleT * PI).toFloat().coerceIn(0f, 1f)
-    val activeScale = (coverScale + (targetScale - coverScale) * tCurve) * launchPop
+    val activeScale = (coverScale + (targetScale - coverScale) * tCurve) * launchPop *
+        (if (morphProgress <= 0.01f) swipeScaleFactor else 1f)
     val morphCornerDp = lerp(16.dp, restSizeDp / 2f, circleT)
     val artShape = RoundedCornerShape(morphCornerDp)
 
     // 3D spatial tilt + crisp vinyl rotation
     val tiltXDeg = -14f * flightArcPeak
-    val tiltYDeg = (if (isRtl) -20f else 20f) * flightArcPeak
+    val tiltYDeg = (if (isRtl) -20f else 20f) * flightArcPeak + (if (morphProgress <= 0.01f) swipeTiltYDeg else 0f)
     val vinylSpinDeg = (if (isPlaying) 1f else 0.5f) * (morphProgress * 180f + morphProgress * morphProgress * 180f)
     val vinylRimAlpha = ((circleT - 0.18f) / 0.82f).coerceIn(0f, 1f)
     val glowFade = (1f - morphProgress * 1.9f).coerceIn(0f, 1f)
-    val coverAlpha = if (hideUntilEntryGeometryReady && restBounds == null) 0f else 1f
+    val coverAlpha = if (hideUntilEntryGeometryReady && restBounds == null) 0f else {
+        if (morphProgress <= 0.01f) lerpFloat(1f, 0.72f, swipeProgress) else 1f
+    }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -1141,13 +1465,51 @@ private fun ArtworkCenterStage(
                 )
             }
 
+            // Incoming adjacent track cover card (slides in cleanly on horizontal swipe)
+            if (abs(activeSwipeOffsetX) > 0.5f) {
+                val isSwipingNext = activeSwipeOffsetX < 0f
+                val incomingTrack = if (isSwipingNext) nextTrack else previousTrack
+                val incomingBitmap = if (isSwipingNext) nextCoverBitmap else previousCoverBitmap
+                if (incomingTrack != null) {
+                    val incomingTx = if (isSwipingNext) {
+                        swipeStridePx + activeSwipeOffsetX
+                    } else {
+                        -swipeStridePx + activeSwipeOffsetX
+                    }
+                    val incomingScale = coverScale * lerpFloat(0.89f, 1f, swipeProgress)
+                    val incomingAlpha = lerpFloat(0.45f, 1f, swipeProgress)
+                    val incomingTiltY = (incomingTx / swipeStridePx) * -7f
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                alpha = incomingAlpha
+                                translationX = incomingTx
+                                scaleX = incomingScale
+                                scaleY = incomingScale
+                                rotationY = incomingTiltY
+                                cameraDistance = 14f * density.density
+                            }
+                            .shadow(
+                                elevation = lerp(10.dp, coverShadow, swipeProgress),
+                                shape = RoundedCornerShape(16.dp),
+                                ambientColor = accentCyan,
+                                spotColor = palette.deepShadowTint
+                            )
+                            .clip(RoundedCornerShape(16.dp))
+                    ) {
+                        TrackArtworkImage(track = incomingTrack, coverBitmap = incomingBitmap)
+                    }
+                }
+            }
+
             // 3D Spatial Vinyl Cover -> morphs cleanly into glowing spinning mini-disc
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
                         alpha = coverAlpha
-                        translationX = translateX
+                        translationX = translateX + activeSwipeOffsetX
                         translationY = translateY
                         scaleX = activeScale
                         scaleY = activeScale
@@ -1221,7 +1583,11 @@ private fun ArtworkCenterStage(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .then(titleSwipeModifier)
+            ) {
                 Text(
                     text = currentTrack.title,
                     style = MaterialTheme.typography.titleLarge.copy(

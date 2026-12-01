@@ -16,6 +16,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +58,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,8 +73,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -824,13 +833,22 @@ internal fun FloatingMiniPlayerCircleButton(
     isPlaying: Boolean,
     isArabic: Boolean,
     dockImpulseNonce: Int = 0,
+    hasMultipleTracks: Boolean = false,
+    onSwipeNext: () -> Unit = {},
+    onSwipePrevious: () -> Unit = {},
     onOpenFullPlayer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val latestHasMultipleTracks by rememberUpdatedState(hasMultipleTracks)
+    val latestOnSwipeNext by rememberUpdatedState(onSwipeNext)
+    val latestOnSwipePrevious by rememberUpdatedState(onSwipePrevious)
+
     var extractedBitmap by remember(track.id, track.audioUri, track.albumArtUri) {
-        mutableStateOf<Bitmap?>(null)
+        mutableStateOf(LocalMediaScanner.getCachedAudioCoverArt(track.audioUri, track.albumArtUri))
     }
 
     LaunchedEffect(track.id, track.audioUri, track.albumArtUri) {
@@ -849,6 +867,7 @@ internal fun FloatingMiniPlayerCircleButton(
 
     val dockScale = remember { Animatable(1f) }
     val dockRipple = remember { Animatable(0f) }
+    val swipeNudgeX = remember { Animatable(0f) }
 
     LaunchedEffect(dockImpulseNonce) {
         if (dockImpulseNonce > 0) {
@@ -904,7 +923,78 @@ internal fun FloatingMiniPlayerCircleButton(
     Box(
         modifier = modifier
             .size(70.dp)
+            .pointerInput(Unit) {
+                val velocityTracker = VelocityTracker()
+                val maxNudgePx = 36.dp.toPx()
+                val thresholdPx = 22.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    velocityTracker.resetTracking()
+                    var prevX = down.position.x
+                    var prevY = down.position.y
+                    velocityTracker.addPosition(down.uptimeMillis, down.position)
+                    var isSwiping = false
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    val touchSlop = viewConfiguration.touchSlop
+                    val pointerId = down.id
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        if (change.changedToUpIgnoreConsumed()) break
+                        val dx = change.position.x - prevX
+                        val dy = change.position.y - prevY
+                        prevX = change.position.x
+                        prevY = change.position.y
+                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+
+                        if (!isSwiping) {
+                            totalDx += dx
+                            totalDy += dy
+                            if (kotlin.math.abs(totalDx) > touchSlop && kotlin.math.abs(totalDx) > kotlin.math.abs(totalDy)) {
+                                isSwiping = true
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            } else if (kotlin.math.abs(totalDy) > touchSlop) {
+                                break
+                            }
+                        }
+                        if (isSwiping) {
+                            change.consume()
+                            val nextX = (swipeNudgeX.value + dx).coerceIn(-maxNudgePx, maxNudgePx)
+                            scope.launch { swipeNudgeX.snapTo(nextX) }
+                        }
+                    }
+
+                    if (isSwiping) {
+                        val vx = velocityTracker.calculateVelocity().x
+                        val offset = swipeNudgeX.value
+                        if (latestHasMultipleTracks) {
+                            when {
+                                offset < -thresholdPx || vx < -420f -> {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    latestOnSwipeNext()
+                                }
+                                offset > thresholdPx || vx > 420f -> {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    latestOnSwipePrevious()
+                                }
+                            }
+                        }
+                        scope.launch {
+                            swipeNudgeX.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(
+                                    dampingRatio = 0.62f,
+                                    stiffness = Spring.StiffnessMedium
+                                )
+                            )
+                        }
+                    }
+                }
+            }
             .graphicsLayer {
+                translationX = swipeNudgeX.value
                 scaleX = dockScale.value
                 scaleY = dockScale.value
             },

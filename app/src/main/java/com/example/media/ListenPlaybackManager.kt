@@ -16,6 +16,7 @@ import androidx.media3.session.SessionToken
 import com.example.R
 import com.example.data.local.MediaPlaybackActivityBus
 import com.example.data.model.LocalAudioTrack
+import com.example.data.preferences.AudioTrackMetadataOverride
 import com.example.data.preferences.AudioTrackProgress
 import com.example.data.preferences.StreakPreferencesRepository
 import com.example.data.preferences.UserAudioPlaylist
@@ -427,11 +428,12 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
     private fun restoreLastPlayedTrack() {
         val savedLast = prefsRepo.getLastPlayedAudioTrack() ?: return
         val cachedUri = OnlineSongCoverFetcher.getCachedCoverUriIfExists(appContext, savedLast.track)
-        val restoredTrack = if (!cachedUri.isNullOrBlank()) {
+        val baseRestored = if (!cachedUri.isNullOrBlank()) {
             savedLast.track.copy(albumArtUri = cachedUri)
         } else {
             savedLast.track
         }
+        val restoredTrack = prefsRepo.applyTrackMetadataOverrides(listOf(baseRestored)).first()
         val currentList = _playlist.value
         val existingIdx = currentList.indexOfFirst { candidate ->
             candidate.id == restoredTrack.id ||
@@ -548,7 +550,8 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
         scope.launch {
             val deviceAudios = withContext(Dispatchers.IO) {
                 val scanned = LocalMediaScanner.scanDeviceAudios(appContext)
-                OnlineSongCoverFetcher.applyCachedCovers(appContext, scanned)
+                val withCovers = OnlineSongCoverFetcher.applyCachedCovers(appContext, scanned)
+                prefsRepo.applyTrackMetadataOverrides(withCovers)
             }
             if (deviceAudios.isNotEmpty()) {
                 val activeTrack = getCurrentTrack()
@@ -580,7 +583,8 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
         scope.launch {
             val deviceAudios = withContext(Dispatchers.IO) {
                 val scanned = LocalMediaScanner.scanDeviceAudios(appContext)
-                OnlineSongCoverFetcher.applyCachedCovers(appContext, scanned)
+                val withCovers = OnlineSongCoverFetcher.applyCachedCovers(appContext, scanned)
+                prefsRepo.applyTrackMetadataOverrides(withCovers)
             }
             if (deviceAudios.isNotEmpty()) {
                 val current = _playlist.value
@@ -615,7 +619,8 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
         scope.launch {
             val parsedTracks = withContext(Dispatchers.IO) {
                 val parsed = uris.map { uri -> LocalMediaScanner.parseUriToAudioTrack(appContext, uri) }
-                OnlineSongCoverFetcher.applyCachedCovers(appContext, parsed)
+                val withCovers = OnlineSongCoverFetcher.applyCachedCovers(appContext, parsed)
+                prefsRepo.applyTrackMetadataOverrides(withCovers)
             }
             val current = _playlist.value
             val startIndex = current.size
@@ -737,7 +742,8 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
             val parsedTrack = withContext(Dispatchers.IO) {
                 val parsed = LocalMediaScanner.parseUriToAudioTrack(appContext, uri)
                 val cachedUri = OnlineSongCoverFetcher.getCachedCoverUriIfExists(appContext, parsed)
-                if (!cachedUri.isNullOrBlank()) parsed.copy(albumArtUri = cachedUri) else parsed
+                val withCover = if (!cachedUri.isNullOrBlank()) parsed.copy(albumArtUri = cachedUri) else parsed
+                prefsRepo.applyTrackMetadataOverrides(listOf(withCover)).first()
             }
             playTrackObject(parsedTrack, isArabic)
         }
@@ -952,43 +958,8 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
                 return@launch
             }
 
-            val updatedTracks = _playlist.value.map { item ->
-                if (item.id == track.id || (!item.audioUri.isNullOrBlank() && item.audioUri == track.audioUri)) {
-                    item.copy(albumArtUri = result.fileUri)
-                } else {
-                    item
-                }
-            }
-            _playlist.value = updatedTracks
-            artworkBytesCache.remove(track.id)
-
-            val refreshedTrack = updatedTracks.firstOrNull { it.id == track.id } ?: track.copy(albumArtUri = result.fileUri)
-            val currentActive = getCurrentTrack()
-            if (currentActive.id == refreshedTrack.id) {
-                val posMs = _currentPositionMs.value.toLong().coerceAtLeast(0L)
-                val durMs = _currentDurationMs.value.toLong().coerceAtLeast(refreshedTrack.durationSeconds * 1000L)
-                prefsRepo.saveLastPlayedAudioTrack(refreshedTrack, posMs, durMs)
-            }
-
-            val ctrl = mediaController
-            if (ctrl != null && ctrl.isConnected) {
-                val artBytes = withContext(Dispatchers.IO) { resolveTrackArtworkBytes(refreshedTrack) }
-                val playableUri = withContext(Dispatchers.IO) { resolvePlayableTrackUri(refreshedTrack) }
-                val newItem = buildMediaItem(refreshedTrack, playableUri, artBytes)
-                val targetIndices = updatedTracks.mapIndexedNotNull { idx, item ->
-                    if (item.id == refreshedTrack.id) idx else null
-                }
-                for (idx in targetIndices) {
-                    if (idx < ctrl.mediaItemCount && ctrl.getMediaItemAt(idx).mediaId == refreshedTrack.id) {
-                        if (idx != ctrl.currentMediaItemIndex) {
-                            ctrl.replaceMediaItem(idx, newItem)
-                        } else if (!ctrl.isPlaying) {
-                            val resumePos = ctrl.currentPosition.coerceAtLeast(0L)
-                            ctrl.replaceMediaItem(idx, newItem)
-                            if (resumePos > 0L) ctrl.seekTo(resumePos)
-                        }
-                    }
-                }
+            applyTrackUpdateAndSyncController(track) { item ->
+                item.copy(albumArtUri = result.fileUri)
             }
 
             if (forceRefresh) {
@@ -998,6 +969,138 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
                 )
             }
         }
+    }
+
+    fun updateTrackMetadata(
+        track: LocalAudioTrack,
+        newTitle: String,
+        newArtist: String,
+        newAlbum: String,
+        pickedCoverUri: Uri?,
+        isArabic: Boolean
+    ) {
+        val cleanTitle = newTitle.trim().ifBlank { track.title }
+        val cleanArtist = newArtist.trim().ifBlank { track.artist }
+        val cleanAlbum = newAlbum.trim().ifBlank { track.album }
+        val titleOrArtistChanged = cleanTitle != track.title || cleanArtist != track.artist
+
+        scope.launch {
+            val savedCoverUri = if (pickedCoverUri != null) {
+                OnlineSongCoverFetcher.saveCustomCoverFromUri(
+                    context = appContext,
+                    track = track,
+                    sourceUri = pickedCoverUri
+                )?.fileUri
+            } else {
+                null
+            }
+
+            val effectiveCoverUri = savedCoverUri ?: track.albumArtUri
+            prefsRepo.saveAudioTrackMetadataOverride(
+                track = track,
+                overrideData = AudioTrackMetadataOverride(
+                    title = cleanTitle,
+                    artist = cleanArtist,
+                    album = cleanAlbum,
+                    customAlbumArtUri = savedCoverUri ?: track.albumArtUri?.takeIf {
+                        it.contains("hd_song_covers")
+                    }
+                )
+            )
+
+            val refreshedTrack = applyTrackUpdateAndSyncController(track) { item ->
+                item.copy(
+                    title = cleanTitle,
+                    artist = cleanArtist,
+                    album = cleanAlbum,
+                    albumArtUri = effectiveCoverUri
+                )
+            }
+
+            if (titleOrArtistChanged) {
+                ensureLyricsForTrack(refreshedTrack, forceRefresh = false)
+            }
+
+            showMessage(
+                if (isArabic) "تم حفظ معلومات الأغنية بنجاح"
+                else "Song info updated"
+            )
+        }
+    }
+
+    fun resetTrackMetadata(track: LocalAudioTrack, isArabic: Boolean) {
+        scope.launch {
+            prefsRepo.clearAudioTrackMetadataOverride(track)
+            OnlineSongCoverFetcher.clearCachedCover(appContext, track)
+            attemptedCoverKeys.remove(OnlineSongCoverFetcher.buildTrackCoverKey(track))
+
+            val restoredFromSource = withContext(Dispatchers.IO) {
+                when {
+                    !track.isFromDevice -> starterTracks.firstOrNull { it.id == track.id }
+                    !track.audioUri.isNullOrBlank() -> {
+                        val parsed = LocalMediaScanner.parseUriToAudioTrack(appContext, Uri.parse(track.audioUri))
+                        track.copy(
+                            title = parsed.title.ifBlank { track.title },
+                            artist = parsed.artist.ifBlank { track.artist },
+                            album = parsed.album.ifBlank { track.album },
+                            albumArtUri = null
+                        )
+                    }
+                    else -> track.copy(albumArtUri = null)
+                }
+            } ?: track
+
+            applyTrackUpdateAndSyncController(track) { restoredFromSource.copy(id = it.id, folderName = it.folderName) }
+            showMessage(
+                if (isArabic) "تمت استعادة المعلومات الأصلية للأغنية"
+                else "Restored original song info"
+            )
+        }
+    }
+
+    private suspend fun applyTrackUpdateAndSyncController(
+        targetTrack: LocalAudioTrack,
+        transform: (LocalAudioTrack) -> LocalAudioTrack
+    ): LocalAudioTrack {
+        val updatedTracks = _playlist.value.map { item ->
+            if (item.id == targetTrack.id || (!item.audioUri.isNullOrBlank() && item.audioUri == targetTrack.audioUri)) {
+                transform(item)
+            } else {
+                item
+            }
+        }
+        _playlist.value = updatedTracks
+        artworkBytesCache.remove(targetTrack.id)
+
+        val refreshedTrack = updatedTracks.firstOrNull { it.id == targetTrack.id } ?: transform(targetTrack)
+        val currentActive = getCurrentTrack()
+        if (currentActive.id == refreshedTrack.id) {
+            val posMs = _currentPositionMs.value.toLong().coerceAtLeast(0L)
+            val durMs = _currentDurationMs.value.toLong().coerceAtLeast(refreshedTrack.durationSeconds * 1000L)
+            prefsRepo.saveLastPlayedAudioTrack(refreshedTrack, posMs, durMs)
+        }
+
+        val ctrl = mediaController
+        if (ctrl != null && ctrl.isConnected) {
+            val artBytes = withContext(Dispatchers.IO) { resolveTrackArtworkBytes(refreshedTrack) }
+            val playableUri = withContext(Dispatchers.IO) { resolvePlayableTrackUri(refreshedTrack) }
+            val newItem = buildMediaItem(refreshedTrack, playableUri, artBytes)
+            val targetIndices = updatedTracks.mapIndexedNotNull { idx, item ->
+                if (item.id == refreshedTrack.id) idx else null
+            }
+            for (idx in targetIndices) {
+                if (idx < ctrl.mediaItemCount && ctrl.getMediaItemAt(idx).mediaId == refreshedTrack.id) {
+                    if (idx != ctrl.currentMediaItemIndex) {
+                        ctrl.replaceMediaItem(idx, newItem)
+                    } else if (!ctrl.isPlaying) {
+                        val resumePos = ctrl.currentPosition.coerceAtLeast(0L)
+                        ctrl.replaceMediaItem(idx, newItem)
+                        if (resumePos > 0L) ctrl.seekTo(resumePos)
+                    }
+                }
+            }
+        }
+        return refreshedTrack
     }
 
     suspend fun searchLyricsCatalog(query: String): List<TrackLyricsResult> {

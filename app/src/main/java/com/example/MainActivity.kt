@@ -1202,7 +1202,25 @@ fun VideoPulseApp(
                 onBack = {
                     isSystemSettingsOpen = false
                 },
-                isArabic = isArabic
+                isArabic = isArabic,
+                onOpenEditProfile = {
+                    isSystemSettingsOpen = false
+                    isEditingProfile = true
+                },
+                onOpenStatistics = {
+                    isSystemSettingsOpen = false
+                    isStatisticsOpen = true
+                },
+                onOpenRoadmap = {
+                    isRoadmapOpen = true
+                },
+                onCheckForUpdates = onCheckForUpdates,
+                isCheckingForUpdates = isCheckingForUpdates,
+                onNavigateToListen = {
+                    isSystemSettingsOpen = false
+                    tabBackStack.remove(NavDestination.LISTEN)
+                    tabBackStack.add(NavDestination.LISTEN)
+                }
             )
         }
 

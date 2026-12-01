@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MusicNote
@@ -78,9 +80,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -92,9 +96,12 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.model.LocalAudioTrack
 import com.example.data.preferences.UserAudioPlaylist
+import com.example.data.util.LocalMediaScanner
 import com.example.media.TrackLyricsResult
 import com.example.ui.theme.aura
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 internal enum class LibraryCollectionSheetType {
@@ -1006,6 +1013,7 @@ internal fun SongOptionsBottomSheet(
     onOpenFiles: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onOpenLyricsSearch: () -> Unit,
+    onDownloadHdCover: () -> Unit,
     onToggleDownload: () -> Unit,
     onAddToPlaylistClick: () -> Unit,
     onPlayNext: () -> Unit,
@@ -1013,6 +1021,24 @@ internal fun SongOptionsBottomSheet(
     onShowMessage: (String) -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val context = LocalContext.current
+    var sheetCoverBitmap by remember(track.id, track.audioUri, track.albumArtUri) {
+        mutableStateOf<Bitmap?>(null)
+    }
+    LaunchedEffect(track.id, track.audioUri, track.albumArtUri) {
+        sheetCoverBitmap = if (track.isFromDevice && (track.audioUri != null || track.albumArtUri != null)) {
+            withContext(Dispatchers.IO) {
+                LocalMediaScanner.extractAudioCoverArt(
+                    context = context,
+                    audioUriStr = track.audioUri,
+                    albumArtUriStr = track.albumArtUri
+                )
+            }
+        } else {
+            null
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = aura.dialogBg,
@@ -1036,18 +1062,28 @@ internal fun SongOptionsBottomSheet(
                     shape = RoundedCornerShape(10.dp),
                     color = aura.surfaceSubtle
                 ) {
-                    if (track.albumArtUri != null) {
-                        AsyncImage(
-                            model = track.albumArtUri,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Image(
-                            painter = painterResource(id = track.albumCoverRes),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop
-                        )
+                    when {
+                        sheetCoverBitmap != null && !sheetCoverBitmap!!.isRecycled -> {
+                            Image(
+                                bitmap = sheetCoverBitmap!!.asImageBitmap(),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+                        track.albumArtUri != null && !track.albumArtUri.startsWith("content://media/external/audio/albumart") -> {
+                            AsyncImage(
+                                model = track.albumArtUri,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop
+                            )
+                        }
+                        else -> {
+                            Image(
+                                painter = painterResource(id = track.albumCoverRes),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop
+                            )
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.width(14.dp))
@@ -1080,6 +1116,14 @@ internal fun SongOptionsBottomSheet(
             )
             Spacer(modifier = Modifier.height(8.dp))
 
+            MusicOptionItem(
+                icon = Icons.Default.ImageSearch,
+                title = if (isArabic) "تحميل غلاف الأغنية بأعلى دقة" else "Download Ultra-HD Song Cover",
+                onClick = {
+                    onDismiss()
+                    onDownloadHdCover()
+                }
+            )
             MusicOptionItem(
                 icon = Icons.Default.Search,
                 title = if (isArabic) "البحث عن كلمات الأغنية (تلقائي / يدوي)" else "Search song lyrics",

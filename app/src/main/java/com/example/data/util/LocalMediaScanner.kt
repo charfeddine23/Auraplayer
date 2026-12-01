@@ -553,11 +553,17 @@ object LocalMediaScanner {
         audioUriStr: String?,
         albumArtUriStr: String?
     ): Bitmap? {
-        val key = "audio_art_${audioUriStr ?: albumArtUriStr ?: return null}"
+        if (audioUriStr.isNullOrBlank() && albumArtUriStr.isNullOrBlank()) return null
+        val key = "audio_art_${audioUriStr.orEmpty()}::${albumArtUriStr.orEmpty()}"
         getMemoryCachedThumbnail(key)?.let { return it }
 
         var bmp: Bitmap? = null
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !audioUriStr.isNullOrBlank()) {
+        val isHdDownloadedCover = !albumArtUriStr.isNullOrBlank() && albumArtUriStr.contains("hd_song_covers")
+        if (isHdDownloadedCover) {
+            bmp = decodeLocalCoverUri(context, albumArtUriStr)
+        }
+
+        if (bmp == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !audioUriStr.isNullOrBlank()) {
             bmp = try {
                 context.contentResolver.loadThumbnail(Uri.parse(audioUriStr), Size(512, 512), null)
             } catch (_: Throwable) {
@@ -580,20 +586,39 @@ object LocalMediaScanner {
                 } catch (_: Throwable) {}
             }
         }
-        if (bmp == null && !albumArtUriStr.isNullOrBlank()) {
-            bmp = try {
-                context.contentResolver.openInputStream(Uri.parse(albumArtUriStr))?.use { stream ->
-                    BitmapFactory.decodeStream(stream)
-                }
-            } catch (_: Throwable) {
-                null
-            }
+        if (bmp == null && !albumArtUriStr.isNullOrBlank() && !isHdDownloadedCover) {
+            bmp = decodeLocalCoverUri(context, albumArtUriStr)
         }
         if (bmp != null && !bmp.isRecycled) {
             thumbnailMemoryCache.put(key, bmp)
             return bmp
         }
         return null
+    }
+
+    private fun decodeLocalCoverUri(context: Context, uriStr: String?): Bitmap? {
+        if (uriStr.isNullOrBlank()) return null
+        return try {
+            val uri = Uri.parse(uriStr)
+            if (uri.scheme == "file") {
+                val path = uri.path ?: return null
+                val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(path, boundsOpts)
+                var sampleSize = 1
+                val maxSide = maxOf(boundsOpts.outWidth, boundsOpts.outHeight)
+                while (maxSide / sampleSize > 1440) {
+                    sampleSize *= 2
+                }
+                val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                BitmapFactory.decodeFile(path, decodeOpts)
+            } else {
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream)
+                }
+            }
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     fun parseUriToAudioTrack(context: Context, uri: Uri): com.example.data.model.LocalAudioTrack {

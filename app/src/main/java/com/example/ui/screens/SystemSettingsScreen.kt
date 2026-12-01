@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -46,6 +50,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PictureInPicture
+import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.RemoveRedEye
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -667,6 +672,82 @@ fun SystemSettingsScreen(
                                                 )
                                             )
                                         }
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            // Default Video & Music Player shortcut
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (isArabic) "التطبيق الافتراضي للفيديو والموسيقى" else "Default Video & Music Player",
+                                        style = MaterialTheme.typography.bodyMedium.copy(color = aura.textPrimary, fontWeight = FontWeight.Bold)
+                                    )
+                                    Text(
+                                        text = if (isArabic) "افتح إعدادات النظام لتعيين التطبيق كمشغل افتراضي" else "Open Android settings to set as default media player",
+                                        style = MaterialTheme.typography.bodySmall.copy(color = aura.textSecondary, fontSize = 11.sp)
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = aura.accentCyanSoft,
+                                    border = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.5f)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            val opened = runCatching {
+                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                                    context.startActivity(
+                                                        Intent(
+                                                            Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS,
+                                                            Uri.parse("package:${context.packageName}")
+                                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    )
+                                                } else {
+                                                    context.startActivity(
+                                                        Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+                                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    )
+                                                }
+                                                true
+                                            }.getOrElse {
+                                                runCatching {
+                                                    context.startActivity(
+                                                        Intent(
+                                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                            Uri.parse("package:${context.packageName}")
+                                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    )
+                                                    true
+                                                }.getOrDefault(false)
+                                            }
+                                            if (!opened) {
+                                                feedbackMessage = if (isArabic) {
+                                                    "يرجى فتح إعدادات الهاتف > التطبيقات الافتراضية"
+                                                } else {
+                                                    "Please open Phone Settings > Default Apps"
+                                                }
+                                            }
+                                        }
+                                        .testTag("default_media_player_settings_button")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Default.PlayCircleOutline, null, tint = aura.accentCyan, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = if (isArabic) "تعيين" else "Set",
+                                            style = MaterialTheme.typography.labelSmall.copy(color = aura.accentCyan, fontWeight = FontWeight.Bold)
+                                        )
                                     }
                                 }
                             }

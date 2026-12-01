@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
+import android.app.SearchManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.ContextWrapper
@@ -12,12 +13,15 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.util.Rational
 import android.view.WindowManager
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
+import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -152,9 +156,27 @@ class MainActivity : ComponentActivity() {
         const val PIP_CMD_TOGGLE_PLAY = "TOGGLE_PLAY"
         const val PIP_CMD_REWIND_10 = "REWIND_10"
         const val PIP_CMD_FORWARD_10 = "FORWARD_10"
+        private val AUDIO_EXTENSIONS = setOf(
+            ".mp3", ".m4a", ".aac", ".flac", ".wav", ".ogg", ".opus", ".wma", ".amr", ".mid", ".midi"
+        )
+    }
+
+    sealed interface ExternalMediaLaunch {
+        val nonce: Int
+        data class PlayVideo(override val nonce: Int, val uri: Uri) : ExternalMediaLaunch
+        data class PlayAudio(override val nonce: Int, val uri: Uri) : ExternalMediaLaunch
+        data class OpenMusicLibrary(override val nonce: Int) : ExternalMediaLaunch
+        data class PlayFromSearch(
+            override val nonce: Int,
+            val query: String?,
+            val title: String?,
+            val artist: String?
+        ) : ExternalMediaLaunch
     }
 
     private var openListenPlayerNonce by mutableIntStateOf(0)
+    private var externalMediaLaunch by mutableStateOf<ExternalMediaLaunch?>(null)
+    private var externalLaunchNonce = 0
     private var windowFocusNonce by mutableIntStateOf(0)
     private var isInSystemPipState by mutableStateOf(false)
     private var pipRemoteCommandTrigger by mutableStateOf<Pair<Int, String>?>(null)
@@ -175,9 +197,55 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun handleIncomingMediaIntent(incoming: Intent?) {
+        if (incoming == null) return
+        if (incoming.getBooleanExtra(com.example.media.MusicPlaybackService.EXTRA_OPEN_LISTEN_PLAYER, false)) {
+            openListenPlayerNonce++
+        }
+        when (incoming.action) {
+            Intent.ACTION_MAIN -> {
+                if (incoming.hasCategory(Intent.CATEGORY_APP_MUSIC)) {
+                    externalMediaLaunch = ExternalMediaLaunch.OpenMusicLibrary(++externalLaunchNonce)
+                }
+            }
+            "android.intent.action.MUSIC_PLAYER" -> {
+                externalMediaLaunch = ExternalMediaLaunch.OpenMusicLibrary(++externalLaunchNonce)
+            }
+            MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH -> {
+                openListenPlayerNonce++
+                externalMediaLaunch = ExternalMediaLaunch.PlayFromSearch(
+                    nonce = ++externalLaunchNonce,
+                    query = incoming.getStringExtra(SearchManager.QUERY),
+                    title = incoming.getStringExtra(MediaStore.EXTRA_MEDIA_TITLE),
+                    artist = incoming.getStringExtra(MediaStore.EXTRA_MEDIA_ARTIST)
+                )
+            }
+            Intent.ACTION_VIEW -> {
+                val dataUri = incoming.data ?: return
+                val mime = (incoming.type ?: runCatching { contentResolver.getType(dataUri) }.getOrNull())
+                    .orEmpty()
+                    .lowercase(Locale.US)
+                val cleanPath = dataUri.toString().substringBefore("?").lowercase(Locale.US)
+                val isAudio = mime.startsWith("audio/") ||
+                    mime == "application/ogg" ||
+                    mime == "application/x-ogg" ||
+                    mime == "application/itunes" ||
+                    AUDIO_EXTENSIONS.any { cleanPath.endsWith(it) }
+                externalMediaLaunch = if (isAudio) {
+                    openListenPlayerNonce++
+                    ExternalMediaLaunch.PlayAudio(++externalLaunchNonce, dataUri)
+                } else {
+                    ExternalMediaLaunch.PlayVideo(++externalLaunchNonce, dataUri)
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (intent?.getBooleanExtra(com.example.media.MusicPlaybackService.EXTRA_OPEN_LISTEN_PLAYER, false) == true) {
+        if (savedInstanceState == null) {
+            handleIncomingMediaIntent(intent)
+        } else if (intent?.getBooleanExtra(com.example.media.MusicPlaybackService.EXTRA_OPEN_LISTEN_PLAYER, false) == true) {
             openListenPlayerNonce++
         }
         ContextCompat.registerReceiver(
@@ -233,6 +301,7 @@ class MainActivity : ComponentActivity() {
                             prefsRepo.saveLanguage(it)
                         },
                         openListenPlayerTrigger = openListenPlayerNonce,
+                        externalMediaLaunch = externalMediaLaunch,
                         windowFocusTrigger = windowFocusNonce,
                         isInSystemPipMode = isInSystemPipState,
                         pipRemoteCommandTrigger = pipRemoteCommandTrigger,
@@ -361,9 +430,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra(com.example.media.MusicPlaybackService.EXTRA_OPEN_LISTEN_PLAYER, false)) {
-            openListenPlayerNonce++
-        }
+        handleIncomingMediaIntent(intent)
     }
 
     override fun onStop() {
@@ -386,6 +453,7 @@ fun VideoPulseApp(
     currentLanguage: AppLanguage,
     onLanguageChange: (AppLanguage) -> Unit,
     openListenPlayerTrigger: Int = 0,
+    externalMediaLaunch: MainActivity.ExternalMediaLaunch? = null,
     windowFocusTrigger: Int = 0,
     isInSystemPipMode: Boolean = false,
     pipRemoteCommandTrigger: Pair<Int, String>? = null,
@@ -421,6 +489,60 @@ fun VideoPulseApp(
             }
             tabBackStack.remove(NavDestination.LISTEN)
             tabBackStack.add(NavDestination.LISTEN)
+        }
+    }
+    LaunchedEffect(externalMediaLaunch?.nonce) {
+        val req = externalMediaLaunch ?: return@LaunchedEffect
+        val isAr = currentLanguage == AppLanguage.ARABIC
+        when (req) {
+            is MainActivity.ExternalMediaLaunch.OpenMusicLibrary -> {
+                if (activePlayerMedia != null && !isPlayerScreenLocked) {
+                    isPlayerInMiniPip = true
+                }
+                tabBackStack.remove(NavDestination.LISTEN)
+                tabBackStack.add(NavDestination.LISTEN)
+            }
+            is MainActivity.ExternalMediaLaunch.PlayAudio -> {
+                if (activePlayerMedia != null && !isPlayerScreenLocked) {
+                    isPlayerInMiniPip = true
+                }
+                com.example.media.ListenPlaybackManager
+                    .getInstance(context.applicationContext)
+                    .playExternalAudioUri(req.uri, isAr)
+                tabBackStack.remove(NavDestination.LISTEN)
+                tabBackStack.add(NavDestination.LISTEN)
+            }
+            is MainActivity.ExternalMediaLaunch.PlayFromSearch -> {
+                if (activePlayerMedia != null && !isPlayerScreenLocked) {
+                    isPlayerInMiniPip = true
+                }
+                com.example.media.ListenPlaybackManager
+                    .getInstance(context.applicationContext)
+                    .playFromSearchQuery(req.query, req.title, req.artist, isAr)
+                tabBackStack.remove(NavDestination.LISTEN)
+                tabBackStack.add(NavDestination.LISTEN)
+            }
+            is MainActivity.ExternalMediaLaunch.PlayVideo -> {
+                val localVideo = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    com.example.data.util.LocalMediaScanner.parseUriToLocalVideo(context, req.uri)
+                }
+                isPlayerScreenLocked = false
+                isPlayerInMiniPip = false
+                activePlayerMedia = MediaItem(
+                    id = localVideo.id,
+                    title = localVideo.title,
+                    titleArabic = localVideo.title,
+                    subtitleBadge = if (isAr) "ملف خارجي" else "EXTERNAL MEDIA",
+                    episodesFreeBadge = localVideo.resolutionText,
+                    year = "Local",
+                    seasonsOrDuration = localVideo.durationText,
+                    maturityRating = "All",
+                    qualityTag = localVideo.resolutionText,
+                    genresText = "${localVideo.folderName} • ${localVideo.sizeText}",
+                    description = "Video opened via system media player.",
+                    uriString = localVideo.uriString ?: req.uri.toString()
+                )
+            }
         }
     }
     LaunchedEffect(activePlayerMedia) {

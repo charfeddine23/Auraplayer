@@ -134,7 +134,8 @@ internal fun LocalMusicScreen(
     activeTrack: LocalAudioTrack? = null,
     activeCoverBitmap: Bitmap? = null,
     albumPalette: AlbumDynamicPalette? = null,
-    isPlaying: Boolean = false
+    isPlaying: Boolean = false,
+    onMissingCoverResolve: (LocalAudioTrack) -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
@@ -276,16 +277,20 @@ internal fun LocalMusicScreen(
                     mutableStateOf<Bitmap?>(null)
                 }
                 LaunchedEffect(heroTrack?.id, heroTrack?.audioUri, heroTrack?.albumArtUri) {
-                    heroCoverBitmap = if (heroTrack != null && (heroTrack.audioUri != null || heroTrack.albumArtUri != null)) {
-                        withContext(Dispatchers.IO) {
+                    if (heroTrack != null && (heroTrack.audioUri != null || heroTrack.albumArtUri != null)) {
+                        val decoded = withContext(Dispatchers.IO) {
                             LocalMediaScanner.extractAudioCoverArt(
                                 context = context,
                                 audioUriStr = heroTrack.audioUri,
                                 albumArtUriStr = heroTrack.albumArtUri
                             )
                         }
+                        heroCoverBitmap = decoded
+                        if (decoded == null && heroTrack.isFromDevice) {
+                            onMissingCoverResolve(heroTrack)
+                        }
                     } else {
-                        null
+                        heroCoverBitmap = null
                     }
                 }
 
@@ -333,7 +338,8 @@ internal fun LocalMusicScreen(
                                         contentScale = ContentScale.Crop
                                     )
                                 }
-                                heroTrack?.albumArtUri != null -> {
+                                heroTrack?.albumArtUri != null &&
+                                    !heroTrack.albumArtUri.startsWith("content://media/external/audio/albumart") -> {
                                     AsyncImage(
                                         model = heroTrack.albumArtUri,
                                         contentDescription = heroTrack.title,
@@ -682,6 +688,7 @@ internal fun LocalMusicScreen(
                                         track = track,
                                         isCurrent = track.id == currentTrackId,
                                         onClick = { onPlayTrack(track) },
+                                        onMissingCoverResolve = onMissingCoverResolve,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -741,7 +748,8 @@ internal fun LocalMusicScreen(
                                     LocalAudioArtworkBox(
                                         track = rep,
                                         isHighlighted = false,
-                                        fallbackIcon = Icons.Default.Album
+                                        fallbackIcon = Icons.Default.Album,
+                                        onMissingCoverResolve = onMissingCoverResolve
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Text(
@@ -1017,6 +1025,7 @@ private fun LocalSongGridCard(
     track: LocalAudioTrack,
     isCurrent: Boolean,
     onClick: () -> Unit,
+    onMissingCoverResolve: (LocalAudioTrack) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
@@ -1028,7 +1037,8 @@ private fun LocalSongGridCard(
     ) {
         LocalAudioArtworkBox(
             track = track,
-            isHighlighted = isCurrent
+            isHighlighted = isCurrent,
+            onMissingCoverResolve = onMissingCoverResolve
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
@@ -1058,7 +1068,8 @@ private fun LocalSongGridCard(
 private fun LocalAudioArtworkBox(
     track: LocalAudioTrack,
     isHighlighted: Boolean,
-    fallbackIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Default.MusicNote
+    fallbackIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Default.MusicNote,
+    onMissingCoverResolve: (LocalAudioTrack) -> Unit = {}
 ) {
     val aura = MaterialTheme.aura
     val context = LocalContext.current
@@ -1068,12 +1079,16 @@ private fun LocalAudioArtworkBox(
 
     LaunchedEffect(track.id, track.audioUri, track.albumArtUri) {
         if (track.isFromDevice && (track.audioUri != null || track.albumArtUri != null)) {
-            extractedBitmap = withContext(Dispatchers.IO) {
+            val decoded = withContext(Dispatchers.IO) {
                 LocalMediaScanner.extractAudioCoverArt(
                     context = context,
                     audioUriStr = track.audioUri,
                     albumArtUriStr = track.albumArtUri
                 )
+            }
+            extractedBitmap = decoded
+            if (decoded == null) {
+                onMissingCoverResolve(track)
             }
         }
     }
@@ -1099,7 +1114,8 @@ private fun LocalAudioArtworkBox(
                     contentScale = ContentScale.Crop
                 )
             }
-            track.albumArtUri != null -> {
+            track.albumArtUri != null &&
+                !track.albumArtUri.startsWith("content://media/external/audio/albumart") -> {
                 AsyncImage(
                     model = track.albumArtUri,
                     contentDescription = track.title,

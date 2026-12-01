@@ -999,7 +999,8 @@ internal fun FloatingMiniPlayerCircleButton(
                                 contentScale = ContentScale.Crop
                             )
                         }
-                        track.albumArtUri != null -> {
+                        track.albumArtUri != null &&
+                            !track.albumArtUri.startsWith("content://media/external/audio/albumart") -> {
                             AsyncImage(
                                 model = track.albumArtUri,
                                 contentDescription = null,

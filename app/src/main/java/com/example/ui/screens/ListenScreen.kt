@@ -453,7 +453,14 @@ fun ListenScreen(
                 activeTrack = currentTrack,
                 activeCoverBitmap = currentCoverBitmap,
                 albumPalette = albumPalette,
-                isPlaying = isPlaying
+                isPlaying = isPlaying,
+                onMissingCoverResolve = { missingTrack ->
+                    playbackManager.ensureHighResCoverForTrack(
+                        track = missingTrack,
+                        forceRefresh = false,
+                        isArabic = isArabic
+                    )
+                }
             )
         }
 
@@ -769,6 +776,13 @@ fun ListenScreen(
                 },
                 onOpenEqualizer = { showEqualizerSheet = true },
                 onOpenLyricsSearch = { showLyricsDialog = true },
+                onDownloadHdCover = {
+                    playbackManager.ensureHighResCoverForTrack(
+                        track = currentTrack,
+                        forceRefresh = true,
+                        isArabic = isArabic
+                    )
+                },
                 onToggleDownload = {
                     playbackManager.toggleDownloaded(currentTrack.id, isArabic)
                 },

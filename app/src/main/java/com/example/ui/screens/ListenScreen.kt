@@ -127,6 +127,10 @@ fun ListenScreen(
     var showLyricsDialog by remember { mutableStateOf(false) }
     var showOptionsSheet by remember { mutableStateOf(false) }
     var showEditMetadataSheet by remember { mutableStateOf(false) }
+    var showAddToPlaylistSheet by remember { mutableStateOf(false) }
+    var showSongInfoDialog by remember { mutableStateOf(false) }
+    var createPlaylistPreselectedTrackId by remember { mutableStateOf<String?>(null) }
+    var activeGroupFilter by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val snackbarMessage by playbackManager.snackbarMessage.collectAsStateWithLifecycle()
     var castDeviceName by remember { mutableStateOf(if (isArabic) "هذا الهاتف" else "This phone") }
 
@@ -404,6 +408,7 @@ fun ListenScreen(
                     playlists = userPlaylists,
                     onNewPlaylistClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        createPlaylistPreselectedTrackId = null
                         showCreatePlaylistDialog = true
                     },
                     onOpenUserPlaylist = { selected ->
@@ -608,6 +613,38 @@ fun ListenScreen(
                 onOpenOptions = { showOptionsSheet = true },
                 onOpenLyricsSearch = { showLyricsDialog = true },
                 onEditMetadata = { showEditMetadataSheet = true },
+                isDownloaded = downloadedIds.contains(currentTrack.id),
+                sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
+                onAddToPlaylistClick = { showAddToPlaylistSheet = true },
+                onStartSmartMix = {
+                    playbackManager.startSmartMixFromTrack(currentTrack, isArabic)
+                },
+                onPlayNext = {
+                    playbackManager.queueTrackNext(currentTrack, isArabic)
+                },
+                onAddToQueue = {
+                    playbackManager.appendToQueue(currentTrack, isArabic)
+                },
+                onToggleDownload = {
+                    playbackManager.toggleDownloaded(currentTrack.id, isArabic)
+                },
+                onOpenAlbumTracks = {
+                    val albumKey = currentTrack.album.ifBlank { currentTrack.folderName }
+                    activeGroupFilter = Pair(albumKey, true)
+                },
+                onOpenArtistTracks = {
+                    activeGroupFilter = Pair(currentTrack.artist, false)
+                },
+                onOpenSongInfo = { showSongInfoDialog = true },
+                onOpenSleepTimer = { showSleepTimerSheet = true },
+                onOpenEqualizer = { showEqualizerSheet = true },
+                onDownloadHdCover = {
+                    playbackManager.ensureHighResCoverForTrack(
+                        track = currentTrack,
+                        forceRefresh = true,
+                        isArabic = isArabic
+                    )
+                },
                 onCastClick = {
                     if (!openSystemAudioOrCastSettings(context, preferCast = true)) {
                         playbackManager.showMessage(
@@ -698,7 +735,11 @@ fun ListenScreen(
             CreateAudioPlaylistDialog(
                 isArabic = isArabic,
                 availableTracks = playlist.toList(),
-                onDismiss = { showCreatePlaylistDialog = false },
+                initialSelectedTrackId = createPlaylistPreselectedTrackId,
+                onDismiss = {
+                    showCreatePlaylistDialog = false
+                    createPlaylistPreselectedTrackId = null
+                },
                 onCreate = { name, trackIds ->
                     val newPlaylist = UserAudioPlaylist(
                         id = "pl_${System.currentTimeMillis()}",
@@ -708,6 +749,7 @@ fun ListenScreen(
                     val updated = listOf(newPlaylist) + userPlaylists
                     playbackManager.saveUserPlaylists(updated)
                     showCreatePlaylistDialog = false
+                    createPlaylistPreselectedTrackId = null
                     playbackManager.showMessage(
                         if (isArabic) "تم إنشاء القائمة: $name" else "Created playlist: $name"
                     )
@@ -831,6 +873,88 @@ fun ListenScreen(
                         pickedCoverUri = pickedCoverUri,
                         isArabic = isArabic
                     )
+                }
+            )
+        }
+
+        if (showAddToPlaylistSheet) {
+            AddTrackToPlaylistSheet(
+                isArabic = isArabic,
+                track = currentTrack,
+                playlists = userPlaylists,
+                onDismiss = { showAddToPlaylistSheet = false },
+                onSelectPlaylist = { targetPlaylist ->
+                    if (!targetPlaylist.trackIds.contains(currentTrack.id)) {
+                        val updated = userPlaylists.map { pl ->
+                            if (pl.id == targetPlaylist.id) {
+                                pl.copy(trackIds = pl.trackIds + currentTrack.id)
+                            } else pl
+                        }
+                        playbackManager.saveUserPlaylists(updated)
+                        playbackManager.showMessage(
+                            if (isArabic) "تمت الإضافة إلى ${targetPlaylist.name}"
+                            else "Added to ${targetPlaylist.name}"
+                        )
+                    } else {
+                        playbackManager.showMessage(
+                            if (isArabic) "الأغنية موجودة بالفعل في ${targetPlaylist.name}"
+                            else "Already in ${targetPlaylist.name}"
+                        )
+                    }
+                },
+                onCreateNewPlaylist = {
+                    createPlaylistPreselectedTrackId = currentTrack.id
+                    showCreatePlaylistDialog = true
+                }
+            )
+        }
+
+        if (showSongInfoDialog) {
+            SongInfoDetailsDialog(
+                isArabic = isArabic,
+                track = currentTrack,
+                isDownloaded = downloadedIds.contains(currentTrack.id),
+                onDismiss = { showSongInfoDialog = false },
+                onEditMetadata = { showEditMetadataSheet = true }
+            )
+        }
+
+        val groupFilter = activeGroupFilter
+        if (groupFilter != null) {
+            val (filterName, isAlbumFilter) = groupFilter
+            val matchingTracks = remember(playlist, filterName, isAlbumFilter) {
+                val target = filterName.trim().lowercase()
+                playlist.filter { item ->
+                    if (isAlbumFilter) {
+                        val itemAlbum = item.album.ifBlank { item.folderName }.trim().lowercase()
+                        itemAlbum == target
+                    } else {
+                        item.artist.trim().lowercase() == target
+                    }
+                }.ifEmpty { listOf(currentTrack) }
+            }
+            FilteredTracksCollectionSheet(
+                title = filterName.ifBlank {
+                    if (isArabic) "الموسيقى المحلية" else "Local Music"
+                },
+                subtitle = if (isAlbumFilter) {
+                    if (isArabic) "الألبوم" else "Album"
+                } else {
+                    if (isArabic) "الفنان" else "Artist"
+                },
+                isArabic = isArabic,
+                tracks = matchingTracks,
+                currentTrackId = if (hasSelectedTrackForSession) currentTrack.id else "",
+                isPlaying = isPlaying,
+                downloadedIds = downloadedIds,
+                onDismiss = { activeGroupFilter = null },
+                onPlayTrack = { selected ->
+                    handleTrackTap(selected) {
+                        activeGroupFilter = null
+                    }
+                },
+                onToggleDownload = { selected ->
+                    playbackManager.toggleDownloaded(selected.id, isArabic)
                 }
             )
         }

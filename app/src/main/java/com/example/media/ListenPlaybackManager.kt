@@ -36,6 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.util.Locale
 import kotlin.coroutines.resume
 
 /**
@@ -869,6 +870,117 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
 
         showMessage(
             if (isArabic) "تمت جدولة التالي: ${track.title}" else "Queued next: ${track.title}"
+        )
+    }
+
+    fun appendToQueue(track: LocalAudioTrack, isArabic: Boolean = false) {
+        val list = _playlist.value
+        if (list.isEmpty()) {
+            playTrackObject(track, isArabic)
+            return
+        }
+        val currentIdx = _currentTrackIndex.value.coerceIn(0, list.lastIndex)
+        val existingIdx = list.indexOfFirst { it.id == track.id }
+        val mutable = list.toMutableList()
+        var adjustedCurrentIdx = currentIdx
+
+        if (existingIdx >= 0) {
+            if (existingIdx == list.lastIndex || existingIdx == currentIdx) {
+                if (existingIdx == currentIdx && list.size > 1) {
+                    mutable.add(track)
+                } else {
+                    showMessage(
+                        if (isArabic) "الأغنية موجودة في قائمة الانتظار" else "Already in queue"
+                    )
+                    return
+                }
+            } else {
+                val moved = mutable.removeAt(existingIdx)
+                if (existingIdx < currentIdx) {
+                    adjustedCurrentIdx = (currentIdx - 1).coerceAtLeast(0)
+                }
+                mutable.add(moved)
+            }
+        } else {
+            mutable.add(track)
+        }
+
+        _playlist.value = mutable
+        _currentTrackIndex.value = adjustedCurrentIdx.coerceIn(0, mutable.lastIndex)
+
+        val controller = mediaController
+        if (controller != null && controller.isConnected) {
+            if (existingIdx >= 0 && existingIdx != currentIdx && existingIdx < controller.mediaItemCount) {
+                controller.moveMediaItem(existingIdx, (controller.mediaItemCount - 1).coerceAtLeast(0))
+            } else {
+                scope.launch {
+                    val uri = withContext(Dispatchers.IO) { resolvePlayableTrackUri(track) }
+                    val art = withContext(Dispatchers.IO) { resolveTrackArtworkBytes(track) }
+                    val item = buildMediaItem(track, uri, art)
+                    controller.addMediaItem(item)
+                }
+            }
+        }
+
+        showMessage(
+            if (isArabic) "تمت الإضافة إلى قائمة الانتظار: ${track.title}" else "Added to queue: ${track.title}"
+        )
+    }
+
+    fun startSmartMixFromTrack(seedTrack: LocalAudioTrack, isArabic: Boolean = false) {
+        val list = _playlist.value
+        if (list.size <= 1) {
+            showMessage(
+                if (isArabic) "أضف المزيد من الأغاني لتشغيل المزيج" else "Add more songs to start a mix"
+            )
+            return
+        }
+        val others = list.filter { it.id != seedTrack.id }
+        val seedArtist = seedTrack.artist.trim().lowercase(Locale.ROOT)
+        val seedAlbum = seedTrack.album.trim().lowercase(Locale.ROOT)
+        val related = others.filter {
+            (seedArtist.isNotBlank() && it.artist.trim().lowercase(Locale.ROOT) == seedArtist) ||
+                (seedAlbum.isNotBlank() && it.album.trim().lowercase(Locale.ROOT) == seedAlbum)
+        }.shuffled()
+        val relatedIds = related.map { it.id }.toSet()
+        val remaining = others.filterNot { it.id in relatedIds }.shuffled()
+        val mixedQueue = listOf(seedTrack) + related + remaining
+
+        val currentTrack = list.getOrNull(_currentTrackIndex.value)
+        val keepCurrentPlaying = currentTrack?.id == seedTrack.id
+        _playlist.value = mixedQueue
+        _currentTrackIndex.value = 0
+
+        if (keepCurrentPlaying) {
+            val controller = mediaController
+            if (controller != null && controller.isConnected) {
+                scope.launch {
+                    val currentMediaIdx = controller.currentMediaItemIndex
+                    if (currentMediaIdx in 0 until controller.mediaItemCount) {
+                        // Keep the playing item intact at index 0, replace all surrounding items
+                        if (currentMediaIdx + 1 < controller.mediaItemCount) {
+                            controller.removeMediaItems(currentMediaIdx + 1, controller.mediaItemCount)
+                        }
+                        if (currentMediaIdx > 0) {
+                            controller.removeMediaItems(0, currentMediaIdx)
+                        }
+                        val upcomingItems = mixedQueue.drop(1).map { t ->
+                            val uri = withContext(Dispatchers.IO) { resolvePlayableTrackUri(t) }
+                            val art = withContext(Dispatchers.IO) { resolveTrackArtworkBytes(t) }
+                            buildMediaItem(t, uri, art)
+                        }
+                        if (upcomingItems.isNotEmpty()) {
+                            controller.addMediaItems(upcomingItems)
+                        }
+                    }
+                }
+            }
+        } else {
+            playTrack(0, isArabic)
+        }
+        preloadAdjacentArtwork(0)
+        showMessage(
+            if (isArabic) "تم تشغيل مزيج من: ${seedTrack.title}" else "Started mix from ${seedTrack.title}"
         )
     }
 

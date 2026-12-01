@@ -4,6 +4,7 @@ import android.app.Activity
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -50,26 +51,41 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DownloadForOffline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.ImageSearch
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -102,6 +118,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -202,13 +219,27 @@ internal fun ListenNowPlayingOverlay(
     onSelectQueueIndex: (Int) -> Unit,
     onRemoveQueueIndex: (Int) -> Unit,
     onToggleFavorite: () -> Unit,
-    onOpenOptions: () -> Unit,
+    onOpenOptions: () -> Unit = {},
     onOpenLyricsSearch: () -> Unit,
     onEditMetadata: () -> Unit = {},
+    isDownloaded: Boolean = false,
+    sleepTimerRemainingSeconds: Int = 0,
+    onAddToPlaylistClick: () -> Unit = {},
+    onStartSmartMix: () -> Unit = {},
+    onPlayNext: () -> Unit = {},
+    onAddToQueue: () -> Unit = {},
+    onToggleDownload: () -> Unit = {},
+    onOpenAlbumTracks: () -> Unit = {},
+    onOpenArtistTracks: () -> Unit = {},
+    onOpenSongInfo: () -> Unit = {},
+    onOpenSleepTimer: () -> Unit = {},
+    onOpenEqualizer: () -> Unit = {},
+    onDownloadHdCover: () -> Unit = {},
     onCastClick: () -> Unit
 ) {
     var surfaceMode by remember { mutableStateOf(NowPlayingSurfaceMode.ARTWORK) }
     var isKaraokeSweepEnabled by remember { mutableStateOf(true) }
+    var showFloatingOptionsMenu by remember(openSessionId) { mutableStateOf(false) }
     val aura = MaterialTheme.aura
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
@@ -1001,7 +1032,7 @@ internal fun ListenNowPlayingOverlay(
                             },
                             onOpenOptions = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onOpenOptions()
+                                showFloatingOptionsMenu = true
                             },
                             onOpenLyricsMode = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1029,7 +1060,7 @@ internal fun ListenNowPlayingOverlay(
                             },
                             onOpenOptions = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onOpenOptions()
+                                showFloatingOptionsMenu = true
                             },
                             onSelectQueueIndex = { idx ->
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1062,7 +1093,7 @@ internal fun ListenNowPlayingOverlay(
                             },
                             onOpenOptions = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onOpenOptions()
+                                showFloatingOptionsMenu = true
                             },
                             onSeekLineMs = { timeMs ->
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1230,6 +1261,470 @@ internal fun ListenNowPlayingOverlay(
                     }
                 )
             }
+        }
+
+        // Translucent Floating Options Popup Menu (matches reference design anchored at top-end)
+        if (showFloatingOptionsMenu) {
+            BackHandler(enabled = true) {
+                showFloatingOptionsMenu = false
+            }
+        }
+        AnimatedVisibility(
+            visible = showFloatingOptionsMenu,
+            enter = fadeIn(animationSpec = tween(170)) + scaleIn(
+                initialScale = 0.88f,
+                transformOrigin = TransformOrigin(0.92f, 0.32f),
+                animationSpec = spring(
+                    dampingRatio = 0.82f,
+                    stiffness = Spring.StiffnessMedium
+                )
+            ),
+            exit = fadeOut(animationSpec = tween(120)) + scaleOut(
+                targetScale = 0.92f,
+                transformOrigin = TransformOrigin(0.92f, 0.32f),
+                animationSpec = tween(120)
+            ),
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(60f)
+        ) {
+            FloatingPlayerMoreOptionsMenu(
+                isArabic = isArabic,
+                currentTrack = currentTrack,
+                palette = dynamicPalette,
+                isFavorite = isFavorite,
+                isDownloaded = isDownloaded,
+                sleepTimerRemainingSeconds = sleepTimerRemainingSeconds,
+                onDismiss = { showFloatingOptionsMenu = false },
+                onToggleFavorite = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onToggleFavorite()
+                },
+                onEditMetadata = {
+                    showFloatingOptionsMenu = false
+                    onEditMetadata()
+                },
+                onAddToPlaylistClick = {
+                    showFloatingOptionsMenu = false
+                    onAddToPlaylistClick()
+                },
+                onStartSmartMix = {
+                    showFloatingOptionsMenu = false
+                    onStartSmartMix()
+                },
+                onPlayNext = {
+                    showFloatingOptionsMenu = false
+                    onPlayNext()
+                },
+                onAddToQueue = {
+                    showFloatingOptionsMenu = false
+                    onAddToQueue()
+                },
+                onToggleDownload = {
+                    showFloatingOptionsMenu = false
+                    onToggleDownload()
+                },
+                onOpenAlbumTracks = {
+                    showFloatingOptionsMenu = false
+                    onOpenAlbumTracks()
+                },
+                onOpenArtistTracks = {
+                    showFloatingOptionsMenu = false
+                    onOpenArtistTracks()
+                },
+                onOpenSongInfo = {
+                    showFloatingOptionsMenu = false
+                    onOpenSongInfo()
+                },
+                onOpenSleepTimer = {
+                    showFloatingOptionsMenu = false
+                    onOpenSleepTimer()
+                },
+                onOpenEqualizer = {
+                    showFloatingOptionsMenu = false
+                    onOpenEqualizer()
+                },
+                onOpenLyricsSearch = {
+                    showFloatingOptionsMenu = false
+                    onOpenLyricsSearch()
+                },
+                onDownloadHdCover = {
+                    showFloatingOptionsMenu = false
+                    onDownloadHdCover()
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun FloatingPlayerMoreOptionsMenu(
+    isArabic: Boolean,
+    currentTrack: LocalAudioTrack,
+    palette: AlbumDynamicPalette,
+    isFavorite: Boolean,
+    isDownloaded: Boolean,
+    sleepTimerRemainingSeconds: Int,
+    onDismiss: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onEditMetadata: () -> Unit,
+    onAddToPlaylistClick: () -> Unit,
+    onStartSmartMix: () -> Unit,
+    onPlayNext: () -> Unit,
+    onAddToQueue: () -> Unit,
+    onToggleDownload: () -> Unit,
+    onOpenAlbumTracks: () -> Unit,
+    onOpenArtistTracks: () -> Unit,
+    onOpenSongInfo: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    onOpenEqualizer: () -> Unit,
+    onOpenLyricsSearch: () -> Unit,
+    onDownloadHdCover: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val albumLabel = currentTrack.album.ifBlank {
+        if (isArabic) "الموسيقى المحلية" else "Local Music"
+    }
+    val artistLabel = currentTrack.artist.ifBlank {
+        if (isArabic) "فنان غير معروف" else "Unknown Artist"
+    }
+    val sleepSubtitle = if (sleepTimerRemainingSeconds > 0) {
+        val m = sleepTimerRemainingSeconds / 60
+        val s = sleepTimerRemainingSeconds % 60
+        String.format(Locale.US, "%d:%02d", m, s)
+    } else null
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.28f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            )
+    ) {
+        val cardShape = RoundedCornerShape(28.dp)
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .stableStatusBarsPadding()
+                .navigationBarsPadding()
+                .padding(top = 50.dp, end = 16.dp, bottom = 18.dp)
+                .width(256.dp)
+                .widthIn(min = 238.dp, max = 272.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+                .shadow(
+                    elevation = 24.dp,
+                    shape = cardShape,
+                    ambientColor = Color.Black,
+                    spotColor = palette.deepShadowTint
+                )
+                .clip(cardShape)
+                .background(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            palette.topMesh.copy(alpha = 0.84f),
+                            palette.centerMesh.copy(alpha = 0.80f),
+                            palette.deepShadowTint.copy(alpha = 0.88f)
+                        )
+                    )
+                )
+                .background(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            palette.vibrantPrimary.copy(alpha = 0.20f),
+                            palette.vibrantSecondary.copy(alpha = 0.08f),
+                            Color.Transparent
+                        ),
+                        radius = 620f
+                    )
+                )
+                .background(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.08f),
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.12f)
+                        )
+                    )
+                )
+                .border(
+                    width = 0.8.dp,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.20f),
+                            Color.White.copy(alpha = 0.07f)
+                        )
+                    ),
+                    shape = cardShape
+                )
+                .testTag("listen_floating_more_menu")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 6.dp)
+            ) {
+                // Top Centered Favorite ("Like") Header
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable { onToggleFavorite() }
+                        .padding(vertical = 12.dp, horizontal = 16.dp)
+                        .testTag("floating_menu_like_action"),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = if (isArabic) "إعجاب" else "Like",
+                        tint = if (isFavorite) Color(0xFFFFD60A) else Color.White,
+                        modifier = Modifier.size(25.dp)
+                    )
+                    Spacer(modifier = Modifier.height(5.dp))
+                    Text(
+                        text = if (isFavorite) {
+                            if (isArabic) "في المفضلة" else "Liked"
+                        } else {
+                            if (isArabic) "إعجاب" else "Like"
+                        },
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            color = Color.White.copy(alpha = 0.92f),
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.5.sp
+                        )
+                    )
+                }
+
+                FloatingGlassMenuDivider()
+
+                // Group 1 (Single Featured Row)
+                FloatingGlassMenuRow(
+                    icon = Icons.Outlined.Edit,
+                    title = if (isArabic) "تعديل معلومات الأغنية" else "Edit song info",
+                    testTag = "floating_menu_edit_info",
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onEditMetadata()
+                    }
+                )
+
+                FloatingGlassMenuDivider()
+
+                // Group 2 (Add to Playlist)
+                FloatingGlassMenuRow(
+                    icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                    title = if (isArabic) "إضافة إلى قائمة التشغيل" else "Add to playlist",
+                    testTag = "floating_menu_add_playlist",
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onAddToPlaylistClick()
+                    }
+                )
+
+                FloatingGlassMenuDivider()
+
+                // Group 3 (Playback & Downloads)
+                FloatingGlassMenuRow(
+                    icon = Icons.Rounded.Sensors,
+                    title = if (isArabic) "تشغيل مزيج عشوائي" else "Start smart mix",
+                    testTag = "floating_menu_start_mix",
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onStartSmartMix()
+                    }
+                )
+                FloatingGlassMenuRow(
+                    icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                    title = if (isArabic) "تشغيل التالي" else "Play next",
+                    testTag = "floating_menu_play_next",
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onPlayNext()
+                    }
+                )
+                FloatingGlassMenuRow(
+                    icon = Icons.Rounded.QueueMusic,
+                    title = if (isArabic) "إضافة إلى قائمة الانتظار" else "Add to queue",
+                    testTag = "floating_menu_add_queue",
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onAddToQueue()
+                    }
+                )
+                FloatingGlassMenuRow(
+                    icon = if (isDownloaded) Icons.Outlined.CheckCircle else Icons.Outlined.DownloadForOffline,
+                    title = if (isDownloaded) {
+                        if (isArabic) "محفوظة في التنزيلات" else "Saved to Downloads"
+                    } else {
+                        if (isArabic) "حفظ في التنزيلات" else "Save to Downloads"
+                    },
+                    trailingText = if (isDownloaded) {
+                        if (isArabic) "حذف" else "Delete"
+                    } else null,
+                    testTag = "floating_menu_downloads",
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleDownload()
+                    }
+                )
+
+                FloatingGlassMenuDivider()
+
+                // Group 4 (Album, Artist, Song Info)
+                FloatingGlassMenuRow(
+                    icon = Icons.Outlined.Album,
+                    title = if (isArabic) "عرض الألبوم" else "Open album",
+                    subtitle = albumLabel,
+                    testTag = "floating_menu_open_album",
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenAlbumTracks()
+                    }
+                )
+                FloatingGlassMenuRow(
+                    icon = Icons.Outlined.Mic,
+                    title = if (isArabic) "عرض الفنان" else "Open artist",
+                    subtitle = artistLabel,
+                    testTag = "floating_menu_open_artist",
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenArtistTracks()
+                    }
+                )
+                FloatingGlassMenuRow(
+                    icon = Icons.Outlined.Info,
+                    title = if (isArabic) "معلومات الأغنية" else "Song Info",
+                    testTag = "floating_menu_song_info",
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenSongInfo()
+                    }
+                )
+
+                FloatingGlassMenuDivider()
+
+                // Group 5 (Utilities: Sleep timer, Equalizer, Search lyrics, HD cover)
+                FloatingGlassMenuRow(
+                    icon = Icons.Outlined.Bedtime,
+                    title = if (isArabic) "مؤقت النوم" else "Sleep timer",
+                    trailingText = sleepSubtitle,
+                    testTag = "floating_menu_sleep_timer",
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenSleepTimer()
+                    }
+                )
+                FloatingGlassMenuRow(
+                    icon = Icons.Rounded.GraphicEq,
+                    title = if (isArabic) "معادل الصوت" else "Equalizer",
+                    testTag = "floating_menu_equalizer",
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenEqualizer()
+                    }
+                )
+                FloatingGlassMenuRow(
+                    icon = Icons.Rounded.Tune,
+                    title = if (isArabic) "البحث عن الكلمات" else "Search lyrics",
+                    testTag = "floating_menu_search_lyrics",
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenLyricsSearch()
+                    }
+                )
+                FloatingGlassMenuRow(
+                    icon = Icons.Rounded.ImageSearch,
+                    title = if (isArabic) "غلاف عالي الدقة" else "Download HD cover",
+                    testTag = "floating_menu_hd_cover",
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onDownloadHdCover()
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingGlassMenuDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .height(0.7.dp)
+            .background(Color.White.copy(alpha = 0.14f))
+    )
+}
+
+@Composable
+private fun FloatingGlassMenuRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String? = null,
+    trailingText: String? = null,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 44.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 10.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = title,
+            tint = Color.White.copy(alpha = 0.92f),
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.width(15.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    color = Color.White.copy(alpha = 0.95f),
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.5.sp
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = Color.White.copy(alpha = 0.58f),
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 12.sp
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (!trailingText.isNullOrBlank()) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = trailingText,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    color = Color.White.copy(alpha = 0.84f),
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 13.sp
+                ),
+                maxLines = 1
+            )
         }
     }
 }

@@ -437,12 +437,19 @@ private fun StudioActionTile(
 internal fun CreateAudioPlaylistDialog(
     isArabic: Boolean,
     availableTracks: List<LocalAudioTrack>,
+    initialSelectedTrackId: String? = null,
     onDismiss: () -> Unit,
     onCreate: (name: String, selectedTrackIds: List<String>) -> Unit
 ) {
     val aura = MaterialTheme.aura
     var name by remember { mutableStateOf("") }
-    val selectedIds = remember { mutableStateListOf<String>() }
+    val selectedIds = remember(initialSelectedTrackId) {
+        mutableStateListOf<String>().apply {
+            if (!initialSelectedTrackId.isNullOrBlank()) {
+                add(initialSelectedTrackId)
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1913,5 +1920,416 @@ internal fun EditSongMetadataSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun FilteredTracksCollectionSheet(
+    title: String,
+    subtitle: String,
+    isArabic: Boolean,
+    tracks: List<LocalAudioTrack>,
+    currentTrackId: String,
+    isPlaying: Boolean,
+    downloadedIds: Set<String>,
+    onDismiss: () -> Unit,
+    onPlayTrack: (LocalAudioTrack) -> Unit,
+    onToggleDownload: (LocalAudioTrack) -> Unit
+) {
+    val aura = MaterialTheme.aura
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = aura.dialogBg,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 10.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    color = aura.textPrimary,
+                    fontWeight = FontWeight.Bold
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "$subtitle · ${if (isArabic) "${tracks.size} مقاطع" else "${tracks.size} tracks"}",
+                style = MaterialTheme.typography.bodySmall.copy(color = aura.textSecondary),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+
+            if (tracks.isEmpty()) {
+                Text(
+                    text = if (isArabic) "لا توجد مقاطع مطابقة حالياً." else "No matching tracks found.",
+                    color = aura.textSecondary,
+                    modifier = Modifier.padding(vertical = 20.dp)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(tracks, key = { idx, t -> "${t.id}_$idx" }) { _, track ->
+                        val isCurrent = track.id == currentTrackId
+                        val isSaved = downloadedIds.contains(track.id)
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isCurrent) aura.accentCyanSoft else aura.surfaceCard,
+                            border = BorderStroke(
+                                0.8.dp,
+                                if (isCurrent) aura.accentCyan else aura.borderSubtle
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onPlayTrack(track) }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(aura.surfaceSubtle)
+                                ) {
+                                    if (track.albumArtUri != null) {
+                                        AsyncImage(
+                                            model = track.albumArtUri,
+                                            contentDescription = track.title,
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else {
+                                        Image(
+                                            painter = painterResource(id = track.albumCoverRes),
+                                            contentDescription = track.title,
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = track.title,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            color = if (isCurrent) aura.accentCyan else aura.textPrimary,
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${track.artist} · ${track.durationSeconds / 60}:${String.format(Locale.US, "%02d", track.durationSeconds % 60)}",
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            color = aura.textSecondary,
+                                            fontSize = 12.sp
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                IconButton(onClick = { onToggleDownload(track) }) {
+                                    Icon(
+                                        imageVector = if (isSaved) Icons.Default.DownloadDone else Icons.Default.PlaylistAdd,
+                                        contentDescription = if (isSaved) "Saved" else "Save",
+                                        tint = if (isSaved) aura.accentEmerald else aura.textSecondary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                if (isCurrent && isPlaying) {
+                                    Icon(
+                                        imageVector = Icons.Default.GraphicEq,
+                                        contentDescription = "Playing",
+                                        tint = aura.accentCyan,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(18.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AddTrackToPlaylistSheet(
+    isArabic: Boolean,
+    track: LocalAudioTrack,
+    playlists: List<UserAudioPlaylist>,
+    onDismiss: () -> Unit,
+    onSelectPlaylist: (UserAudioPlaylist) -> Unit,
+    onCreateNewPlaylist: () -> Unit
+) {
+    val aura = MaterialTheme.aura
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = aura.dialogBg,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+        ) {
+            Text(
+                text = if (isArabic) "إضافة إلى قائمة التشغيل" else "Add to playlist",
+                style = MaterialTheme.typography.titleLarge.copy(
+                    color = aura.textPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = track.title,
+                style = MaterialTheme.typography.bodySmall.copy(color = aura.accentCyan),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = aura.accentCyanSoft,
+                border = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable {
+                        onDismiss()
+                        onCreateNewPlaylist()
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        tint = aura.accentCyan,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = if (isArabic) "إنشاء قائمة تشغيل جديدة" else "Create new playlist",
+                        color = aura.accentCyan,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+
+            if (playlists.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(12.dp))
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 280.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(playlists, key = { _, p -> p.id }) { _, pl ->
+                        val alreadyIn = pl.trackIds.contains(track.id)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = aura.surfaceCard,
+                            border = BorderStroke(0.7.dp, aura.borderSubtle),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    onSelectPlaylist(pl)
+                                    onDismiss()
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.QueueMusic,
+                                        contentDescription = null,
+                                        tint = aura.textSecondary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column {
+                                        Text(
+                                            text = pl.name,
+                                            color = aura.textPrimary,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (isArabic) "${pl.trackIds.size} مقاطع" else "${pl.trackIds.size} tracks",
+                                            color = aura.textSecondary,
+                                            fontSize = 11.5.sp
+                                        )
+                                    }
+                                }
+                                if (alreadyIn) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = aura.accentEmerald,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+internal fun SongInfoDetailsDialog(
+    isArabic: Boolean,
+    track: LocalAudioTrack,
+    isDownloaded: Boolean,
+    onDismiss: () -> Unit,
+    onEditMetadata: () -> Unit
+) {
+    val aura = MaterialTheme.aura
+    val mins = track.durationSeconds / 60
+    val secs = track.durationSeconds % 60
+    val formattedDur = String.format(Locale.US, "%d:%02d", mins, secs)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = aura.dialogBg,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = null,
+                    tint = aura.accentCyan,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (isArabic) "معلومات الأغنية" else "Song Info",
+                    color = aura.textPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SongInfoDetailRow(
+                    label = if (isArabic) "العنوان" else "Title",
+                    value = track.title
+                )
+                SongInfoDetailRow(
+                    label = if (isArabic) "الفنان" else "Artist",
+                    value = track.artist
+                )
+                SongInfoDetailRow(
+                    label = if (isArabic) "الألبوم" else "Album",
+                    value = track.album.ifBlank { if (isArabic) "غير محدد" else "Unknown" }
+                )
+                SongInfoDetailRow(
+                    label = if (isArabic) "المدة" else "Duration",
+                    value = formattedDur
+                )
+                SongInfoDetailRow(
+                    label = if (isArabic) "المجلد / المصدر" else "Source",
+                    value = track.folderName.ifBlank { if (isArabic) "الموسيقى المحلية" else "Local Music" }
+                )
+                SongInfoDetailRow(
+                    label = if (isArabic) "التنزيلات" else "Downloads",
+                    value = if (isDownloaded) {
+                        if (isArabic) "محفوظة على الجهاز" else "Saved to Downloads"
+                    } else {
+                        if (isArabic) "غير محفوظة" else "Not saved"
+                    }
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onDismiss()
+                    onEditMetadata()
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = aura.accentCyan,
+                    contentColor = Color.Black
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (isArabic) "تعديل" else "Edit",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = if (isArabic) "إغلاق" else "Close",
+                    color = aura.textSecondary
+                )
+            }
+        }
+    )
+}
+
+@Composable
+private fun SongInfoDetailRow(
+    label: String,
+    value: String
+) {
+    val aura = MaterialTheme.aura
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                color = aura.textTertiary,
+                fontSize = 11.sp
+            )
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                color = aura.textPrimary,
+                fontWeight = FontWeight.Medium,
+                fontSize = 13.5.sp
+            ),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

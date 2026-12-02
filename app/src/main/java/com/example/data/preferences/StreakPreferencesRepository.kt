@@ -124,6 +124,9 @@ class StreakPreferencesRepository private constructor(context: Context) {
         private const val KEY_LISTEN_TRACK_PROGRESS_JSON = "key_listen_track_progress_json"
         private const val KEY_LISTEN_LAST_TRACK_JSON = "key_listen_last_track_json"
         private const val KEY_LOCAL_MUSIC_SORT_ORDER = "key_local_music_sort_order"
+        private const val KEY_LISTEN_MIN_DURATION_SECONDS = "key_listen_min_duration_seconds"
+        private const val KEY_LISTEN_EXCLUDED_FOLDERS = "key_listen_excluded_folders"
+        private const val KEY_LISTEN_MINI_PLAYER_CAPSULE = "key_listen_mini_player_capsule"
         private const val MAX_SAVED_AUDIO_PROGRESS_ENTRIES = 400
 
         // Hidden Vault & 365-Level XP Roadmap
@@ -1356,7 +1359,9 @@ class StreakPreferencesRepository private constructor(context: Context) {
               "oledBlack": ${isOledBlackEnabled()},
               "fullScreenMode": ${isFullScreenModeEnabled()},
               "autoResume": ${getAutoResumePlayback()},
-              "defaultSpeed": ${getDefaultPlaybackSpeed()}
+              "defaultSpeed": ${getDefaultPlaybackSpeed()},
+              "listenMinDurationSeconds": ${getListenMinDurationSeconds()},
+              "listenCapsuleMiniPlayer": ${isListenCapsuleMiniPlayerEnabled()}
             }
         """.trimIndent()
     }
@@ -1374,6 +1379,8 @@ class StreakPreferencesRepository private constructor(context: Context) {
             val rgb = jsonObject.optLong("rgbAccent", 0xFF00FFCCL)
             val oled = jsonObject.optBoolean("oledBlack", false)
             val fullScreen = jsonObject.optBoolean("fullScreenMode", false)
+            val minDur = jsonObject.optInt("listenMinDurationSeconds", getListenMinDurationSeconds()).coerceAtLeast(0)
+            val capsuleMini = jsonObject.optBoolean("listenCapsuleMiniPlayer", isListenCapsuleMiniPlayerEnabled())
 
             prefs.edit()
                 .putInt(KEY_STREAK_DAYS, streak)
@@ -1386,6 +1393,8 @@ class StreakPreferencesRepository private constructor(context: Context) {
                 .putLong(KEY_RGB_ACCENT, rgb)
                 .putBoolean(KEY_OLED_BLACK, oled)
                 .putBoolean(KEY_FULL_SCREEN_MODE, fullScreen)
+                .putInt(KEY_LISTEN_MIN_DURATION_SECONDS, minDur)
+                .putBoolean(KEY_LISTEN_MINI_PLAYER_CAPSULE, capsuleMini)
                 .apply()
             true
         } catch (_: Exception) {
@@ -2422,6 +2431,30 @@ class StreakPreferencesRepository private constructor(context: Context) {
 
     fun saveLocalMusicSortOrder(sortName: String) {
         prefs.edit().putString(KEY_LOCAL_MUSIC_SORT_ORDER, sortName).commit()
+    }
+
+    fun getListenMinDurationSeconds(): Int {
+        return prefs.getInt(KEY_LISTEN_MIN_DURATION_SECONDS, 0).coerceAtLeast(0)
+    }
+
+    fun setListenMinDurationSeconds(seconds: Int) {
+        prefs.edit().putInt(KEY_LISTEN_MIN_DURATION_SECONDS, seconds.coerceAtLeast(0)).apply()
+    }
+
+    fun getListenExcludedFolders(): Set<String> {
+        return prefs.getStringSet(KEY_LISTEN_EXCLUDED_FOLDERS, emptySet())?.toSet() ?: emptySet()
+    }
+
+    fun setListenExcludedFolders(folders: Set<String>) {
+        prefs.edit().putStringSet(KEY_LISTEN_EXCLUDED_FOLDERS, folders.toSet()).apply()
+    }
+
+    fun isListenCapsuleMiniPlayerEnabled(): Boolean {
+        return prefs.getBoolean(KEY_LISTEN_MINI_PLAYER_CAPSULE, false)
+    }
+
+    fun setListenCapsuleMiniPlayerEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_LISTEN_MINI_PLAYER_CAPSULE, enabled).apply()
     }
 
     fun getAllAudioTrackMetadataOverrides(): Map<String, AudioTrackMetadataOverride> {

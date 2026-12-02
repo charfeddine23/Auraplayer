@@ -313,7 +313,7 @@ fun SystemSettingsScreen(
                 icon = Icons.Outlined.PlayCircle,
                 titleEn = "Playback",
                 titleAr = "التشغيل",
-                keywords = "playback pip timer resume التشغيل العائم المؤقت",
+                keywords = "playback pip timer resume mini bar disc capsule التشغيل العائم المؤقت المصغر شريط",
                 sheet = ActiveSettingsSheet.PLAYBACK
             ),
             SettingsListItemSpec(
@@ -329,7 +329,7 @@ fun SystemSettingsScreen(
                 icon = Icons.Outlined.Brush,
                 titleEn = "Appearance",
                 titleAr = "المظهر",
-                keywords = "appearance theme dark light oled color المظهر الثيم ليلي نهاري",
+                keywords = "appearance theme dark light oled color mini bar المظهر الثيم ليلي نهاري المصغر",
                 sheet = ActiveSettingsSheet.APPEARANCE
             ),
             SettingsListItemSpec(
@@ -345,7 +345,7 @@ fun SystemSettingsScreen(
                 icon = Icons.Outlined.MusicNote,
                 titleEn = "Local Music",
                 titleAr = "الموسيقى المحلية",
-                keywords = "local music scan library audio الموسيقى المحلية فحص",
+                keywords = "local music scan library audio duration filter exclude folder whatsapp الموسيقى المحلية فحص فلتر مجلدات",
                 sheet = ActiveSettingsSheet.LOCAL_MUSIC
             ),
             SettingsListItemSpec(

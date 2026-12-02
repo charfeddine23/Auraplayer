@@ -84,6 +84,7 @@ fun ListenScreen(
     onBack: () -> Unit = {},
     onFullPlayerVisibilityChange: (Boolean) -> Unit = {},
     openFullPlayerTrigger: Int = 0,
+    isVideoMiniPipActive: Boolean = false,
     onDynamicBottomColorsChange: (background: Color, elevated: Color) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
@@ -113,6 +114,7 @@ fun ListenScreen(
     val isShuffleEnabled by playbackManager.isShuffleEnabled.collectAsStateWithLifecycle()
     val repeatMode by playbackManager.repeatMode.collectAsStateWithLifecycle()
     val isAutoplayInfinite by playbackManager.isAutoplayInfinite.collectAsStateWithLifecycle()
+    val isCapsuleMiniPlayerEnabled by playbackManager.isCapsuleMiniPlayerEnabled.collectAsStateWithLifecycle()
 
     // View & Modal States
     var showLocalMusicScreen by remember { mutableStateOf(false) }
@@ -544,8 +546,14 @@ fun ListenScreen(
             )
         }
 
-        // Circular Mini-Player trigger anchored above the app's bottom navigation bar
+        // Mini-Player trigger anchored above the app's bottom navigation bar (Capsule Bar or Floating Disc)
         val showMiniDiscOverlay = !showFullNowPlaying || (launchFromMiniDisc && !isMiniDiscHandedOff)
+        val miniPlayerProgress = if (currentDurationMs > 0f) {
+            (currentPositionMs / currentDurationMs).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        val useCapsuleMiniBar = isCapsuleMiniPlayerEnabled && !isVideoMiniPipActive && !showFullNowPlaying
         AnimatedVisibility(
             visible = showMiniDiscOverlay,
             enter = if (skipNextFullPlayerExitAnim) {
@@ -560,22 +568,28 @@ fun ListenScreen(
                 .fillMaxWidth()
                 .zIndex(if (showFullNowPlaying) 5f else 15f)
         ) {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.BottomEnd
-            ) {
+            if (useCapsuleMiniBar) {
                 Box(
-                    modifier = Modifier.padding(
-                        end = 16.dp,
-                        bottom = bottomDockPadding + 10.dp
-                    )
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 14.dp,
+                            end = 14.dp,
+                            bottom = bottomDockPadding + 10.dp
+                        ),
+                    contentAlignment = Alignment.BottomCenter
                 ) {
-                    FloatingMiniPlayerCircleButton(
+                    FloatingMiniPlayerCapsuleBar(
                         track = currentTrack,
                         isPlaying = isPlaying,
                         isArabic = isArabic,
-                        dockImpulseNonce = morphDockImpulseNonce,
+                        progress = miniPlayerProgress,
                         hasMultipleTracks = playlist.size > 1,
+                        onTogglePlayPause = { toggleCurrentPlayPause() },
+                        onSkipNext = {
+                            ensureNotificationPermissionPrompted()
+                            playbackManager.skipNext(isArabic)
+                        },
                         onSwipeNext = {
                             ensureNotificationPermissionPrompted()
                             playbackManager.skipNext(isArabic)
@@ -587,7 +601,7 @@ fun ListenScreen(
                         onOpenFullPlayer = {
                             if (!showFullNowPlaying) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                openFullNowPlayer(fromMiniDisc = true)
+                                openFullNowPlayer(fromMiniDisc = false)
                             }
                         },
                         modifier = Modifier.onGloballyPositioned { coords ->
@@ -599,6 +613,49 @@ fun ListenScreen(
                             }
                         }
                     )
+                }
+            } else {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = if (isVideoMiniPipActive) Alignment.BottomStart else Alignment.BottomEnd
+                ) {
+                    Box(
+                        modifier = Modifier.padding(
+                            start = if (isVideoMiniPipActive) 16.dp else 0.dp,
+                            end = if (isVideoMiniPipActive) 0.dp else 16.dp,
+                            bottom = bottomDockPadding + 10.dp
+                        )
+                    ) {
+                        FloatingMiniPlayerCircleButton(
+                            track = currentTrack,
+                            isPlaying = isPlaying,
+                            isArabic = isArabic,
+                            dockImpulseNonce = morphDockImpulseNonce,
+                            hasMultipleTracks = playlist.size > 1,
+                            onSwipeNext = {
+                                ensureNotificationPermissionPrompted()
+                                playbackManager.skipNext(isArabic)
+                            },
+                            onSwipePrevious = {
+                                ensureNotificationPermissionPrompted()
+                                playbackManager.skipPrevious(isArabic)
+                            },
+                            onOpenFullPlayer = {
+                                if (!showFullNowPlaying) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    openFullNowPlayer(fromMiniDisc = true)
+                                }
+                            },
+                            modifier = Modifier.onGloballyPositioned { coords ->
+                                if (!showFullNowPlaying) {
+                                    val bounds = coords.boundsInRoot()
+                                    if (bounds.width > 10f && bounds.height > 10f) {
+                                        miniPlayerCenterInRoot = bounds.center
+                                    }
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -764,6 +821,7 @@ fun ListenScreen(
                 shadowElevation = 8.dp,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
+                    .zIndex(45f)
                     .stableStatusBarsPadding()
                     .padding(start = 24.dp, top = 16.dp, end = 24.dp)
             ) {

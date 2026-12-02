@@ -304,6 +304,23 @@ internal fun ListenNowPlayingOverlay(
     var isMorphCollapsing by remember(openSessionId) { mutableStateOf(false) }
     var isSwipeCommitAnimating by remember(openSessionId) { mutableStateOf(false) }
 
+    LaunchedEffect(currentTrack.id) {
+        if (isSwipeCommitAnimating) {
+            trackSwipeOffsetX.snapTo(0f)
+            isSwipeCommitAnimating = false
+        }
+    }
+
+    LaunchedEffect(isSwipeCommitAnimating) {
+        if (isSwipeCommitAnimating) {
+            kotlinx.coroutines.delay(280L)
+            if (isSwipeCommitAnimating) {
+                trackSwipeOffsetX.snapTo(0f)
+                isSwipeCommitAnimating = false
+            }
+        }
+    }
+
     LaunchedEffect(openSessionId, entryFromMiniDisc) {
         dragOffsetY.snapTo(0f)
         trackSwipeOffsetX.snapTo(0f)
@@ -675,8 +692,6 @@ internal fun ListenNowPlayingOverlay(
                         } else {
                             latestOnSkipPrevious()
                         }
-                        trackSwipeOffsetX.snapTo(0f)
-                        isSwipeCommitAnimating = false
                     }
                 } else {
                     scope.launch {
@@ -761,8 +776,6 @@ internal fun ListenNowPlayingOverlay(
                             animationSpec = tween(durationMillis = 200, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
                         )
                         if (commitNext) latestOnSkipNext() else latestOnSkipPrevious()
-                        trackSwipeOffsetX.snapTo(0f)
-                        isSwipeCommitAnimating = false
                     }
                 } else {
                     scope.launch {

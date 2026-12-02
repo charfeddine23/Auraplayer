@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -118,7 +120,7 @@ internal enum class ActiveSettingsSheet {
     LANGUAGE
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsDetailSheetHost(
     activeSheet: ActiveSettingsSheet,
@@ -457,6 +459,7 @@ internal fun SettingsDetailSheetHost(
 
                 ActiveSettingsSheet.PLAYBACK -> {
                     val sleepMinutes by listenManager.sleepTimerMinutes.collectAsState()
+                    val isCapsuleMiniPlayer by listenManager.isCapsuleMiniPlayerEnabled.collectAsState()
                     SheetHeader(
                         icon = Icons.Outlined.PlayCircle,
                         title = if (isArabic) "إعدادات التشغيل" else "Playback",
@@ -469,6 +472,19 @@ internal fun SettingsDetailSheetHost(
                         border = BorderStroke(0.7.dp, dividerColor)
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            SheetSwitchRow(
+                                icon = Icons.Outlined.MusicNote,
+                                title = if (isArabic) "شريط المشغل المصغر العائم" else "Floating mini-player bar",
+                                subtitle = if (isArabic) "استبدال القرص العائم بشريط تحكم أنيق أسفل الشاشة" else "Use a sleek control bar instead of the floating disc",
+                                checked = isCapsuleMiniPlayer,
+                                rowModifier = Modifier.testTag("capsule_mini_player_row"),
+                                switchModifier = Modifier.testTag("capsule_mini_player_switch"),
+                                onCheckedChange = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    listenManager.setCapsuleMiniPlayerEnabled(it)
+                                }
+                            )
+                            HorizontalDivider(thickness = 0.6.dp, color = dividerColor)
                             SheetSwitchRow(
                                 icon = Icons.Outlined.PlayCircle,
                                 title = if (isArabic) "الاستئناف التلقائي" else "Auto-resume playback",
@@ -702,6 +718,20 @@ internal fun SettingsDetailSheetHost(
 
                             HorizontalDivider(thickness = 0.6.dp, color = dividerColor)
 
+                            val isCapsuleMini by listenManager.isCapsuleMiniPlayerEnabled.collectAsState()
+                            SheetSwitchRow(
+                                icon = Icons.Outlined.MusicNote,
+                                title = if (isArabic) "شريط المشغل المصغر العائم" else "Floating mini-player bar",
+                                subtitle = if (isArabic) "استبدال القرص العائم بشريط تحكم أنيق" else "Sleek control capsule above navigation bar",
+                                checked = isCapsuleMini,
+                                onCheckedChange = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    listenManager.setCapsuleMiniPlayerEnabled(it)
+                                }
+                            )
+
+                            HorizontalDivider(thickness = 0.6.dp, color = dividerColor)
+
                             Text(
                                 text = if (isArabic) "لون التركيز (RGB Accent)" else "Accent color",
                                 style = MaterialTheme.typography.labelMedium.copy(color = aura.textSecondary, fontWeight = FontWeight.SemiBold)
@@ -872,7 +902,18 @@ internal fun SettingsDetailSheetHost(
 
                 ActiveSettingsSheet.LOCAL_MUSIC -> {
                     val tracks by listenManager.playlist.collectAsState()
+                    val minDurationSec by listenManager.minDurationSeconds.collectAsState()
+                    val excludedFolders by listenManager.excludedFolders.collectAsState()
+                    val detectedFolders by listenManager.detectedDeviceFolders.collectAsState()
                     val deviceCount = remember(tracks) { tracks.count { it.isFromDevice } }
+                    val candidateFolders = remember(detectedFolders, excludedFolders) {
+                        (listOf("WhatsApp Audio", "WhatsApp Voice Notes", "Recordings") +
+                            detectedFolders +
+                            excludedFolders.toList())
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinctBy { it.lowercase() }
+                    }
                     SheetHeader(
                         icon = Icons.Outlined.MusicNote,
                         title = if (isArabic) "الموسيقى المحلية" else "Local Music",
@@ -908,6 +949,120 @@ internal fun SettingsDetailSheetHost(
                                     onNavigateToListen()
                                 }
                             )
+                        }
+                    }
+
+                    // Duration Filter & Folder Exclusions Card
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = cardBg,
+                        border = BorderStroke(0.7.dp, dividerColor)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = if (isArabic) "تجاهل المقاطع القصيرة (الحد الأدنى للمدة)" else "Ignore short clips (minimum duration)",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = aura.textSecondary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(
+                                    0 to (if (isArabic) "الكل" else "All"),
+                                    15 to (if (isArabic) "15ث+" else "15s+"),
+                                    30 to (if (isArabic) "30ث+" else "30s+"),
+                                    60 to (if (isArabic) "60ث+" else "60s+")
+                                ).forEach { (sec, label) ->
+                                    val selected = minDurationSec == sec
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (selected) Color(0xFF30D158).copy(alpha = 0.20f) else (if (aura.isDark) Color(0xFF28282D) else aura.surfaceSubtle),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (selected) Color(0xFF30D158) else dividerColor
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 42.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                listenManager.setMinDurationFilterSeconds(sec, isArabic)
+                                            }
+                                            .testTag("local_music_min_dur_$sec")
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    color = if (selected) Color(0xFF30D158) else aura.textPrimary,
+                                                    fontWeight = FontWeight.SemiBold
+                                                ),
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(thickness = 0.6.dp, color = dividerColor)
+
+                            Text(
+                                text = if (isArabic) "استبعاد مجلدات من المكتبة (اضغط للاستبعاد)" else "Exclude folders from library (tap to hide)",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = aura.textSecondary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                candidateFolders.forEach { folder ->
+                                    val isExcluded = excludedFolders.any { it.equals(folder, ignoreCase = true) }
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = if (isExcluded) aura.accentDanger.copy(alpha = 0.18f) else (if (aura.isDark) Color(0xFF28282D) else aura.surfaceSubtle),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isExcluded) aura.accentDanger.copy(alpha = 0.7f) else dividerColor
+                                        ),
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 38.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                listenManager.toggleExcludedFolder(folder, isArabic)
+                                            }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = if (isExcluded) "✕ $folder" else folder,
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    color = if (isExcluded) aura.accentDanger else aura.textPrimary,
+                                                    fontWeight = if (isExcluded) FontWeight.Bold else FontWeight.Medium
+                                                ),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -63,6 +63,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -103,6 +104,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -807,10 +809,10 @@ fun VideoPulseApp(
             isKeyWorkshopsOpen -> isKeyWorkshopsOpen = false
             isRoadmapOpen -> isRoadmapOpen = false
             isVaultOpen -> isVaultOpen = false
-            isSystemSettingsOpen -> isSystemSettingsOpen = false
+            isEditingProfile -> isEditingProfile = false
             isStatisticsOpen -> isStatisticsOpen = false
             isShieldFarmingOpen -> isShieldFarmingOpen = false
-            isEditingProfile -> isEditingProfile = false
+            isSystemSettingsOpen -> isSystemSettingsOpen = false
             tabBackStack.size > 1 -> tabBackStack.removeAt(tabBackStack.lastIndex)
         }
     }
@@ -976,6 +978,7 @@ fun VideoPulseApp(
                                         isListenFullPlayerOpen = isOpen
                                     },
                                     openFullPlayerTrigger = openListenPlayerTrigger,
+                                    isVideoMiniPipActive = activePlayerMedia != null && isPlayerInMiniPip && !isInSystemPipMode,
                                     onDynamicBottomColorsChange = { bg, elevated ->
                                         listenDynamicBg = bg
                                         listenDynamicElevated = elevated
@@ -1142,7 +1145,42 @@ fun VideoPulseApp(
             )
         }
 
-        // Edit Profile Screen Overlay
+        // System Settings Screen Overlay (opened from My Space System Settings card)
+        AnimatedVisibility(
+            visible = isSystemSettingsOpen,
+            enter = overlayEnterSpec,
+            exit = overlayExitSpec
+        ) {
+            SystemSettingsScreen(
+                streakViewModel = streakViewModel,
+                currentThemeMode = currentThemeMode,
+                onThemeModeChange = onThemeModeChange,
+                currentLanguage = currentLanguage,
+                onLanguageChange = onLanguageChange,
+                onBack = {
+                    isSystemSettingsOpen = false
+                },
+                isArabic = isArabic,
+                onOpenEditProfile = {
+                    isEditingProfile = true
+                },
+                onOpenStatistics = {
+                    isStatisticsOpen = true
+                },
+                onOpenRoadmap = {
+                    isRoadmapOpen = true
+                },
+                onCheckForUpdates = onCheckForUpdates,
+                isCheckingForUpdates = isCheckingForUpdates,
+                onNavigateToListen = {
+                    isSystemSettingsOpen = false
+                    tabBackStack.remove(NavDestination.LISTEN)
+                    tabBackStack.add(NavDestination.LISTEN)
+                }
+            )
+        }
+
+        // Edit Profile Screen Overlay (renders above SystemSettingsScreen so Back returns cleanly to Settings)
         AnimatedVisibility(
             visible = isEditingProfile,
             enter = overlayEnterSpec,
@@ -1172,7 +1210,7 @@ fun VideoPulseApp(
             )
         }
 
-        // Statistics Screen Overlay (opened from Profile Statistics tile)
+        // Statistics Screen Overlay (opened from Profile Statistics tile or Settings)
         AnimatedVisibility(
             visible = isStatisticsOpen,
             enter = overlayEnterSpec,
@@ -1184,43 +1222,6 @@ fun VideoPulseApp(
                     isStatisticsOpen = false
                 },
                 isArabic = isArabic
-            )
-        }
-
-        // System Settings Screen Overlay (opened from My Space System Settings card)
-        AnimatedVisibility(
-            visible = isSystemSettingsOpen,
-            enter = overlayEnterSpec,
-            exit = overlayExitSpec
-        ) {
-            SystemSettingsScreen(
-                streakViewModel = streakViewModel,
-                currentThemeMode = currentThemeMode,
-                onThemeModeChange = onThemeModeChange,
-                currentLanguage = currentLanguage,
-                onLanguageChange = onLanguageChange,
-                onBack = {
-                    isSystemSettingsOpen = false
-                },
-                isArabic = isArabic,
-                onOpenEditProfile = {
-                    isSystemSettingsOpen = false
-                    isEditingProfile = true
-                },
-                onOpenStatistics = {
-                    isSystemSettingsOpen = false
-                    isStatisticsOpen = true
-                },
-                onOpenRoadmap = {
-                    isRoadmapOpen = true
-                },
-                onCheckForUpdates = onCheckForUpdates,
-                isCheckingForUpdates = isCheckingForUpdates,
-                onNavigateToListen = {
-                    isSystemSettingsOpen = false
-                    tabBackStack.remove(NavDestination.LISTEN)
-                    tabBackStack.add(NavDestination.LISTEN)
-                }
             )
         }
 
@@ -1401,12 +1402,27 @@ fun VideoPulseApp(
             val bannerPercent = if (isGithubBanner) githubDownloadState.progressPercent else playUpdateState.progressPercent
             val bannerTotalBytes = if (isGithubBanner) githubDownloadState.totalBytesToDownload else playUpdateState.totalBytesToDownload
 
-            val bannerTopPadding = if (activeThemeTrial != null) 46.dp else 8.dp
+            val hasTopFloatingHeader = isSystemSettingsOpen ||
+                isStatisticsOpen ||
+                isEditingProfile ||
+                isShieldFarmingOpen ||
+                isRoadmapOpen ||
+                isVaultOpen ||
+                isFlameShieldLabsOpen ||
+                isKeyWorkshopsOpen ||
+                currentDestination == NavDestination.LISTEN
+            val bannerTopPadding = when {
+                activeThemeTrial != null && hasTopFloatingHeader -> 62.dp
+                activeThemeTrial != null -> 46.dp
+                hasTopFloatingHeader -> 60.dp
+                else -> 8.dp
+            }
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
                     .padding(top = bannerTopPadding, start = 16.dp, end = 16.dp)
+                    .widthIn(max = 560.dp)
                     .fillMaxWidth()
                     .clickable(enabled = isGithubBanner && availableUpdate != null) {
                         showUpdateDialog = true
@@ -1573,7 +1589,8 @@ fun VideoPulseApp(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(top = 6.dp),
+                    .padding(top = 6.dp, start = 72.dp, end = 72.dp)
+                    .widthIn(max = 248.dp),
                 shape = RoundedCornerShape(50),
                 color = aura.surfaceElevated.copy(alpha = 0.92f),
                 border = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.55f)),
@@ -1593,7 +1610,8 @@ fun VideoPulseApp(
                         color = aura.textPrimary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

@@ -167,6 +167,20 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
     private val _isAutoplayInfinite = MutableStateFlow(true)
     val isAutoplayInfinite: StateFlow<Boolean> = _isAutoplayInfinite.asStateFlow()
 
+    private val _minDurationSeconds = MutableStateFlow(prefsRepo.getListenMinDurationSeconds())
+    val minDurationSeconds: StateFlow<Int> = _minDurationSeconds.asStateFlow()
+
+    private val _excludedFolders = MutableStateFlow(prefsRepo.getListenExcludedFolders())
+    val excludedFolders: StateFlow<Set<String>> = _excludedFolders.asStateFlow()
+
+    private val _detectedDeviceFolders = MutableStateFlow<List<String>>(emptyList())
+    val detectedDeviceFolders: StateFlow<List<String>> = _detectedDeviceFolders.asStateFlow()
+
+    private val _isCapsuleMiniPlayerEnabled = MutableStateFlow(prefsRepo.isListenCapsuleMiniPlayerEnabled())
+    val isCapsuleMiniPlayerEnabled: StateFlow<Boolean> = _isCapsuleMiniPlayerEnabled.asStateFlow()
+
+    private var lastRawDeviceTracks: List<LocalAudioTrack> = emptyList()
+
     private val artworkBytesCache = object : LruCache<String, ByteArray>(8 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ByteArray): Int = value.size
     }
@@ -566,16 +580,99 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
         return list.getOrElse(_currentTrackIndex.value) { starterTracks[0] }
     }
 
+    private fun filterDeviceAudioTracks(rawTracks: List<LocalAudioTrack>): List<LocalAudioTrack> {
+        val detectedFolders = rawTracks
+            .mapNotNull { it.folderName.trim().takeIf { name -> name.isNotEmpty() } }
+            .distinct()
+            .sorted()
+        _detectedDeviceFolders.value = detectedFolders
+
+        val minDur = _minDurationSeconds.value
+        val excludedLower = _excludedFolders.value
+            .map { it.trim().lowercase(Locale.ROOT) }
+            .filter { it.isNotEmpty() }
+
+        return rawTracks.filter { track ->
+            val durationOk = track.durationSeconds >= minDur
+            val folderLower = track.folderName.trim().lowercase(Locale.ROOT)
+            val folderOk = excludedLower.none { ex ->
+                folderLower == ex || folderLower.contains(ex)
+            }
+            durationOk && folderOk
+        }
+    }
+
+    fun setCapsuleMiniPlayerEnabled(enabled: Boolean) {
+        prefsRepo.setListenCapsuleMiniPlayerEnabled(enabled)
+        _isCapsuleMiniPlayerEnabled.value = enabled
+    }
+
+    fun setMinDurationFilterSeconds(seconds: Int, isArabic: Boolean = false) {
+        val safeSec = seconds.coerceAtLeast(0)
+        prefsRepo.setListenMinDurationSeconds(safeSec)
+        _minDurationSeconds.value = safeSec
+        applyUpdatedDeviceFilters(isArabic)
+    }
+
+    fun toggleExcludedFolder(folderName: String, isArabic: Boolean = false) {
+        val trimmed = folderName.trim()
+        if (trimmed.isEmpty()) return
+        val updated = _excludedFolders.value.toMutableSet()
+        val existingMatch = updated.firstOrNull { it.equals(trimmed, ignoreCase = true) }
+        if (existingMatch != null) {
+            updated.remove(existingMatch)
+        } else {
+            updated.add(trimmed)
+        }
+        prefsRepo.setListenExcludedFolders(updated)
+        _excludedFolders.value = updated
+        applyUpdatedDeviceFilters(isArabic)
+    }
+
+    private fun applyUpdatedDeviceFilters(isArabic: Boolean) {
+        if (lastRawDeviceTracks.isEmpty()) {
+            if (LocalMediaScanner.hasStorageOrAudioPermission(appContext)) {
+                scanDeviceAudios(isArabic)
+            }
+            return
+        }
+        val filtered = filterDeviceAudioTracks(lastRawDeviceTracks)
+        val activeTrack = getCurrentTrack()
+        val activeIsPlaying = _isPlaying.value
+        val nonDeviceCustom = _playlist.value.filter { !it.isFromDevice && it.id !in starterTracks.map { st -> st.id } }
+
+        val updatedList = buildList {
+            if (_hasSelectedTrackForSession.value && activeIsPlaying &&
+                filtered.none { it.id == activeTrack.id } &&
+                nonDeviceCustom.none { it.id == activeTrack.id }
+            ) {
+                add(activeTrack)
+            }
+            addAll(nonDeviceCustom)
+            addAll(filtered)
+        }.ifEmpty { starterTracks }
+
+        _playlist.value = updatedList
+        val newIdx = updatedList.indexOfFirst { it.id == activeTrack.id }
+        _currentTrackIndex.value = if (newIdx >= 0) newIdx else 0
+        showMessage(
+            if (isArabic) "تم تحديث المكتبة (${filtered.size} أغنية)"
+            else "Library updated (${filtered.size} tracks)"
+        )
+    }
+
     fun autoScanDeviceAudiosIfPermitted() {
         if (hasAutoScannedOnInit) return
         if (!LocalMediaScanner.hasStorageOrAudioPermission(appContext)) return
         hasAutoScannedOnInit = true
         scope.launch {
-            val deviceAudios = withContext(Dispatchers.IO) {
+            val rawAudios = withContext(Dispatchers.IO) {
                 val scanned = LocalMediaScanner.scanDeviceAudios(appContext)
                 val withCovers = OnlineSongCoverFetcher.applyCachedCovers(appContext, scanned)
                 prefsRepo.applyTrackMetadataOverrides(withCovers)
             }
+            lastRawDeviceTracks = rawAudios
+            val deviceAudios = filterDeviceAudioTracks(rawAudios)
             if (deviceAudios.isNotEmpty()) {
                 val activeTrack = getCurrentTrack()
                 val matchIdx = deviceAudios.indexOfFirst { candidate ->
@@ -604,21 +701,21 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
 
     fun scanDeviceAudios(isArabic: Boolean) {
         scope.launch {
-            val deviceAudios = withContext(Dispatchers.IO) {
+            val rawAudios = withContext(Dispatchers.IO) {
                 val scanned = LocalMediaScanner.scanDeviceAudios(appContext)
                 val withCovers = OnlineSongCoverFetcher.applyCachedCovers(appContext, scanned)
                 prefsRepo.applyTrackMetadataOverrides(withCovers)
             }
+            lastRawDeviceTracks = rawAudios
+            val deviceAudios = filterDeviceAudioTracks(rawAudios)
             if (deviceAudios.isNotEmpty()) {
                 val current = _playlist.value
-                val existingIds = current.map { it.id }.toSet()
-                val newlyFound = deviceAudios.filter { it.id !in existingIds }
                 val activeTrack = getCurrentTrack()
-                val updatedList = when {
-                    !current.any { it.isFromDevice } && !_hasSelectedTrackForSession.value -> deviceAudios
-                    newlyFound.isNotEmpty() -> newlyFound + current
-                    else -> current
-                }
+                val customPicked = current.filter { !it.isFromDevice && it.id !in starterTracks.map { st -> st.id } }
+                val updatedList = buildList {
+                    addAll(customPicked)
+                    addAll(deviceAudios)
+                }.distinctBy { it.id }
                 _playlist.value = updatedList
                 val updatedIdx = updatedList.indexOfFirst { it.id == activeTrack.id }
                 if (updatedIdx >= 0) {
@@ -630,8 +727,8 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
                 )
             } else {
                 showMessage(
-                    if (isArabic) "لم يتم العثور على ملفات صوتية في التخزين"
-                    else "No audio files found in storage"
+                    if (isArabic) "لم يتم العثور على ملفات صوتية مطابقة للفلتر"
+                    else "No audio files matched your filters"
                 )
             }
         }

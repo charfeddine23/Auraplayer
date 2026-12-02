@@ -1462,6 +1462,33 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
         )
     }
 
+    fun toggleBatchDownloaded(trackIds: List<String>, saveAll: Boolean, isArabic: Boolean) {
+        if (trackIds.isEmpty()) return
+        var latest = _downloadedIds.value
+        trackIds.forEach { id ->
+            latest = prefsRepo.toggleListenDownloaded(id, forceSaved = saveAll)
+        }
+        _downloadedIds.value = latest
+        showMessage(
+            if (saveAll) {
+                if (isArabic) "تم حفظ جميع المقاطع في التنزيلات" else "Saved all tracks to Downloads"
+            } else {
+                if (isArabic) "تمت إزالة المقاطع من التنزيلات" else "Removed tracks from Downloads"
+            }
+        )
+    }
+
+    fun removeFromHistory(trackId: String, isArabic: Boolean) {
+        _historyIds.value = prefsRepo.removeListenHistoryId(trackId)
+        showMessage(if (isArabic) "تمت الإزالة من السجل" else "Removed from history")
+    }
+
+    fun clearHistory(isArabic: Boolean) {
+        prefsRepo.clearListenHistory()
+        _historyIds.value = emptyList()
+        showMessage(if (isArabic) "تم مسح سجل الاستماع" else "Listening history cleared")
+    }
+
     fun saveUserPlaylists(updated: List<UserAudioPlaylist>) {
         _userPlaylists.value = updated
         prefsRepo.saveUserAudioPlaylists(updated)

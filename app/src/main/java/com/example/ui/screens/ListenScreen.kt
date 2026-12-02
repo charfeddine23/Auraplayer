@@ -116,6 +116,8 @@ fun ListenScreen(
 
     // View & Modal States
     var showLocalMusicScreen by remember { mutableStateOf(false) }
+    var showHistoryScreen by remember { mutableStateOf(false) }
+    var targetActionTrack by remember { mutableStateOf<LocalAudioTrack?>(null) }
     var showFullNowPlaying by remember { mutableStateOf(false) }
     var miniPlayerCenterInRoot by remember { mutableStateOf<Offset?>(null) }
     var skipNextFullPlayerExitAnim by remember { mutableStateOf(false) }
@@ -347,7 +349,7 @@ fun ListenScreen(
                     onBack = onBack,
                     onHistoryClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        activeCollectionSheet = LibraryCollectionSheetType.HISTORY
+                        showHistoryScreen = true
                     },
                     onProfileClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -465,6 +467,73 @@ fun ListenScreen(
                 activeCoverBitmap = currentCoverBitmap,
                 albumPalette = albumPalette,
                 isPlaying = isPlaying,
+                onMissingCoverResolve = { missingTrack ->
+                    playbackManager.ensureHighResCoverForTrack(
+                        track = missingTrack,
+                        forceRefresh = false,
+                        isArabic = isArabic
+                    )
+                }
+            )
+        }
+
+        // Full-Screen Listening History Screen (opened from Library History button)
+        AnimatedVisibility(
+            visible = showHistoryScreen,
+            enter = fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)),
+            exit = fadeOut(animationSpec = tween(180))
+        ) {
+            ListenHistoryScreen(
+                isArabic = isArabic,
+                tracks = historyTracks,
+                currentTrackId = if (hasSelectedTrackForSession) currentTrack.id else "",
+                isPlaying = isPlaying,
+                downloadedIds = downloadedIds,
+                favoriteIds = favoriteIds,
+                onBack = { showHistoryScreen = false },
+                onPlayTrack = { track ->
+                    handleTrackTap(track)
+                },
+                onShufflePlay = { candidateTracks ->
+                    if (candidateTracks.isNotEmpty()) {
+                        val picked = candidateTracks.random()
+                        playTrackObject(picked)
+                    }
+                },
+                onToggleDownload = { track ->
+                    playbackManager.toggleDownloaded(track.id, isArabic)
+                },
+                onToggleBatchDownload = { candidateTracks, saveAll ->
+                    playbackManager.toggleBatchDownloaded(
+                        trackIds = candidateTracks.map { it.id },
+                        saveAll = saveAll,
+                        isArabic = isArabic
+                    )
+                },
+                onQueueNext = { track ->
+                    playbackManager.queueTrackNext(track, isArabic)
+                },
+                onAddToQueue = { track ->
+                    playbackManager.appendToQueue(track, isArabic)
+                },
+                onAddToPlaylist = { track ->
+                    targetActionTrack = track
+                    showAddToPlaylistSheet = true
+                },
+                onToggleFavorite = { track ->
+                    playbackManager.toggleFavorite(track.id, isArabic)
+                },
+                onEditMetadata = { track ->
+                    targetActionTrack = track
+                    showEditMetadataSheet = true
+                },
+                onRemoveFromHistory = { track ->
+                    playbackManager.removeFromHistory(track.id, isArabic)
+                },
+                onClearAllHistory = {
+                    playbackManager.clearHistory(isArabic)
+                },
+                onOpenProfileStudio = { showProfileStudioSheet = true },
                 onMissingCoverResolve = { missingTrack ->
                     playbackManager.ensureHighResCoverForTrack(
                         track = missingTrack,
@@ -881,23 +950,27 @@ fun ListenScreen(
         }
 
         if (showEditMetadataSheet) {
+            val editTarget = targetActionTrack ?: currentTrack
             EditSongMetadataSheet(
                 isArabic = isArabic,
-                track = currentTrack,
-                onDismiss = { showEditMetadataSheet = false },
+                track = editTarget,
+                onDismiss = {
+                    showEditMetadataSheet = false
+                    targetActionTrack = null
+                },
                 onDownloadHdCover = {
                     playbackManager.ensureHighResCoverForTrack(
-                        track = currentTrack,
+                        track = editTarget,
                         forceRefresh = true,
                         isArabic = isArabic
                     )
                 },
                 onResetMetadata = {
-                    playbackManager.resetTrackMetadata(currentTrack, isArabic)
+                    playbackManager.resetTrackMetadata(editTarget, isArabic)
                 },
                 onSaveMetadata = { newTitle, newArtist, newAlbum, pickedCoverUri ->
                     playbackManager.updateTrackMetadata(
-                        track = currentTrack,
+                        track = editTarget,
                         newTitle = newTitle,
                         newArtist = newArtist,
                         newAlbum = newAlbum,
@@ -909,16 +982,20 @@ fun ListenScreen(
         }
 
         if (showAddToPlaylistSheet) {
+            val playlistTarget = targetActionTrack ?: currentTrack
             AddTrackToPlaylistSheet(
                 isArabic = isArabic,
-                track = currentTrack,
+                track = playlistTarget,
                 playlists = userPlaylists,
-                onDismiss = { showAddToPlaylistSheet = false },
+                onDismiss = {
+                    showAddToPlaylistSheet = false
+                    targetActionTrack = null
+                },
                 onSelectPlaylist = { targetPlaylist ->
-                    if (!targetPlaylist.trackIds.contains(currentTrack.id)) {
+                    if (!targetPlaylist.trackIds.contains(playlistTarget.id)) {
                         val updated = userPlaylists.map { pl ->
                             if (pl.id == targetPlaylist.id) {
-                                pl.copy(trackIds = pl.trackIds + currentTrack.id)
+                                pl.copy(trackIds = pl.trackIds + playlistTarget.id)
                             } else pl
                         }
                         playbackManager.saveUserPlaylists(updated)
@@ -934,7 +1011,7 @@ fun ListenScreen(
                     }
                 },
                 onCreateNewPlaylist = {
-                    createPlaylistPreselectedTrackId = currentTrack.id
+                    createPlaylistPreselectedTrackId = playlistTarget.id
                     showCreatePlaylistDialog = true
                 }
             )

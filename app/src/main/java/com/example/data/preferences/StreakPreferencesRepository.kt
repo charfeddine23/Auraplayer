@@ -2186,6 +2186,18 @@ class StreakPreferencesRepository private constructor(context: Context) {
         }
     }
 
+    fun removeListenHistoryId(trackId: String): List<String> {
+        val updated = getListenHistoryIds().filterNot { it == trackId }
+        val arr = org.json.JSONArray()
+        updated.forEach { arr.put(it) }
+        prefs.edit().putString(KEY_LISTEN_HISTORY_JSON, arr.toString()).apply()
+        return updated
+    }
+
+    fun clearListenHistory() {
+        prefs.edit().putString(KEY_LISTEN_HISTORY_JSON, "[]").apply()
+    }
+
     fun getListenFavoriteIds(): Set<String> {
         return prefs.getStringSet(KEY_LISTEN_FAVORITE_IDS, emptySet())?.toSet() ?: emptySet()
     }

@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.videopulse.vstrm"
     minSdk = 24
     targetSdk = 36
-    versionCode = 115
-    versionName = "1.1.104"
+    versionCode = 116
+    versionName = "1.1.105"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

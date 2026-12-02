@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
@@ -662,45 +663,146 @@ fun PulseAuraMimicSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Daily 5-Minute Goal Progress
-            val curMin = uiState.dailyWatchSeconds / 60
-            val curSec = uiState.dailyWatchSeconds % 60
+            // Daily Goal Progress (5m Watch OR 60m Listen)
+            val watchMin = uiState.dailyWatchSeconds / 60
+            val watchSec = uiState.dailyWatchSeconds % 60
+            val listenMin = uiState.dailyListenSeconds / 60
+            val listenSec = uiState.dailyListenSeconds % 60
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 color = aura.surfaceCard,
                 border = BorderStroke(1.dp, aura.borderSubtle)
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (isArabic) "هدف المشاهدة اليومي (5 دقائق)" else "Daily 5-Min Watch Goal",
+                            text = if (isArabic) "الهدف اليومي (أحد الشرطين)" else "Daily Goal (Complete 1 of 2)",
                             style = MaterialTheme.typography.labelLarge.copy(
                                 color = aura.textPrimary,
                                 fontWeight = FontWeight.Bold
                             )
                         )
                         Text(
-                            text = String.format(Locale.US, "%02d:%02d / 05:00", curMin, curSec),
+                            text = if (uiState.isGoalCompletedToday) {
+                                if (isArabic) "مكتمل ✓" else "DONE ✓"
+                            } else {
+                                "${(uiState.dailyProgress * 100).toInt()}%"
+                            },
                             style = MaterialTheme.typography.labelMedium.copy(
-                                color = aura.accentCyan,
+                                color = if (uiState.isGoalCompletedToday) aura.accentEmerald else aura.accentCyan,
                                 fontWeight = FontWeight.ExtraBold
                             )
                         )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LinearProgressIndicator(
-                        progress = { uiState.dailyProgress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(CircleShape),
-                        color = if (uiState.isGoalCompletedToday) aura.accentEmerald else aura.accentFlame,
-                        trackColor = aura.progressTrack
+
+                    // Condition 1: 5m Watch
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = null,
+                                    tint = if (uiState.isWatchGoalCompleted) aura.accentEmerald else aura.accentCyan,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = if (isArabic) "مشاهدة لمدة 5 دقائق" else "Watch for 5 minutes",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = aura.textPrimary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp
+                                    )
+                                )
+                            }
+                            Text(
+                                text = String.format(Locale.US, "%02d:%02d / 05:00", watchMin, watchSec),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = if (uiState.isWatchGoalCompleted) aura.accentEmerald else aura.accentCyan,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { uiState.watchProgress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(CircleShape),
+                            color = if (uiState.isWatchGoalCompleted) aura.accentEmerald else aura.accentCyan,
+                            trackColor = aura.progressTrack
+                        )
+                    }
+
+                    // Condition 2: 60m Listen
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Headphones,
+                                    contentDescription = null,
+                                    tint = if (uiState.isListenGoalCompleted) aura.accentEmerald else aura.accentFlame,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = if (isArabic) "أو الاستماع للأغاني 60 دقيقة" else "Or listen to songs 60 minutes",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = aura.textPrimary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp
+                                    )
+                                )
+                            }
+                            Text(
+                                text = String.format(Locale.US, "%02d:%02d / 60:00", listenMin, listenSec),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = if (uiState.isListenGoalCompleted) aura.accentEmerald else aura.accentFlame,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { uiState.listenProgress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(CircleShape),
+                            color = if (uiState.isListenGoalCompleted) aura.accentEmerald else aura.accentFlame,
+                            trackColor = aura.progressTrack
+                        )
+                    }
+
+                    Text(
+                        text = if (isArabic) {
+                            "يكفي إتمام شرط واحد فقط لإضافة يوم جديد إلى عداد السلسلة (Streak)."
+                        } else {
+                            "Completing just one condition adds a new day to your Streak."
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = aura.textSecondary,
+                            fontSize = 10.5.sp
+                        )
                     )
                 }
             }

@@ -67,6 +67,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -111,6 +113,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import kotlin.math.roundToInt
 
 internal enum class LibraryCollectionSheetType {
     HISTORY,
@@ -1348,10 +1351,14 @@ internal fun EqualizerBottomSheet(
     eqBands: MutableList<Float>,
     isSpatialAudioEnabled: Boolean,
     bassBoostPercent: Int,
+    isCrossfadeEnabled: Boolean,
+    crossfadeDurationSeconds: Int,
     onDismiss: () -> Unit,
     onSelectPreset: (String) -> Unit,
     onToggleSpatialAudio: (Boolean) -> Unit,
-    onBassBoostChange: (Int) -> Unit
+    onBassBoostChange: (Int) -> Unit,
+    onToggleCrossfade: (Boolean) -> Unit,
+    onCrossfadeDurationChange: (Int) -> Unit
 ) {
     val aura = MaterialTheme.aura
     val haptic = LocalHapticFeedback.current
@@ -1535,6 +1542,114 @@ internal fun EqualizerBottomSheet(
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
+
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(thickness = 0.7.dp, color = aura.borderMuted)
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = if (isArabic) "التلاشي المتداخل (Crossfade)" else "Crossfade Playback",
+                        style = MaterialTheme.typography.bodyMedium.copy(color = aura.textPrimary, fontWeight = FontWeight.Bold)
+                    )
+                    Text(
+                        text = if (isArabic) "دمج نهاية الأغنية تدريجياً مع بداية الأغنية التالية" else "Smoothly blend the end of a song into the next",
+                        style = MaterialTheme.typography.bodySmall.copy(color = aura.textSecondary, fontSize = 11.sp)
+                    )
+                }
+                Switch(
+                    checked = isCrossfadeEnabled,
+                    onCheckedChange = { enabled ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleCrossfade(enabled)
+                    },
+                    modifier = Modifier.testTag("player_crossfade_switch"),
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = aura.accentCyan
+                    )
+                )
+            }
+
+            AnimatedVisibility(visible = isCrossfadeEnabled) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (isArabic) "مدة التلاشي المتداخل" else "Crossfade duration",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = aura.textPrimary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = aura.accentCyanSoft,
+                            border = BorderStroke(0.8.dp, aura.accentCyan.copy(alpha = 0.55f))
+                        ) {
+                            Text(
+                                text = if (isArabic) "$crossfadeDurationSeconds ثانية" else "${crossfadeDurationSeconds}s",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = aura.accentCyan,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                        }
+                    }
+                    Slider(
+                        value = crossfadeDurationSeconds.coerceIn(1, 12).toFloat(),
+                        valueRange = 1f..12f,
+                        steps = 10,
+                        onValueChange = { value ->
+                            val rounded = value.roundToInt().coerceIn(1, 12)
+                            if (rounded != crossfadeDurationSeconds) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onCrossfadeDurationChange(rounded)
+                            }
+                        },
+                        colors = SliderDefaults.colors(
+                            thumbColor = aura.accentCyan,
+                            activeTrackColor = aura.accentCyan,
+                            inactiveTrackColor = aura.progressTrack
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("player_crossfade_duration_slider")
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (isArabic) "1 ث" else "1s",
+                            style = MaterialTheme.typography.labelSmall.copy(color = aura.textSecondary, fontSize = 10.sp)
+                        )
+                        Text(
+                            text = if (isArabic) "6 ث" else "6s",
+                            style = MaterialTheme.typography.labelSmall.copy(color = aura.textSecondary, fontSize = 10.sp)
+                        )
+                        Text(
+                            text = if (isArabic) "12 ث" else "12s",
+                            style = MaterialTheme.typography.labelSmall.copy(color = aura.textSecondary, fontSize = 10.sp)
+                        )
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(16.dp))
         }
     }

@@ -101,10 +101,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -296,6 +296,7 @@ internal fun ListenNowPlayingOverlay(
     val latestOnSkipPrevious by rememberUpdatedState(onSkipPrevious)
     val latestOnEditMetadata by rememberUpdatedState(onEditMetadata)
     val latestHasMultipleTracks by rememberUpdatedState(playlist.size > 1)
+    val latestCurrentTrackId by rememberUpdatedState(currentTrack.id)
     val dragOffsetY = remember(openSessionId) { Animatable(0f) }
     val trackSwipeOffsetX = remember(openSessionId) { Animatable(0f) }
     val coverMorphProgress = remember(openSessionId) { Animatable(if (entryFromMiniDisc) 1f else 0f) }
@@ -303,27 +304,37 @@ internal fun ListenNowPlayingOverlay(
     var isExpandingFromDisc by remember(openSessionId) { mutableStateOf(entryFromMiniDisc) }
     var isMorphCollapsing by remember(openSessionId) { mutableStateOf(false) }
     var isSwipeCommitAnimating by remember(openSessionId) { mutableStateOf(false) }
+    var awaitingTrackChangeFromId by remember(openSessionId) { mutableStateOf<String?>(null) }
+    var activeSwipeJob by remember(openSessionId) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
-    LaunchedEffect(currentTrack.id) {
-        if (isSwipeCommitAnimating) {
+    val trackDidSwitchAfterSwipe = awaitingTrackChangeFromId != null && currentTrack.id != awaitingTrackChangeFromId
+    val displayedSwipeOffsetX = if (trackDidSwitchAfterSwipe) 0f else trackSwipeOffsetX.value
+
+    LaunchedEffect(currentTrack.id, awaitingTrackChangeFromId) {
+        if (awaitingTrackChangeFromId != null && currentTrack.id != awaitingTrackChangeFromId) {
             trackSwipeOffsetX.snapTo(0f)
+            awaitingTrackChangeFromId = null
             isSwipeCommitAnimating = false
         }
     }
 
-    LaunchedEffect(isSwipeCommitAnimating) {
-        if (isSwipeCommitAnimating) {
-            kotlinx.coroutines.delay(280L)
-            if (isSwipeCommitAnimating) {
+    LaunchedEffect(awaitingTrackChangeFromId) {
+        if (awaitingTrackChangeFromId != null) {
+            kotlinx.coroutines.delay(450L)
+            if (awaitingTrackChangeFromId != null) {
                 trackSwipeOffsetX.snapTo(0f)
+                awaitingTrackChangeFromId = null
                 isSwipeCommitAnimating = false
             }
         }
     }
 
     LaunchedEffect(openSessionId, entryFromMiniDisc) {
+        activeSwipeJob?.cancel()
+        activeSwipeJob = null
         dragOffsetY.snapTo(0f)
         trackSwipeOffsetX.snapTo(0f)
+        awaitingTrackChangeFromId = null
         isSwipeCommitAnimating = false
         isMorphCollapsing = false
         if (entryFromMiniDisc) {
@@ -448,8 +459,8 @@ internal fun ListenNowPlayingOverlay(
     var isScrubbing by remember { mutableStateOf(false) }
     var smoothPositionMs by remember(currentTrack.id) { mutableFloatStateOf(currentPositionMs) }
 
-    LaunchedEffect(currentPositionMs, isScrubbing) {
-        if (isScrubbing || kotlin.math.abs(smoothPositionMs - currentPositionMs) > 260f || !isPlaying) {
+    LaunchedEffect(currentPositionMs, isScrubbing, isPlaying) {
+        if (!isScrubbing && (kotlin.math.abs(smoothPositionMs - currentPositionMs) > 260f || !isPlaying)) {
             smoothPositionMs = currentPositionMs
         }
     }
@@ -466,7 +477,7 @@ internal fun ListenNowPlayingOverlay(
         }
     }
 
-    val effectivePosMs = if (isScrubbing) currentPositionMs else smoothPositionMs
+    val effectivePosMs = smoothPositionMs
 
     // Top handle downward drag gesture -> morphs cover to circular side disc
     val coverMorphGestureModifier = Modifier.pointerInput(surfaceMode, onCollapseByMorph) {
@@ -550,10 +561,11 @@ internal fun ListenNowPlayingOverlay(
     val albumCoverInteractiveGestureModifier = Modifier.pointerInput(surfaceMode, onCollapseByMorph) {
         val velocityTracker = VelocityTracker()
         val morphSpanPx = (containerHeightPx * 0.44f).coerceAtLeast(320f)
-        val swipeGapPx = 24.dp.toPx()
+        val swipeGapPx = 28.dp.toPx()
+        val fallbackSlotW = 300.dp.toPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            if (isSwipeCommitAnimating || isMorphCollapsing) return@awaitEachGesture
+            if (isSwipeCommitAnimating || awaitingTrackChangeFromId != null || isMorphCollapsing) return@awaitEachGesture
             velocityTracker.resetTracking()
             var prevY = down.position.y
             var prevX = down.position.x
@@ -568,13 +580,13 @@ internal fun ListenNowPlayingOverlay(
             var accumulatedDragY = coverMorphProgress.value * morphSpanPx
             var crossedSwipeThreshold = false
 
-            val slotW = (latestRestBounds?.width?.takeIf { it > 40f } ?: size.width.toFloat().coerceAtLeast(300f))
+            val slotW = (latestRestBounds?.width?.takeIf { it > 40f } ?: fallbackSlotW)
             val swipeStridePx = slotW + swipeGapPx
             val commitThresholdPx = slotW * 0.24f
 
             val longPressJob = scope.launch {
                 kotlinx.coroutines.delay(viewConfiguration.longPressTimeoutMillis)
-                if (gestureAxis == 0 && !isMorphCollapsing && !isSwipeCommitAnimating) {
+                if (gestureAxis == 0 && !isMorphCollapsing && !isSwipeCommitAnimating && awaitingTrackChangeFromId == null) {
                     longPressTriggered = true
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     latestOnEditMetadata()
@@ -602,6 +614,7 @@ internal fun ListenNowPlayingOverlay(
                         totalDx += dx
                         if (abs(totalDx) > touchSlop && abs(totalDx) > abs(totalDy)) {
                             longPressJob.cancel()
+                            activeSwipeJob?.cancel()
                             gestureAxis = 2
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         } else if (totalDy > touchSlop && totalDy > abs(totalDx)) {
@@ -677,24 +690,38 @@ internal fun ListenNowPlayingOverlay(
 
                 if (commitNext || commitPrev) {
                     isSwipeCommitAnimating = true
+                    val committedFromId = latestCurrentTrackId
                     val targetX = if (commitNext) -swipeStridePx else swipeStridePx
-                    scope.launch {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        trackSwipeOffsetX.animateTo(
-                            targetValue = targetX,
-                            animationSpec = tween(
-                                durationMillis = 200,
-                                easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                    activeSwipeJob?.cancel()
+                    activeSwipeJob = scope.launch {
+                        try {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            trackSwipeOffsetX.animateTo(
+                                targetValue = targetX,
+                                animationSpec = tween(
+                                    durationMillis = 190,
+                                    easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                                )
                             )
-                        )
-                        if (commitNext) {
-                            latestOnSkipNext()
-                        } else {
-                            latestOnSkipPrevious()
+                            if (latestCurrentTrackId == committedFromId) {
+                                awaitingTrackChangeFromId = committedFromId
+                                if (commitNext) {
+                                    latestOnSkipNext()
+                                } else {
+                                    latestOnSkipPrevious()
+                                }
+                            } else {
+                                trackSwipeOffsetX.snapTo(0f)
+                                isSwipeCommitAnimating = false
+                            }
+                        } catch (ce: kotlinx.coroutines.CancellationException) {
+                            isSwipeCommitAnimating = false
+                            throw ce
                         }
                     }
                 } else {
-                    scope.launch {
+                    activeSwipeJob?.cancel()
+                    activeSwipeJob = scope.launch {
                         trackSwipeOffsetX.animateTo(
                             targetValue = 0f,
                             animationSpec = spring(
@@ -711,10 +738,13 @@ internal fun ListenNowPlayingOverlay(
     // Horizontal swipe gesture for the title/artist bar below the artwork
     val titleHorizontalSwipeModifier = Modifier.pointerInput(surfaceMode) {
         val velocityTracker = VelocityTracker()
-        val swipeGapPx = 24.dp.toPx()
+        val swipeGapPx = 28.dp.toPx()
+        val fallbackSlotW = 300.dp.toPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            if (isSwipeCommitAnimating || isMorphCollapsing || coverMorphProgress.value > 0.02f) return@awaitEachGesture
+            if (isSwipeCommitAnimating || awaitingTrackChangeFromId != null || isMorphCollapsing || coverMorphProgress.value > 0.02f) {
+                return@awaitEachGesture
+            }
             velocityTracker.resetTracking()
             var prevX = down.position.x
             var prevY = down.position.y
@@ -724,7 +754,7 @@ internal fun ListenNowPlayingOverlay(
             val pointerId = down.id
             var totalDx = 0f
             var totalDy = 0f
-            val slotW = (latestRestBounds?.width?.takeIf { it > 40f } ?: size.width.toFloat().coerceAtLeast(300f))
+            val slotW = (latestRestBounds?.width?.takeIf { it > 40f } ?: fallbackSlotW)
             val swipeStridePx = slotW + swipeGapPx
             val commitThresholdPx = slotW * 0.24f
 
@@ -742,6 +772,7 @@ internal fun ListenNowPlayingOverlay(
                     totalDx += dx
                     totalDy += dy
                     if (abs(totalDx) > touchSlop && abs(totalDx) > abs(totalDy)) {
+                        activeSwipeJob?.cancel()
                         isSwiping = true
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     } else if (abs(totalDy) > touchSlop) {
@@ -768,17 +799,31 @@ internal fun ListenNowPlayingOverlay(
 
                 if (commitNext || commitPrev) {
                     isSwipeCommitAnimating = true
+                    val committedFromId = latestCurrentTrackId
                     val targetX = if (commitNext) -swipeStridePx else swipeStridePx
-                    scope.launch {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        trackSwipeOffsetX.animateTo(
-                            targetValue = targetX,
-                            animationSpec = tween(durationMillis = 200, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
-                        )
-                        if (commitNext) latestOnSkipNext() else latestOnSkipPrevious()
+                    activeSwipeJob?.cancel()
+                    activeSwipeJob = scope.launch {
+                        try {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            trackSwipeOffsetX.animateTo(
+                                targetValue = targetX,
+                                animationSpec = tween(durationMillis = 190, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
+                            )
+                            if (latestCurrentTrackId == committedFromId) {
+                                awaitingTrackChangeFromId = committedFromId
+                                if (commitNext) latestOnSkipNext() else latestOnSkipPrevious()
+                            } else {
+                                trackSwipeOffsetX.snapTo(0f)
+                                isSwipeCommitAnimating = false
+                            }
+                        } catch (ce: kotlinx.coroutines.CancellationException) {
+                            isSwipeCommitAnimating = false
+                            throw ce
+                        }
                     }
                 } else {
-                    scope.launch {
+                    activeSwipeJob?.cancel()
+                    activeSwipeJob = scope.launch {
                         trackSwipeOffsetX.animateTo(
                             targetValue = 0f,
                             animationSpec = spring(dampingRatio = 0.74f, stiffness = Spring.StiffnessMedium)
@@ -1040,7 +1085,7 @@ internal fun ListenNowPlayingOverlay(
                             previousCoverBitmap = prevCoverBitmap,
                             nextTrack = nextTrack,
                             nextCoverBitmap = nextCoverBitmap,
-                            swipeOffsetX = trackSwipeOffsetX.value,
+                            swipeOffsetX = displayedSwipeOffsetX,
                             palette = dynamicPalette,
                             accentCyan = aura.accentCyan,
                             isPlaying = isPlaying,
@@ -1177,9 +1222,10 @@ internal fun ListenNowPlayingOverlay(
                         smoothPositionMs = pos
                         onSeekDrag(pos)
                     },
-                    onSeekFinish = {
+                    onSeekCommit = { targetMs ->
                         isScrubbing = false
-                        onSeekFinish()
+                        smoothPositionMs = targetMs.toFloat()
+                        onSeekDirectMs(targetMs)
                     }
                 )
             }
@@ -2081,7 +2127,7 @@ private fun ArtworkCenterStage(
         curvedPoint.y - restBounds.center.y
     } else 0f
 
-    val swipeStridePx = restWidthPx + with(density) { 24.dp.toPx() }
+    val swipeStridePx = restWidthPx + with(density) { 28.dp.toPx() }
     val activeSwipeOffsetX = if (morphProgress <= 0.01f) swipeOffsetX else 0f
     val swipeProgress = (abs(activeSwipeOffsetX) / swipeStridePx).coerceIn(0f, 1f)
     val swipeScaleFactor = lerpFloat(1f, 0.89f, swipeProgress)
@@ -3364,52 +3410,77 @@ private fun PulsingInterludeDots(isPlaying: Boolean) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppleLuxurySeekbarSection(
     positionMs: Float,
     durationMs: Float,
     isScrubbing: Boolean,
     onSeekDrag: (Float) -> Unit,
-    onSeekFinish: () -> Unit
+    onSeekCommit: (Long) -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     val trackHeight by animateDpAsState(
         targetValue = if (isScrubbing) 8.dp else 4.dp,
         animationSpec = tween(160),
         label = "seekbar_height"
     )
-    val clampedPos = positionMs.coerceIn(0f, durationMs)
+    val safeDurationMs = durationMs.coerceAtLeast(1000f)
+    val clampedPos = positionMs.coerceIn(0f, safeDurationMs)
+    var barWidthPx by remember { mutableFloatStateOf(1f) }
+    val latestDurationMs by rememberUpdatedState(safeDurationMs)
+    val latestOnSeekDrag by rememberUpdatedState(onSeekDrag)
+    val latestOnSeekCommit by rememberUpdatedState(onSeekCommit)
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Slider(
-            value = clampedPos,
-            onValueChange = onSeekDrag,
-            onValueChangeFinished = onSeekFinish,
-            valueRange = 0f..durationMs,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(26.dp)
-                .testTag("listen_seekbar"),
-            thumb = {
-                if (isScrubbing) {
-                    Box(
-                        modifier = Modifier
-                            .size(14.dp)
-                            .shadow(6.dp, CircleShape)
-                            .clip(CircleShape)
-                            .background(Color.White)
-                    )
-                } else {
-                    Spacer(modifier = Modifier.size(4.dp))
-                }
-            },
-            track = { sliderState ->
-                val span = (sliderState.valueRange.endInclusive - sliderState.valueRange.start).coerceAtLeast(1f)
-                val fraction = ((sliderState.value - sliderState.valueRange.start) / span).coerceIn(0f, 1f)
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(34.dp)
+                    .onSizeChanged { size ->
+                        if (size.width > 0) barWidthPx = size.width.toFloat()
+                    }
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            down.consume()
+                            val width = barWidthPx.coerceAtLeast(1f)
+                            var targetPosMs = (latestDurationMs * (down.position.x / width).coerceIn(0f, 1f))
+                                .coerceIn(0f, latestDurationMs)
+                            latestOnSeekDrag(targetPosMs)
+
+                            val pointerId = down.id
+                            var moved = false
+                            val touchSlop = viewConfiguration.touchSlop
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                if (change.changedToUpIgnoreConsumed() || !change.pressed) {
+                                    change.consume()
+                                    break
+                                }
+                                change.consume()
+                                if (!moved && abs(change.position.x - down.position.x) > touchSlop) {
+                                    moved = true
+                                }
+                                targetPosMs = (latestDurationMs * (change.position.x / width).coerceIn(0f, 1f))
+                                    .coerceIn(0f, latestDurationMs)
+                                latestOnSeekDrag(targetPosMs)
+                            }
+                            if (!moved) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            latestOnSeekCommit(targetPosMs.toLong().coerceAtLeast(0L))
+                        }
+                    }
+                    .testTag("listen_seekbar"),
+                contentAlignment = Alignment.Center
+            ) {
+                val fraction = (clampedPos / safeDurationMs).coerceIn(0f, 1f)
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(10.dp)
+                        .height(16.dp)
                 ) {
                     val hPx = trackHeight.toPx()
                     val topY = (size.height - hPx) * 0.5f
@@ -3430,35 +3501,42 @@ private fun AppleLuxurySeekbarSection(
                             cornerRadius = radius
                         )
                     }
+                    if (isScrubbing) {
+                        drawCircle(
+                            color = Color.White,
+                            radius = 7.dp.toPx(),
+                            center = Offset(activeW.coerceIn(0f, size.width), size.height * 0.5f)
+                        )
+                    }
                 }
             }
-        )
 
-        val currentSecTotal = (clampedPos / 1000f).toInt().coerceAtLeast(0)
-        val totalSecTotal = (durationMs / 1000f).toInt().coerceAtLeast(0)
-        val remainingSec = (totalSecTotal - currentSecTotal).coerceAtLeast(0)
+            val currentSecTotal = (clampedPos / 1000f).toInt().coerceAtLeast(0)
+            val totalSecTotal = (safeDurationMs / 1000f).toInt().coerceAtLeast(0)
+            val remainingSec = (totalSecTotal - currentSecTotal).coerceAtLeast(0)
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = formatCompactTrackTime(currentSecTotal, negative = false),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    color = Color.White.copy(alpha = 0.65f),
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 11.5.sp
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = formatCompactTrackTime(currentSecTotal, negative = false),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 11.5.sp
+                    )
                 )
-            )
-            Text(
-                text = formatCompactTrackTime(remainingSec, negative = true),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    color = Color.White.copy(alpha = 0.65f),
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 11.5.sp
+                Text(
+                    text = formatCompactTrackTime(remainingSec, negative = true),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 11.5.sp
+                    )
                 )
-            )
+            }
         }
     }
 }
@@ -3559,31 +3637,33 @@ private fun TrackArtworkImage(
     track: LocalAudioTrack,
     coverBitmap: Bitmap?
 ) {
-    when {
-        coverBitmap != null && !coverBitmap.isRecycled -> {
-            Image(
-                bitmap = coverBitmap.asImageBitmap(),
-                contentDescription = track.title,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
-        }
-        track.albumArtUri != null &&
-            !track.albumArtUri.startsWith("content://media/external/audio/albumart") -> {
-            AsyncImage(
-                model = track.albumArtUri,
-                contentDescription = track.title,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
-        }
-        else -> {
-            Image(
-                painter = painterResource(id = track.albumCoverRes),
-                contentDescription = track.title,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
+    androidx.compose.runtime.key(track.id, track.albumArtUri) {
+        when {
+            coverBitmap != null && !coverBitmap.isRecycled -> {
+                Image(
+                    bitmap = coverBitmap.asImageBitmap(),
+                    contentDescription = track.title,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            }
+            track.albumArtUri != null &&
+                !track.albumArtUri.startsWith("content://media/external/audio/albumart") -> {
+                AsyncImage(
+                    model = track.albumArtUri,
+                    contentDescription = track.title,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            }
+            else -> {
+                Image(
+                    painter = painterResource(id = track.albumCoverRes),
+                    contentDescription = track.title,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            }
         }
     }
 }

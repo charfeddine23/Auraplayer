@@ -1378,12 +1378,18 @@ fun HomeDailyAuraBar(
     isArabic: Boolean,
     onOpenRoadmap: () -> Unit,
     onLongPressVault: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dailyListenSeconds: Int = 0
 ) {
     val aura = MaterialTheme.aura
     val haptic = LocalHapticFeedback.current
-    val curMin = dailyWatchSeconds / 60
-    val curSec = dailyWatchSeconds % 60
+    val watchFrac = (dailyWatchSeconds / 300f).coerceIn(0f, 1f)
+    val listenFrac = (dailyListenSeconds / 3600f).coerceIn(0f, 1f)
+    val showListen = listenFrac > watchFrac && dailyListenSeconds > 0
+    val shownSec = if (showListen) dailyListenSeconds.coerceAtMost(3600) else dailyWatchSeconds.coerceAtMost(300)
+    val curMin = shownSec / 60
+    val curSec = shownSec % 60
+    val goalTarget = if (showListen) "60:00" else "05:00"
     val accent = if (isGoalCompleted) aura.accentEmerald else aura.accentFlame
 
     Surface(
@@ -1444,9 +1450,11 @@ fun HomeDailyAuraBar(
                 Column {
                     Text(
                         text = if (isArabic) {
-                            "هدف اليوم: ${String.format("%02d:%02d", curMin, curSec)} / 05:00"
+                            val modeLabel = if (showListen) "استماع" else "مشاهدة"
+                            "هدف اليوم ($modeLabel): ${String.format("%02d:%02d", curMin, curSec)} / $goalTarget"
                         } else {
-                            "Daily Aura Goal • ${String.format("%02d:%02d", curMin, curSec)} / 05:00"
+                            val modeLabel = if (showListen) "Listen" else "Watch"
+                            "Daily Goal ($modeLabel) • ${String.format("%02d:%02d", curMin, curSec)} / $goalTarget"
                         },
                         style = MaterialTheme.typography.titleSmall.copy(
                             color = aura.textPrimary,

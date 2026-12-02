@@ -27,19 +27,32 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,6 +101,7 @@ fun HomeScreen(
     val forgeState by streakViewModel.forgeState.collectAsState()
     val homeMimicConfig by streakViewModel.homeMimicConfig.collectAsState()
     val isAnyMediaPlaying by streakViewModel.isAnyMediaPlaying.collectAsState()
+    var showDailyGoalSheet by remember { mutableStateOf(false) }
 
     val heroSpotlightTint = if (uiState.streakDays > 0) aura.accentFlame else aura.accentCyan
     val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
@@ -385,16 +399,32 @@ fun HomeScreen(
                             }
                         }
 
-                        // Tile B: Daily 5-Minute Watch Goal
+                        // Tile B: Daily Goal (Watch 5 mins OR Listen to songs 60 mins)
                         val dailyAccent = if (uiState.isGoalCompletedToday) aura.accentEmerald else aura.accentCyan
                         val dailySoftBg = if (uiState.isGoalCompletedToday) aura.accentEmeraldSoft else aura.accentCyanSoft
-                        val curMin = uiState.dailyWatchSeconds / 60
-                        val curSec = uiState.dailyWatchSeconds % 60
+                        val watchMin = uiState.dailyWatchSeconds / 60
+                        val watchSec = uiState.dailyWatchSeconds % 60
+                        val listenMin = uiState.dailyListenSeconds / 60
+                        val listenSec = uiState.dailyListenSeconds % 60
+                        val listenTargetMin = uiState.dailyListenGoalSeconds / 60
+                        val watchTargetMin = uiState.dailyGoalSeconds / 60
+                        val showListenAsHero = uiState.listenProgress > uiState.watchProgress
+                        val heroCurMin = if (showListenAsHero) listenMin else watchMin
+                        val heroCurSec = if (showListenAsHero) listenSec else watchSec
+                        val heroTargetLabel = if (showListenAsHero) {
+                            String.format(Locale.US, "/ %02d:00", listenTargetMin)
+                        } else {
+                            String.format(Locale.US, "/ %02d:00", watchTargetMin)
+                        }
                         val progressPct = (uiState.dailyProgress * 100).toInt()
 
                         CinemaBentoCard(
                             accentColor = dailyAccent,
                             fillContentHeight = true,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showDailyGoalSheet = true
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
@@ -450,9 +480,9 @@ fun HomeScreen(
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.height(10.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
 
-                                // Hero Watch Timer + Compact Progress Ring
+                                // Hero Leading Goal Timer + Compact Progress Ring
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -460,25 +490,32 @@ fun HomeScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = String.format(Locale.US, "%02d:%02d", curMin, curSec),
+                                            text = String.format(Locale.US, "%02d:%02d", heroCurMin, heroCurSec),
                                             style = MaterialTheme.typography.headlineLarge.copy(
                                                 fontFamily = PlusJakartaSansFontFamily,
                                                 fontWeight = FontWeight.Black,
                                                 color = aura.textPrimary,
-                                                fontSize = 24.sp,
-                                                lineHeight = 26.sp
+                                                fontSize = 23.sp,
+                                                lineHeight = 25.sp
                                             ),
                                             maxLines = 1
                                         )
                                         Text(
-                                            text = "/ 05:00",
+                                            text = "$heroTargetLabel • ${
+                                                if (showListenAsHero) {
+                                                    if (isArabic) "استماع" else "Listen"
+                                                } else {
+                                                    if (isArabic) "مشاهدة" else "Watch"
+                                                }
+                                            }",
                                             style = MaterialTheme.typography.labelSmall.copy(
-                                                fontFamily = PlusJakartaSansFontFamily,
+                                                fontFamily = bodyFont,
                                                 color = aura.textTertiary,
                                                 fontWeight = FontWeight.SemiBold,
-                                                fontSize = 11.sp
+                                                fontSize = 10.5.sp
                                             ),
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
 
@@ -503,6 +540,8 @@ fun HomeScreen(
                                         Icon(
                                             imageVector = if (uiState.isGoalCompletedToday) {
                                                 Icons.Default.CheckCircle
+                                            } else if (showListenAsHero) {
+                                                Icons.Default.Headphones
                                             } else {
                                                 Icons.Default.LocalFireDepartment
                                             },
@@ -513,10 +552,10 @@ fun HomeScreen(
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.height(10.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
 
-                                // Sleek Linear Progress Bar + Concise Caption
-                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                // Dual OR Condition Summary + Linear Bar
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     LinearProgressIndicator(
                                         progress = { uiState.dailyProgress },
                                         modifier = Modifier
@@ -527,11 +566,15 @@ fun HomeScreen(
                                         trackColor = aura.progressTrack
                                     )
                                     Text(
-                                        text = if (isArabic) "شاهد 5 دقائق لتغذية الشعلة" else "Watch 5 mins to feed flame",
+                                        text = if (isArabic) {
+                                            "مشاهدة ${watchMin}/${watchTargetMin}د أو استماع ${listenMin}/${listenTargetMin}د"
+                                        } else {
+                                            "Watch ${watchMin}/${watchTargetMin}m or Listen ${listenMin}/${listenTargetMin}m"
+                                        },
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontFamily = bodyFont,
                                             color = aura.textSecondary,
-                                            fontSize = 10.5.sp
+                                            fontSize = 10.sp
                                         ),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -701,6 +744,242 @@ fun HomeScreen(
             isActive = uiState.streakDays == 0,
             isForegroundBokeh = true
         )
+
+        if (showDailyGoalSheet) {
+            DailyGoalBreakdownSheet(
+                uiState = uiState,
+                isArabic = isArabic,
+                bodyFont = bodyFont,
+                onDismiss = { showDailyGoalSheet = false }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DailyGoalBreakdownSheet(
+    uiState: com.example.ui.viewmodel.StreakUiState,
+    isArabic: Boolean,
+    bodyFont: androidx.compose.ui.text.font.FontFamily,
+    onDismiss: () -> Unit
+) {
+    val aura = MaterialTheme.aura
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val watchMin = uiState.dailyWatchSeconds / 60
+    val watchSec = uiState.dailyWatchSeconds % 60
+    val listenMin = uiState.dailyListenSeconds / 60
+    val listenSec = uiState.dailyListenSeconds % 60
+    val statusAccent = if (uiState.isGoalCompletedToday) aura.accentEmerald else aura.accentFlame
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = aura.dialogBg,
+        modifier = Modifier.testTag("daily_goal_breakdown_sheet")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(statusAccent.copy(alpha = 0.16f))
+                            .border(1.dp, statusAccent.copy(alpha = 0.45f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (uiState.isGoalCompletedToday) Icons.Default.CheckCircle else Icons.Default.LocalFireDepartment,
+                            contentDescription = null,
+                            tint = statusAccent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = if (isArabic) "الهدف اليومي (Daily Goal)" else "Daily Goal",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = bodyFont,
+                                color = aura.textPrimary,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        )
+                        Text(
+                            text = if (uiState.isGoalCompletedToday) {
+                                if (isArabic) "تم تحقيق هدف اليوم وإضافة يوم للسلسلة ✓" else "Today's goal completed • Streak day added ✓"
+                            } else {
+                                if (isArabic) "حافظ على سلسلتك اليومية (Streak) بتحقيق أحد الشرطين يوميًا:" else "Keep your daily Streak by achieving either condition daily:"
+                            },
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = bodyFont,
+                                color = if (uiState.isGoalCompletedToday) aura.accentEmerald else aura.textSecondary,
+                                fontSize = 11.5.sp
+                            )
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = if (isArabic) "إغلاق" else "Close",
+                        tint = aura.textSecondary
+                    )
+                }
+            }
+
+            // Condition 1: Watch for 5 minutes
+            DailyGoalConditionCard(
+                icon = Icons.Default.PlayArrow,
+                title = if (isArabic) "مشاهدة لمدة 5 دقائق" else "Watch for 5 minutes",
+                progressText = String.format(Locale.US, "%02d:%02d / 05:00", watchMin, watchSec),
+                progress = uiState.watchProgress,
+                isCompleted = uiState.isWatchGoalCompleted,
+                accentColor = if (uiState.isWatchGoalCompleted) aura.accentEmerald else aura.accentCyan,
+                isArabic = isArabic,
+                bodyFont = bodyFont
+            )
+
+            // Condition 2: Listen to songs for 60 minutes
+            DailyGoalConditionCard(
+                icon = Icons.Default.Headphones,
+                title = if (isArabic) "أو الاستماع إلى الأغاني لمدة 60 دقيقة" else "Or listen to songs for 60 minutes",
+                progressText = String.format(Locale.US, "%02d:%02d / 60:00", listenMin, listenSec),
+                progress = uiState.listenProgress,
+                isCompleted = uiState.isListenGoalCompleted,
+                accentColor = if (uiState.isListenGoalCompleted) aura.accentEmerald else aura.accentViolet,
+                isArabic = isArabic,
+                bodyFont = bodyFont
+            )
+
+            // Note banner
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = aura.surfaceSubtle,
+                border = BorderStroke(1.dp, aura.borderSubtle),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (isArabic) {
+                        "ملاحظة: يكفي إتمام شرط واحد فقط منهما لإضافة يوم جديد إلى عداد السلسلة (Streak)."
+                    } else {
+                        "Note: Completing just one of these two conditions is enough to add a new day to your Streak counter."
+                    },
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = bodyFont,
+                        color = aura.textSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp
+                    )
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyGoalConditionCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    progressText: String,
+    progress: Float,
+    isCompleted: Boolean,
+    accentColor: Color,
+    isArabic: Boolean,
+    bodyFont: androidx.compose.ui.text.font.FontFamily
+) {
+    val aura = MaterialTheme.aura
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = aura.surfaceCard,
+        border = BorderStroke(1.dp, if (isCompleted) aura.accentEmerald.copy(alpha = 0.55f) else aura.borderSubtle),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(accentColor.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isCompleted) Icons.Default.Check else icon,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = bodyFont,
+                            color = aura.textPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.5.sp
+                        ),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (isCompleted) {
+                        if (isArabic) "مكتمل ✓" else "Done ✓"
+                    } else {
+                        progressText
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = PlusJakartaSansFontFamily,
+                        color = accentColor,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                )
+            }
+            LinearProgressIndicator(
+                progress = { progress.coerceIn(0f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(CircleShape),
+                color = accentColor,
+                trackColor = aura.progressTrack
+            )
+        }
     }
 }
 

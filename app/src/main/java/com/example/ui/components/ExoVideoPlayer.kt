@@ -654,7 +654,7 @@ fun ExoVideoPlayer(
             showPremiumUnlockDialog = true
         } else {
             strikeLockPopupMessage =
-                "التمرير مقفل مؤقتاً لحين إكمال هدف المشاهدة اليومي (5 دقائق).\nSeek locked until 5-min daily watch goal is completed."
+                "التمرير مقفل مؤقتاً لحين إكمال الهدف اليومي (5 دقائق مشاهدة أو 60 دقيقة استماع).\nSeek locked until Daily Goal (5m watch or 60m listen) is completed."
             showStrikeLockPopup = true
         }
     }
@@ -729,6 +729,9 @@ fun ExoVideoPlayer(
                 doubleTapPlayPauseNonce++
             }
         } else {
+            if (exoPlayer.playbackState == Player.STATE_ENDED) {
+                exoPlayer.seekTo(0L)
+            }
             exoPlayer.play()
             uiState = uiState.copy(isPlaying = true)
             if (fromDoubleTap) {
@@ -2817,7 +2820,7 @@ fun ExoVideoPlayer(
 
                 // -------------------------------------------------------------
                 // EXACT GEOMETRIC CENTER CONTROLS:
-                // Rewind 10s on LEFT, Play/Pause in CENTER, Forward 10s on RIGHT
+                // Rewind 10s on LEFT, Forward 10s on RIGHT (Play/Pause via double-tap)
                 // Anchored to Alignment.Center of the full-screen Box in both Portrait & Landscape
                 // -------------------------------------------------------------
                 val isAnyDragActive = isDraggingGesture || isDraggingSeekbar || gestureOverlayType != null || isHoldSpeedActive
@@ -2856,27 +2859,7 @@ fun ExoVideoPlayer(
                                 )
                             }
 
-                            Spacer(modifier = Modifier.width(36.dp))
-
-                            IconButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    controlInteractionNonce++
-                                    togglePlayPauseWithFeedback(fromDoubleTap = false)
-                                },
-                                modifier = Modifier
-                                    .size(76.dp)
-                                    .testTag("video_player_center_play_pause_button")
-                            ) {
-                                Icon(
-                                    imageVector = if (uiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                    contentDescription = if (uiState.isPlaying) "Pause" else "Play",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(56.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(36.dp))
+                            Spacer(modifier = Modifier.width(88.dp))
 
                             IconButton(
                                 onClick = {

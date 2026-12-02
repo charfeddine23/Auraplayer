@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -317,6 +318,33 @@ internal fun SettingsDetailSheetHost(
                                     listenManager.updateAudioEffects(bands.toList(), bassPercent, spatialEnabled)
                                 }
                             )
+
+                            HorizontalDivider(thickness = 0.6.dp, color = dividerColor)
+
+                            val isCrossfadeEnabled by listenManager.isCrossfadeEnabled.collectAsState()
+                            val crossfadeSeconds by listenManager.crossfadeDurationSeconds.collectAsState()
+                            SheetSwitchRow(
+                                icon = Icons.Outlined.GraphicEq,
+                                title = if (isArabic) "التلاشي المتداخل (Crossfade)" else "Crossfade",
+                                subtitle = if (isArabic) "دمج نهاية الأغنية تدريجياً مع الأغنية التالية" else "Smoothly blend the end of one song into the next",
+                                checked = isCrossfadeEnabled,
+                                activeTrackColor = Color(0xFF30D158),
+                                rowModifier = Modifier.testTag("eq_crossfade_row"),
+                                switchModifier = Modifier.testTag("eq_crossfade_switch"),
+                                onCheckedChange = { enabled ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    listenManager.setCrossfadeEnabled(enabled, isArabic)
+                                }
+                            )
+                            AnimatedVisibility(visible = isCrossfadeEnabled) {
+                                CrossfadeDurationControl(
+                                    isArabic = isArabic,
+                                    durationSeconds = crossfadeSeconds,
+                                    haptic = haptic,
+                                    sliderTag = "eq_crossfade_duration_slider",
+                                    onDurationChange = { listenManager.setCrossfadeDurationSeconds(it) }
+                                )
+                            }
                         }
                     }
                 }
@@ -460,10 +488,12 @@ internal fun SettingsDetailSheetHost(
                 ActiveSettingsSheet.PLAYBACK -> {
                     val sleepMinutes by listenManager.sleepTimerMinutes.collectAsState()
                     val isCapsuleMiniPlayer by listenManager.isCapsuleMiniPlayerEnabled.collectAsState()
+                    val isCrossfadeEnabled by listenManager.isCrossfadeEnabled.collectAsState()
+                    val crossfadeSeconds by listenManager.crossfadeDurationSeconds.collectAsState()
                     SheetHeader(
                         icon = Icons.Outlined.PlayCircle,
                         title = if (isArabic) "إعدادات التشغيل" else "Playback",
-                        subtitle = if (isArabic) "التحكم في الاستئناف والنافذة العائمة ومؤقت النوم" else "Auto-resume, PiP pop-up player, sleep timer & defaults"
+                        subtitle = if (isArabic) "التلاشي المتداخل والاستئناف والنافذة العائمة ومؤقت النوم" else "Crossfade, auto-resume, PiP pop-up player & sleep timer"
                     )
 
                     Surface(
@@ -472,6 +502,29 @@ internal fun SettingsDetailSheetHost(
                         border = BorderStroke(0.7.dp, dividerColor)
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            SheetSwitchRow(
+                                icon = Icons.Outlined.GraphicEq,
+                                title = if (isArabic) "التلاشي المتداخل (Crossfade)" else "Crossfade",
+                                subtitle = if (isArabic) "دمج نهاية الأغنية تدريجياً مع الأغنية التالية" else "Smoothly blend between songs as one ends",
+                                checked = isCrossfadeEnabled,
+                                activeTrackColor = Color(0xFF30D158),
+                                rowModifier = Modifier.testTag("settings_crossfade_row"),
+                                switchModifier = Modifier.testTag("settings_crossfade_switch"),
+                                onCheckedChange = { enabled ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    listenManager.setCrossfadeEnabled(enabled, isArabic)
+                                }
+                            )
+                            AnimatedVisibility(visible = isCrossfadeEnabled) {
+                                CrossfadeDurationControl(
+                                    isArabic = isArabic,
+                                    durationSeconds = crossfadeSeconds,
+                                    haptic = haptic,
+                                    sliderTag = "settings_crossfade_duration_slider",
+                                    onDurationChange = { listenManager.setCrossfadeDurationSeconds(it) }
+                                )
+                            }
+                            HorizontalDivider(thickness = 0.6.dp, color = dividerColor)
                             SheetSwitchRow(
                                 icon = Icons.Outlined.MusicNote,
                                 title = if (isArabic) "شريط المشغل المصغر العائم" else "Floating mini-player bar",
@@ -1594,3 +1647,84 @@ internal fun SettingsVaultPinDialog(
         }
     )
 }
+
+@Composable
+private fun CrossfadeDurationControl(
+    isArabic: Boolean,
+    durationSeconds: Int,
+    haptic: HapticFeedback,
+    sliderTag: String,
+    onDurationChange: (Int) -> Unit
+) {
+    val aura = MaterialTheme.aura
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 36.dp, end = 4.dp, top = 2.dp, bottom = 10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = if (isArabic) "مدة التلاشي المتداخل" else "Crossfade duration",
+                style = MaterialTheme.typography.bodySmall.copy(
+                    color = aura.textSecondary,
+                    fontWeight = FontWeight.Medium
+                )
+            )
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = Color(0xFF30D158).copy(alpha = 0.16f)
+            ) {
+                Text(
+                    text = if (isArabic) "$durationSeconds ثانية" else "${durationSeconds}s",
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = Color(0xFF30D158),
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+            }
+        }
+        Slider(
+            value = durationSeconds.coerceIn(1, 12).toFloat(),
+            valueRange = 1f..12f,
+            steps = 10,
+            onValueChange = { raw ->
+                val rounded = raw.roundToInt().coerceIn(1, 12)
+                if (rounded != durationSeconds) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onDurationChange(rounded)
+                }
+            },
+            colors = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = Color(0xFF30D158),
+                inactiveTrackColor = aura.progressTrack
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(sliderTag)
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = if (isArabic) "1 ث" else "1s",
+                style = MaterialTheme.typography.labelSmall.copy(color = aura.textSecondary, fontSize = 10.sp)
+            )
+            Text(
+                text = if (isArabic) "6 ث" else "6s",
+                style = MaterialTheme.typography.labelSmall.copy(color = aura.textSecondary, fontSize = 10.sp)
+            )
+            Text(
+                text = if (isArabic) "12 ث" else "12s",
+                style = MaterialTheme.typography.labelSmall.copy(color = aura.textSecondary, fontSize = 10.sp)
+            )
+        }
+    }
+}
+

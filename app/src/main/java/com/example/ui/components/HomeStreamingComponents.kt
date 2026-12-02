@@ -719,14 +719,19 @@ fun HomePulseCompactBar(
     onOpenAuraStudio: () -> Unit,
     onLongPressToVault: () -> Unit,
     onOpenRoadmap: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dailyListenSeconds: Int = 0
 ) {
     val aura = MaterialTheme.aura
     val haptic = LocalHapticFeedback.current
     val dailyAccent = if (isGoalCompletedToday) aura.accentEmerald else aura.accentFlame
-    val curMin = dailyWatchSeconds / 60
-    val curSec = dailyWatchSeconds % 60
-    val timeText = String.format(Locale.US, "%02d:%02d / 05:00", curMin, curSec)
+    val watchFrac = (dailyWatchSeconds.toFloat() / 300f).coerceIn(0f, 1f)
+    val listenFrac = (dailyListenSeconds.toFloat() / 3600f).coerceIn(0f, 1f)
+    val useListenDisplay = listenFrac > watchFrac
+    val curMin = if (useListenDisplay) dailyListenSeconds / 60 else dailyWatchSeconds / 60
+    val curSec = if (useListenDisplay) dailyListenSeconds % 60 else dailyWatchSeconds % 60
+    val targetText = if (useListenDisplay) "60:00" else "05:00"
+    val timeText = String.format(Locale.US, "%02d:%02d / %s", curMin, curSec, targetText)
 
     Surface(
         modifier = modifier

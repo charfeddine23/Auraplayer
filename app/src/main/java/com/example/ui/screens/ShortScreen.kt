@@ -54,6 +54,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -94,6 +95,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -108,9 +110,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -139,7 +139,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -149,20 +148,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem as ExoMediaItem
-import androidx.media3.common.PlaybackParameters
-import androidx.media3.common.Player
-import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.R
 import com.example.data.local.MediaPlaybackActivityBus
 import com.example.data.model.LocalDeviceVideo
-import com.example.data.model.MAX_SHORT_VIDEO_DURATION_MS
 import com.example.data.model.effectiveDisplayDimensions
 import com.example.data.model.isEligibleShortVideo
 import com.example.data.preferences.StreakPreferencesRepository
@@ -178,7 +169,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 private enum class ShortFeedFilter(val titleEn: String, val titleAr: String) {
     ALL("All", "الكل"),
@@ -275,20 +265,27 @@ fun ShortScreen(
         activeFilter = ShortFeedFilter.ALL
     }
 
-    val launchThumbExtraction: (List<LocalDeviceVideo>) -> Unit = { targets ->
-        val pending = targets.filter {
-            it.bitmap == null &&
-                thumbnailBitmaps[it.id] == null &&
-                !it.uriString.isNullOrBlank()
-        }
-        if (pending.isNotEmpty()) {
+    val launchThumbExtraction: (List<LocalDeviceVideo>, Int) -> Unit = { targets, priorityIndex ->
+        val indexedPending = targets.mapIndexedNotNull { idx, vid ->
+            if (vid.bitmap == null &&
+                thumbnailBitmaps[vid.id] == null &&
+                !vid.uriString.isNullOrBlank()
+            ) {
+                idx to vid
+            } else {
+                null
+            }
+        }.sortedBy { (idx, _) -> abs(idx - priorityIndex) }
+            .map { (_, vid) -> vid }
+
+        if (indexedPending.isNotEmpty()) {
             activeThumbJob?.cancel()
             activeThumbJob = scope.launch {
                 LocalMediaScanner.extractThumbnailsParallel(
                     context = context,
-                    videos = pending,
-                    concurrency = 4,
-                    batchSize = 2
+                    videos = indexedPending,
+                    concurrency = 2,
+                    batchSize = 4
                 ) { batch ->
                     if (batch.isEmpty()) return@extractThumbnailsParallel
                     val converted = withContext(Dispatchers.Default) {
@@ -324,15 +321,17 @@ fun ShortScreen(
                 }
             }
             thumbnailBitmaps.putAll(cachedThumbs)
+            var priorityIdx = 0
             if (combined.isNotEmpty() && activeFilter == ShortFeedFilter.ALL) {
-                val resumeIndex = resolveLastPlayedIndex(combined)
+                val resumeIndex = resolveLastPlayedIndex(combined).coerceIn(0, combined.lastIndex)
+                priorityIdx = resumeIndex
                 val prevNonce = pendingScrollTarget?.first ?: 0
-                pendingScrollTarget = (prevNonce + 1) to resumeIndex.coerceIn(0, combined.lastIndex)
+                pendingScrollTarget = (prevNonce + 1) to resumeIndex
             }
             allEligibleShorts.clear()
             allEligibleShorts.addAll(combined)
             isScanning = false
-            launchThumbExtraction(combined)
+            launchThumbExtraction(combined, priorityIdx)
         }
     }
 
@@ -364,7 +363,7 @@ fun ShortScreen(
                     }
                 }
                 if (addedCount > 0) {
-                    launchThumbExtraction(allEligibleShorts.toList())
+                    launchThumbExtraction(allEligibleShorts.toList(), 0)
                     activeFilter = ShortFeedFilter.ALL
                     val prevNonce = pendingScrollTarget?.first ?: 0
                     pendingScrollTarget = (prevNonce + 1) to 0
@@ -379,39 +378,43 @@ fun ShortScreen(
         }
     }
 
+    val strictShorts by remember {
+        derivedStateOf { allEligibleShorts.filter { it.isEligibleShortVideo() } }
+    }
+
     // Sequential feed from first video to last video (or filtered subsets)
-    val displayedVideos = remember(
-        allEligibleShorts.toList(),
-        activeFilter,
-        savedVideoKeys,
-        likedVideoKeys
-    ) {
-        val strictShorts = allEligibleShorts.filter { it.isEligibleShortVideo() }
-        when (activeFilter) {
-            ShortFeedFilter.ALL -> strictShorts
-            ShortFeedFilter.SAVED -> {
-                val savedSet = savedVideoKeys.toSet()
-                strictShorts.filter { vid ->
-                    savedSet.contains(prefsRepo.canonicalVideoKey(vid.id, vid.uriString))
+    val displayedVideos by remember {
+        derivedStateOf {
+            when (activeFilter) {
+                ShortFeedFilter.ALL -> strictShorts
+                ShortFeedFilter.SAVED -> {
+                    val savedSet = savedVideoKeys.toSet()
+                    strictShorts.filter { vid ->
+                        savedSet.contains(prefsRepo.canonicalVideoKey(vid.id, vid.uriString))
+                    }
                 }
-            }
-            ShortFeedFilter.LIKED -> {
-                strictShorts.filter { vid ->
-                    likedVideoKeys.contains(prefsRepo.canonicalVideoKey(vid.id, vid.uriString))
+                ShortFeedFilter.LIKED -> {
+                    strictShorts.filter { vid ->
+                        likedVideoKeys.contains(prefsRepo.canonicalVideoKey(vid.id, vid.uriString))
+                    }
                 }
             }
         }
     }
 
-    val savedCount = remember(allEligibleShorts.toList(), savedVideoKeys) {
-        val savedSet = savedVideoKeys.toSet()
-        allEligibleShorts.count { vid ->
-            vid.isEligibleShortVideo() && savedSet.contains(prefsRepo.canonicalVideoKey(vid.id, vid.uriString))
+    val savedCount by remember {
+        derivedStateOf {
+            val savedSet = savedVideoKeys.toSet()
+            strictShorts.count { vid ->
+                savedSet.contains(prefsRepo.canonicalVideoKey(vid.id, vid.uriString))
+            }
         }
     }
-    val likedCount = remember(allEligibleShorts.toList(), likedVideoKeys) {
-        allEligibleShorts.count { vid ->
-            vid.isEligibleShortVideo() && likedVideoKeys.contains(prefsRepo.canonicalVideoKey(vid.id, vid.uriString))
+    val likedCount by remember {
+        derivedStateOf {
+            strictShorts.count { vid ->
+                likedVideoKeys.contains(prefsRepo.canonicalVideoKey(vid.id, vid.uriString))
+            }
         }
     }
 
@@ -430,85 +433,37 @@ fun ShortScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Single shared ExoPlayer for the Short Reels feed (prevents codec exhaustion during fast swiping)
-    val exoPlayer = remember {
-        val videoAudioAttributes = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-            .build()
-        ExoPlayer.Builder(context)
-            .setAudioAttributes(videoAudioAttributes, /* handleAudioFocus = */ true)
-            .build().apply {
-                repeatMode = Player.REPEAT_MODE_ONE
-            }
-    }
     var isMuted by remember { mutableStateOf(false) }
     var isUserPaused by remember { mutableStateOf(false) }
     var isLongPressPaused by remember { mutableStateOf(false) }
     var isSpeedBoost2x by remember { mutableStateOf(false) }
-    var isPlayerActuallyPlaying by remember { mutableStateOf(false) }
-    var hasRenderedFirstFrame by remember { mutableStateOf(false) }
-    var activeLoadedUri by remember { mutableStateOf<String?>(null) }
-    var currentPositionMs by remember { mutableLongStateOf(0L) }
-    var currentDurationMs by remember { mutableLongStateOf(0L) }
     var isScrubbing by remember { mutableStateOf(false) }
+
+    // Stored in un-delegated State<Long> holders so 120ms progress ticks redraw only the scrubber Canvas
+    val positionMsState = remember { mutableLongStateOf(0L) }
+    val durationMsState = remember { mutableLongStateOf(0L) }
 
     val latestAutoScrollEnabled by rememberUpdatedState(isAutoScrollEnabled)
 
-    DisposableEffect(exoPlayer) {
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                isPlayerActuallyPlaying = isPlaying
-                MediaPlaybackActivityBus.setVideoPlaying(isPlaying)
-            }
-
-            override fun onRenderedFirstFrame() {
-                hasRenderedFirstFrame = true
-            }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY) {
-                    val dur = exoPlayer.duration
-                    if (dur > MAX_SHORT_VIDEO_DURATION_MS) {
-                        val badUri = activeLoadedUri
-                        if (!badUri.isNullOrBlank()) {
-                            allEligibleShorts.removeAll { it.uriString == badUri }
-                            activeLoadedUri = null
-                        }
-                        exoPlayer.stop()
-                    } else if (dur > 0L) {
-                        currentDurationMs = dur
-                    }
-                } else if (playbackState == Player.STATE_ENDED && latestAutoScrollEnabled) {
+    // 3-slot ExoPlayer pool: keeps next/prev videos pre-buffered on TextureViews for instant 0ms swipes
+    val playerPool = remember {
+        ShortFeedPlayerPool(
+            context = context,
+            onInvalidateVideoUri = { badUri ->
+                allEligibleShorts.removeAll { it.uriString == badUri }
+            },
+            onActiveVideoEnded = {
+                if (latestAutoScrollEnabled) {
                     autoAdvanceTrigger++
                 }
             }
-
-            override fun onVideoSizeChanged(videoSize: VideoSize) {
-                if (videoSize.width > 0 && videoSize.height > 0) {
-                    val badUri = activeLoadedUri ?: return
-                    @Suppress("DEPRECATION")
-                    val rot = ((videoSize.unappliedRotationDegrees % 360) + 360) % 360
-                    val dispW = if (rot == 90 || rot == 270) videoSize.height else videoSize.width
-                    val dispH = if (rot == 90 || rot == 270) videoSize.width else videoSize.height
-                    if (dispH <= dispW) {
-                        allEligibleShorts.removeAll { it.uriString == badUri }
-                        activeLoadedUri = null
-                        exoPlayer.stop()
-                    }
-                }
-            }
-        }
-        exoPlayer.addListener(listener)
-        onDispose {
-            MediaPlaybackActivityBus.setVideoPlaying(false)
-            exoPlayer.removeListener(listener)
-            exoPlayer.release()
-        }
+        )
     }
 
-    LaunchedEffect(isMuted) {
-        exoPlayer.volume = if (isMuted) 0f else 1f
+    DisposableEffect(playerPool) {
+        onDispose {
+            playerPool.releaseAll()
+        }
     }
 
     val pagerState = rememberPagerState(
@@ -531,29 +486,17 @@ fun ShortScreen(
         }
     }
 
+    val activePageIndex = if (pagerState.isScrollInProgress) pagerState.currentPage else pagerState.settledPage
+    val activeVideo = displayedVideos.getOrNull(activePageIndex)
     val settledVideo = displayedVideos.getOrNull(pagerState.settledPage)
+    val activeSlot = playerPool.slotForUri(activeVideo?.uriString)
+    val isPlayerActuallyPlaying = activeSlot?.isPlaying == true
+
     val shouldPlayNow = isActiveTab &&
         isLifecycleResumed &&
         pendingScrollTarget == null &&
         ((!isUserPaused && !isLongPressPaused) || isSpeedBoost2x) &&
-        settledVideo != null
-
-    LaunchedEffect(isSpeedBoost2x, isActiveTab) {
-        val targetSpeed = if (isSpeedBoost2x && isActiveTab) 2.0f else 1.0f
-        exoPlayer.playbackParameters = PlaybackParameters(targetSpeed)
-    }
-
-    LaunchedEffect(isAutoScrollEnabled, displayedVideos.size) {
-        val shouldAdvanceOnEnd = isAutoScrollEnabled && displayedVideos.size > 1
-        exoPlayer.repeatMode = if (shouldAdvanceOnEnd) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
-        if (!shouldAdvanceOnEnd && exoPlayer.playbackState == Player.STATE_ENDED) {
-            exoPlayer.seekTo(0L)
-            if (shouldPlayNow) {
-                exoPlayer.playWhenReady = true
-                exoPlayer.play()
-            }
-        }
-    }
+        activeVideo != null
 
     val scrollToFirstFromEnd: suspend () -> Unit = {
         if (displayedVideos.size > 1) {
@@ -595,60 +538,100 @@ fun ShortScreen(
         }
     }
 
-    // Reset manual pause and 2x speed when swiping to a new reel
-    LaunchedEffect(pagerState.settledPage, settledVideo?.id) {
+    // Reset manual pause and 2x speed when switching to a new reel
+    LaunchedEffect(pagerState.currentPage) {
         isUserPaused = false
         isLongPressPaused = false
         isSpeedBoost2x = false
     }
 
-    // Bind settled video URI to the shared ExoPlayer
-    LaunchedEffect(settledVideo?.uriString, isActiveTab, pendingScrollTarget) {
-        if (!isActiveTab) {
-            exoPlayer.pause()
-            hasRenderedFirstFrame = false
-            MediaPlaybackActivityBus.setVideoPlaying(false)
-            return@LaunchedEffect
-        }
+    // Sync active video slot immediately (zero-stall handoff for preloaded pages; deferred load if flinging fast)
+    LaunchedEffect(
+        isActiveTab,
+        isLifecycleResumed,
+        pagerState.isScrollInProgress,
+        pagerState.currentPage,
+        pagerState.settledPage,
+        displayedVideos,
+        pendingScrollTarget,
+        shouldPlayNow,
+        isMuted,
+        isSpeedBoost2x,
+        isAutoScrollEnabled
+    ) {
         if (pendingScrollTarget != null) return@LaunchedEffect
+        playerPool.syncActivePage(
+            isActiveTab = isActiveTab,
+            isLifecycleResumed = isLifecycleResumed,
+            isScrollInProgress = pagerState.isScrollInProgress,
+            currentPage = pagerState.currentPage,
+            settledPage = pagerState.settledPage,
+            videos = displayedVideos,
+            shouldPlayActive = shouldPlayNow,
+            isMuted = isMuted,
+            speed2x = isSpeedBoost2x && isActiveTab,
+            autoScrollEnabled = isAutoScrollEnabled
+        )
+    }
 
-        val targetUri = settledVideo?.uriString
-        if (targetUri.isNullOrBlank()) {
-            exoPlayer.pause()
+    // Preload adjacent videos only after pager settles and active video is ready
+    LaunchedEffect(
+        isActiveTab,
+        isLifecycleResumed,
+        pagerState.isScrollInProgress,
+        pagerState.settledPage,
+        displayedVideos,
+        pendingScrollTarget,
+        playerPool.prefetchSignal,
+        playerPool.maxPreparedSlots
+    ) {
+        if (!isActiveTab ||
+            !isLifecycleResumed ||
+            pagerState.isScrollInProgress ||
+            pendingScrollTarget != null ||
+            displayedVideos.size <= 1
+        ) {
             return@LaunchedEffect
         }
-        if (activeLoadedUri != targetUri) {
-            hasRenderedFirstFrame = false
-            currentPositionMs = 0L
-            currentDurationMs = settledVideo.durationMs.coerceAtLeast(0L)
-            activeLoadedUri = targetUri
-            val mediaItem = ExoMediaItem.fromUri(Uri.parse(targetUri))
-            exoPlayer.setMediaItem(mediaItem)
-            exoPlayer.prepare()
-            exoPlayer.playWhenReady = shouldPlayNow
-        }
-    }
-
-    LaunchedEffect(shouldPlayNow) {
-        if (shouldPlayNow && !activeLoadedUri.isNullOrBlank()) {
-            exoPlayer.playWhenReady = true
-            exoPlayer.play()
+        val activeSlotNow = playerPool.activeSlot()
+        if (activeSlotNow != null && !activeSlotNow.hasRenderedFirstFrame && !activeSlotNow.isReady) {
+            delay(350L)
         } else {
-            exoPlayer.playWhenReady = false
-            exoPlayer.pause()
+            delay(40L)
+        }
+        if (!pagerState.isScrollInProgress && isActiveTab && isLifecycleResumed) {
+            playerPool.prefetchNeighbors(
+                settledPage = pagerState.settledPage,
+                videos = displayedVideos
+            )
         }
     }
 
-    // High-frequency position polling while visible
-    LaunchedEffect(isActiveTab, settledVideo?.uriString, isScrubbing) {
+    // Keep position/duration states synced for the active video without triggering screen recompositions
+    LaunchedEffect(activeVideo?.uriString, activeSlot?.durationMs) {
+        val slot = playerPool.slotForUri(activeVideo?.uriString)
+        positionMsState.longValue = slot?.player?.currentPosition?.coerceAtLeast(0L) ?: 0L
+        durationMsState.longValue = slot?.durationMs?.takeIf { it > 0L }
+            ?: activeVideo?.durationMs?.coerceAtLeast(0L)
+            ?: 0L
+    }
+
+    // Smooth progress polling paused during scroll/scrubbing; updates only MutableLongState
+    LaunchedEffect(isActiveTab, activeVideo?.uriString, isScrubbing, pagerState.isScrollInProgress) {
+        if (!isActiveTab || isScrubbing || pagerState.isScrollInProgress || activeVideo == null) {
+            return@LaunchedEffect
+        }
         while (isActive) {
-            if (isActiveTab && !isScrubbing && settledVideo != null) {
-                val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
-                val dur = exoPlayer.duration.takeIf { it > 0L } ?: settledVideo.durationMs
-                currentPositionMs = pos
-                if (dur > 0L) currentDurationMs = dur
+            val slot = playerPool.slotForUri(activeVideo.uriString)
+            if (slot != null) {
+                val pos = slot.player.currentPosition.coerceAtLeast(0L)
+                val dur = slot.player.duration.takeIf { it > 0L } ?: slot.durationMs
+                positionMsState.longValue = pos
+                if (dur > 0L && durationMsState.longValue != dur) {
+                    durationMsState.longValue = dur
+                }
             }
-            delay(150L)
+            delay(120L)
         }
     }
 
@@ -657,7 +640,8 @@ fun ShortScreen(
         if (isActiveTab && isPlayerActuallyPlaying && !isScrubbing) {
             while (isActive) {
                 delay(1000L)
-                if (isActiveTab && exoPlayer.isPlaying && !isScrubbing) {
+                val slot = playerPool.activeSlot()
+                if (isActiveTab && slot != null && slot.player.isPlaying && !isScrubbing) {
                     streakViewModel.tickGenuineWatchTime(seconds = 1, isSeeking = false)
                 }
             }
@@ -850,9 +834,18 @@ fun ShortScreen(
                         }
                     }
                 }
+                val pagerFlingBehavior = PagerDefaults.flingBehavior(
+                    state = pagerState,
+                    snapPositionalThreshold = 0.35f,
+                    snapAnimationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                )
                 VerticalPager(
                     state = pagerState,
                     beyondViewportPageCount = 1,
+                    flingBehavior = pagerFlingBehavior,
                     key = { index -> displayedVideos[index].uriString ?: displayedVideos[index].id },
                     modifier = Modifier
                         .fillMaxSize()
@@ -860,56 +853,68 @@ fun ShortScreen(
                         .testTag("short_vertical_pager")
                 ) { pageIndex ->
                     val video = displayedVideos[pageIndex]
-                    val videoKey = prefsRepo.canonicalVideoKey(video.id, video.uriString)
+                    val videoKey = remember(video.id, video.uriString) {
+                        prefsRepo.canonicalVideoKey(video.id, video.uriString)
+                    }
                     val isLiked = likedVideoKeys.contains(videoKey)
                     val isSaved = savedVideoKeys.contains(videoKey)
+                    val isActivePage = pageIndex == activePageIndex
                     val isSettledPage = pageIndex == pagerState.settledPage
-                    val thumbBitmap = thumbnailBitmaps[video.id]
-                        ?: video.bitmap?.asImageBitmap()
-                        ?: LocalMediaScanner.getMemoryCachedThumbnail(video.uriString)?.asImageBitmap()
+                    val assignedSlot = playerPool.slotForUri(video.uriString)
+                    val cachedThumb = thumbnailBitmaps[video.id]
+                    val thumbBitmap = cachedThumb ?: remember(video.id, video.uriString, video.bitmap) {
+                        (video.bitmap ?: LocalMediaScanner.getMemoryCachedThumbnail(video.uriString))
+                            ?.asImageBitmap()
+                    }
 
                     ShortReelPage(
                         video = video,
                         thumbBitmap = thumbBitmap,
-                        exoPlayer = exoPlayer,
+                        assignedSlot = if (isActiveTab) assignedSlot else null,
+                        isActivePage = isActivePage && isActiveTab,
                         isSettledActivePage = isSettledPage && isActiveTab,
-                        hasRenderedFirstFrame = hasRenderedFirstFrame && activeLoadedUri == video.uriString,
-                        isPlaying = isSettledPage && isPlayerActuallyPlaying,
-                        isUserPaused = isSettledPage && isUserPaused,
-                        isSpeedBoost2x = isSettledPage && isSpeedBoost2x,
+                        isPlaying = isActivePage && (assignedSlot?.isPlaying == true),
+                        isUserPaused = isActivePage && isUserPaused,
+                        isSpeedBoost2x = isActivePage && isSpeedBoost2x,
                         chromeVisibility = chromeVisibility,
                         clearScreenProgress = clearProgress,
-                        isClearScreenMode = isClearScreenMode,
-                        showProgressScrubber = !(isSettledPage && isLongPressPaused),
+                        showProgressScrubber = !(isActivePage && isLongPressPaused),
                         showPlayPauseIndicator = isSettledPage && (isUserPaused || showPlayPausePulse),
                         playPauseIsPaused = isSettledPage && isUserPaused,
                         isLiked = isLiked,
                         isSaved = isSaved,
                         isArabic = isArabic,
-                        currentPositionMs = if (isSettledPage) currentPositionMs else 0L,
-                        currentDurationMs = if (isSettledPage && currentDurationMs > 0L) currentDurationMs else video.durationMs,
+                        positionProvider = { if (isActivePage) positionMsState.longValue else 0L },
+                        durationProvider = {
+                            if (isActivePage && durationMsState.longValue > 0L) {
+                                durationMsState.longValue
+                            } else {
+                                video.durationMs
+                            }
+                        },
                         bottomBarPadding = bottomBarPadding,
                         onSingleTap = {
-                            if (isSettledPage) {
+                            if (isActivePage) {
                                 isUserPaused = !isUserPaused
                                 pulseIsPauseIcon = isUserPaused
                                 showPlayPausePulse = true
                             }
                         },
                         onSeekDeltaMs = { deltaMs ->
-                            if (isSettledPage) {
+                            if (isActivePage) {
+                                val player = playerPool.slotForUri(video.uriString)?.player ?: return@ShortReelPage
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                val dur = exoPlayer.duration.takeIf { it > 0L }
-                                    ?: currentDurationMs.takeIf { it > 0L }
+                                val dur = player.duration.takeIf { it > 0L }
+                                    ?: durationMsState.longValue.takeIf { it > 0L }
                                     ?: video.durationMs.coerceAtLeast(1L)
-                                val basePos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                                val basePos = player.currentPosition.coerceAtLeast(0L)
                                 val targetPos = (basePos + deltaMs).coerceIn(0L, dur)
-                                currentPositionMs = targetPos
-                                exoPlayer.seekTo(targetPos)
+                                positionMsState.longValue = targetPos
+                                player.seekTo(targetPos)
                             }
                         },
                         onSpeed2xStart = {
-                            if (isSettledPage) {
+                            if (isActivePage) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 isSpeedBoost2x = true
                             }
@@ -918,12 +923,12 @@ fun ShortScreen(
                             isSpeedBoost2x = false
                         },
                         onLongPressStart = {
-                            if (isSettledPage) {
+                            if (isActivePage) {
                                 isLongPressPaused = true
                             }
                         },
                         onLongPressEnd = {
-                            if (isSettledPage) {
+                            if (isActivePage) {
                                 isLongPressPaused = false
                             }
                         },
@@ -941,17 +946,17 @@ fun ShortScreen(
                         },
                         onScrubStart = { isScrubbing = true },
                         onScrubProgress = { fraction ->
-                            val dur = currentDurationMs.takeIf { it > 0L } ?: video.durationMs
+                            val dur = durationMsState.longValue.takeIf { it > 0L } ?: video.durationMs
                             if (dur > 0L) {
-                                currentPositionMs = (dur * fraction.coerceIn(0f, 1f)).toLong()
+                                positionMsState.longValue = (dur * fraction.coerceIn(0f, 1f)).toLong()
                             }
                         },
                         onScrubEnd = { fraction ->
-                            val dur = currentDurationMs.takeIf { it > 0L } ?: video.durationMs
+                            val dur = durationMsState.longValue.takeIf { it > 0L } ?: video.durationMs
                             if (dur > 0L) {
                                 val targetMs = (dur * fraction.coerceIn(0f, 1f)).toLong()
-                                currentPositionMs = targetMs
-                                exoPlayer.seekTo(targetMs)
+                                positionMsState.longValue = targetMs
+                                playerPool.slotForUri(video.uriString)?.player?.seekTo(targetMs)
                             }
                             isScrubbing = false
                         }
@@ -976,7 +981,7 @@ fun ShortScreen(
             ) {
                 ShortTopOverlayBar(
                     isArabic = isArabic,
-                    totalCount = allEligibleShorts.count { it.isEligibleShortVideo() },
+                    totalCount = strictShorts.size,
                     savedCount = savedCount,
                     likedCount = likedCount,
                     activeFilter = activeFilter,
@@ -1238,23 +1243,22 @@ private fun TopGlassCircleIconButton(
 private fun ShortReelPage(
     video: LocalDeviceVideo,
     thumbBitmap: ImageBitmap?,
-    exoPlayer: ExoPlayer,
+    assignedSlot: ShortPlayerSlot?,
+    isActivePage: Boolean,
     isSettledActivePage: Boolean,
-    hasRenderedFirstFrame: Boolean,
     isPlaying: Boolean,
     isUserPaused: Boolean,
     isSpeedBoost2x: Boolean,
     chromeVisibility: Float,
     clearScreenProgress: Float,
-    isClearScreenMode: Boolean,
     showProgressScrubber: Boolean,
     showPlayPauseIndicator: Boolean,
     playPauseIsPaused: Boolean,
     isLiked: Boolean,
     isSaved: Boolean,
     isArabic: Boolean,
-    currentPositionMs: Long,
-    currentDurationMs: Long,
+    positionProvider: () -> Long,
+    durationProvider: () -> Long,
     bottomBarPadding: Dp,
     onSingleTap: () -> Unit,
     onSeekDeltaMs: (Long) -> Unit,
@@ -1269,8 +1273,12 @@ private fun ShortReelPage(
     onScrubProgress: (Float) -> Unit,
     onScrubEnd: (Float) -> Unit
 ) {
-    val latestOnLongPressEnd by rememberUpdatedState(onLongPressEnd)
+    val latestOnSingleTap by rememberUpdatedState(onSingleTap)
+    val latestOnSeekDeltaMs by rememberUpdatedState(onSeekDeltaMs)
+    val latestOnSpeed2xStart by rememberUpdatedState(onSpeed2xStart)
     val latestOnSpeed2xEnd by rememberUpdatedState(onSpeed2xEnd)
+    val latestOnLongPressStart by rememberUpdatedState(onLongPressStart)
+    val latestOnLongPressEnd by rememberUpdatedState(onLongPressEnd)
     var isHoldingLongPress by remember { mutableStateOf(false) }
     var isHolding2xSpeed by remember { mutableStateOf(false) }
     var seekFlashNonce by remember { mutableIntStateOf(0) }
@@ -1313,14 +1321,16 @@ private fun ShortReelPage(
             )
         }
 
-        // 2. Active ExoPlayer TextureView Layer (only bound to the currently settled page)
-        if (isSettledActivePage) {
+        // 2. Pre-buffered ExoPlayer TextureView Layer (mounted for active & preloaded neighbor pages)
+        val assignedPlayer = assignedSlot?.player
+        if (assignedPlayer != null) {
+            val hasFirstFrame = assignedSlot.hasRenderedFirstFrame || assignedSlot.isPlaying
             val videoAlpha by animateFloatAsState(
-                targetValue = if (hasRenderedFirstFrame) 1f else 0f,
-                animationSpec = tween(durationMillis = 180),
+                targetValue = if (hasFirstFrame) 1f else 0f,
+                animationSpec = tween(durationMillis = 150),
                 label = "reel_video_alpha"
             )
-            val shouldKeepScreenOn = isSettledActivePage && isPlaying
+            val shouldKeepScreenOn = (isActivePage || isSettledActivePage) && isPlaying
             key(video.uriString ?: video.id) {
                 AndroidView(
                     factory = { ctx ->
@@ -1332,12 +1342,12 @@ private fun ShortReelPage(
                             useController = false
                             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                             keepScreenOn = shouldKeepScreenOn
-                            player = exoPlayer
+                            player = assignedPlayer
                         }
                     },
                     update = { playerView ->
-                        if (playerView.player !== exoPlayer) {
-                            playerView.player = exoPlayer
+                        if (playerView.player !== assignedPlayer) {
+                            playerView.player = assignedPlayer
                         }
                         if (playerView.keepScreenOn != shouldKeepScreenOn) {
                             playerView.keepScreenOn = shouldKeepScreenOn
@@ -1345,11 +1355,13 @@ private fun ShortReelPage(
                     },
                     onRelease = { playerView ->
                         playerView.keepScreenOn = false
-                        playerView.player = null
+                        if (playerView.player != null) {
+                            playerView.player = null
+                        }
                     },
                     modifier = Modifier
                         .fillMaxSize()
-                        .alpha(videoAlpha)
+                        .graphicsLayer { alpha = videoAlpha }
                 )
             }
         }
@@ -1358,36 +1370,36 @@ private fun ShortReelPage(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(video.id, isSettledActivePage) {
+                .pointerInput(video.id) {
                     val widthPx = size.width.toFloat().coerceAtLeast(1f)
                     detectTapGestures(
-                        onTap = { onSingleTap() },
+                        onTap = { latestOnSingleTap() },
                         onDoubleTap = { tapOffset ->
                             val ratio = tapOffset.x / widthPx
                             when {
                                 ratio > 0.70f -> {
-                                    onSeekDeltaMs(10_000L)
+                                    latestOnSeekDeltaMs(10_000L)
                                     seekFlashAccumulatorSec = if (seekFlashIsForward) seekFlashAccumulatorSec + 10 else 10
                                     seekFlashIsForward = true
                                     seekFlashNonce++
                                 }
                                 ratio < 0.30f -> {
-                                    onSeekDeltaMs(-10_000L)
+                                    latestOnSeekDeltaMs(-10_000L)
                                     seekFlashAccumulatorSec = if (!seekFlashIsForward) seekFlashAccumulatorSec + 10 else 10
                                     seekFlashIsForward = false
                                     seekFlashNonce++
                                 }
-                                else -> onSingleTap()
+                                else -> latestOnSingleTap()
                             }
                         },
                         onLongPress = { pressOffset ->
                             val ratio = pressOffset.x / widthPx
                             if (ratio > 0.70f || ratio < 0.30f) {
                                 isHolding2xSpeed = true
-                                onSpeed2xStart()
+                                latestOnSpeed2xStart()
                             } else {
                                 isHoldingLongPress = true
-                                onLongPressStart()
+                                latestOnLongPressStart()
                             }
                         },
                         onPress = {
@@ -1548,10 +1560,13 @@ private fun ShortReelPage(
             }
 
             if (chromeVisibility > 0.005f) {
-                val (effW, effH) = video.effectiveDisplayDimensions()
+                val (effW, effH) = remember(video.width, video.height, video.rotationDegrees) {
+                    video.effectiveDisplayDimensions()
+                }
                 val cleanTitle = remember(video.title) { formatCleanTitle(video.title, hideExt = true) }
-                val durationLabel = remember(currentDurationMs, video.durationText) {
-                    if (currentDurationMs > 0L) LocalMediaScanner.formatDuration(currentDurationMs) else video.durationText
+                val resolvedDurationMs = assignedSlot?.durationMs?.takeIf { it > 0L } ?: video.durationMs
+                val durationLabel = remember(resolvedDurationMs, video.durationText) {
+                    if (resolvedDurationMs > 0L) LocalMediaScanner.formatDuration(resolvedDurationMs) else video.durationText
                 }
                 val dimsLabel = remember(effW, effH) {
                     if (effW > 0 && effH > 0) "${effW}×${effH}" else "9:16"
@@ -1762,8 +1777,8 @@ private fun ShortReelPage(
                         .graphicsLayer { alpha = scrubberAlpha }
                 ) {
                     ReelsProgressScrubber(
-                        positionMs = currentPositionMs,
-                        durationMs = currentDurationMs,
+                        positionProvider = positionProvider,
+                        durationProvider = durationProvider,
                         clearScreenProgress = clearScreenProgress,
                         onScrubStart = onScrubStart,
                         onScrubProgress = onScrubProgress,
@@ -1873,22 +1888,26 @@ private fun ReelsRotatingAudioDisc(
     thumbBitmap: ImageBitmap?,
     isSpinning: Boolean
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "reels_disc_rotation")
-    val angle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "disc_angle"
-    )
-    val effectiveAngle = if (isSpinning) angle else 0f
+    val angle = if (isSpinning) {
+        val infiniteTransition = rememberInfiniteTransition(label = "reels_disc_rotation")
+        val animatedAngle by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "disc_angle"
+        )
+        animatedAngle
+    } else {
+        0f
+    }
 
     Box(
         modifier = Modifier
             .size(36.dp)
-            .rotate(effectiveAngle)
+            .graphicsLayer { rotationZ = angle }
             .clip(RoundedCornerShape(10.dp))
             .background(Color(0xFF1A1D28))
             .border(1.5.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(10.dp)),
@@ -1914,8 +1933,8 @@ private fun ReelsRotatingAudioDisc(
 
 @Composable
 private fun ReelsProgressScrubber(
-    positionMs: Long,
-    durationMs: Long,
+    positionProvider: () -> Long,
+    durationProvider: () -> Long,
     clearScreenProgress: Float = 0f,
     onScrubStart: () -> Unit,
     onScrubProgress: (Float) -> Unit,
@@ -1924,14 +1943,9 @@ private fun ReelsProgressScrubber(
     var isDragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
     var barWidthPx by remember { mutableFloatStateOf(1f) }
-
-    val progress = if (isDragging) {
-        dragFraction
-    } else if (durationMs > 0L) {
-        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
+    val latestOnScrubStart by rememberUpdatedState(onScrubStart)
+    val latestOnScrubProgress by rememberUpdatedState(onScrubProgress)
+    val latestOnScrubEnd by rememberUpdatedState(onScrubEnd)
 
     val trackHeight by animateDpAsState(
         targetValue = if (isDragging) 6.dp else 2.8.dp,
@@ -1947,8 +1961,9 @@ private fun ReelsProgressScrubber(
             .testTag("short_progress_scrubber"),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (isDragging && durationMs > 0L) {
-            val previewMs = (durationMs * dragFraction).toLong()
+        val previewDurationMs = if (isDragging) durationProvider() else 0L
+        if (isDragging && previewDurationMs > 0L) {
+            val previewMs = (previewDurationMs * dragFraction).toLong()
             Surface(
                 shape = RoundedCornerShape(50),
                 color = Color.Black.copy(alpha = 0.78f),
@@ -1956,7 +1971,7 @@ private fun ReelsProgressScrubber(
                 modifier = Modifier.padding(bottom = 8.dp)
             ) {
                 Text(
-                    text = "${LocalMediaScanner.formatDuration(previewMs)} / ${LocalMediaScanner.formatDuration(durationMs)}",
+                    text = "${LocalMediaScanner.formatDuration(previewMs)} / ${LocalMediaScanner.formatDuration(previewDurationMs)}",
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -1973,26 +1988,26 @@ private fun ReelsProgressScrubber(
                     .onSizeChanged { size ->
                         if (size.width > 0) barWidthPx = size.width.toFloat()
                     }
-                    .pointerInput(durationMs) {
+                    .pointerInput(Unit) {
                         detectHorizontalDragGestures(
                             onDragStart = { startOffset ->
                                 isDragging = true
                                 dragFraction = (startOffset.x / barWidthPx).coerceIn(0f, 1f)
-                                onScrubStart()
-                                onScrubProgress(dragFraction)
+                                latestOnScrubStart()
+                                latestOnScrubProgress(dragFraction)
                             },
                             onHorizontalDrag = { change, _ ->
                                 change.consume()
                                 dragFraction = (change.position.x / barWidthPx).coerceIn(0f, 1f)
-                                onScrubProgress(dragFraction)
+                                latestOnScrubProgress(dragFraction)
                             },
                             onDragEnd = {
                                 isDragging = false
-                                onScrubEnd(dragFraction)
+                                latestOnScrubEnd(dragFraction)
                             },
                             onDragCancel = {
                                 isDragging = false
-                                onScrubEnd(dragFraction)
+                                latestOnScrubEnd(dragFraction)
                             }
                         )
                     },
@@ -2003,6 +2018,15 @@ private fun ReelsProgressScrubber(
                         .fillMaxWidth()
                         .height(trackHeight)
                 ) {
+                    val durMs = durationProvider()
+                    val posMs = positionProvider()
+                    val progress = if (isDragging) {
+                        dragFraction
+                    } else if (durMs > 0L) {
+                        (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
                     val radius = CornerRadius(size.height / 2f, size.height / 2f)
                     drawRoundRect(
                         color = Color.White.copy(alpha = 0.24f),

@@ -61,14 +61,28 @@ data class StreakUiState(
     val streakDays: Int = 0,
     val shieldsCount: Int = 3,
     val maxShields: Int = StreakPreferencesRepository.MAX_SHIELDS_CAPACITY,
-    val dailyWatchSeconds: Int = 0, // 0 sec / 5 min
-    val dailyGoalSeconds: Int = 300, // 5 minutes actual playback
+    val dailyWatchSeconds: Int = 0, // 0 sec / 5 min (300s)
+    val dailyGoalSeconds: Int = StreakPreferencesRepository.DAILY_WATCH_GOAL_SECONDS, // 5 minutes video playback
+    val dailyListenSeconds: Int = 0, // 0 sec / 60 min (3600s)
+    val dailyListenGoalSeconds: Int = StreakPreferencesRepository.DAILY_LISTEN_GOAL_SECONDS, // 60 minutes song listening
     val isGoalCompletedToday: Boolean = false,
     val isGenuinePlaybackActive: Boolean = false,
     val feedbackMessage: String? = null
 ) {
+    val watchProgress: Float
+        get() = (dailyWatchSeconds.toFloat() / dailyGoalSeconds.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+
+    val listenProgress: Float
+        get() = (dailyListenSeconds.toFloat() / dailyListenGoalSeconds.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+
+    val isWatchGoalCompleted: Boolean
+        get() = dailyWatchSeconds >= dailyGoalSeconds
+
+    val isListenGoalCompleted: Boolean
+        get() = dailyListenSeconds >= dailyListenGoalSeconds
+
     val dailyProgress: Float
-        get() = (dailyWatchSeconds.toFloat() / dailyGoalSeconds.toFloat()).coerceIn(0f, 1f)
+        get() = if (isGoalCompletedToday) 1f else maxOf(watchProgress, listenProgress).coerceIn(0f, 1f)
 
     val remainingMinutes: Int
         get() = ((dailyGoalSeconds - dailyWatchSeconds).coerceAtLeast(0)) / 60
@@ -140,6 +154,25 @@ class StreakViewModel(
     init {
         // Consume any pending flame event quietly without triggering popup snackbars
         repository.consumePendingFlameEvent()
+
+        // Sync live Daily Goal & Streak updates from background music listening
+        viewModelScope.launch {
+            repository.liveListenOutcomes.collect { outcome ->
+                _xpState.value = outcome.xpState
+                val totalXpEarned = outcome.watchXpEarned + outcome.streakXpEarned
+                if (totalXpEarned > 0L) {
+                    _watchXpEarnedEvents.tryEmit(
+                        WatchXpNotice(
+                            id = System.nanoTime(),
+                            xpAmount = totalXpEarned
+                        )
+                    )
+                }
+                _uiState.update {
+                    outcome.streakState.copy(feedbackMessage = null)
+                }
+            }
+        }
     }
 
     private val _xpState = MutableStateFlow(repository.loadRoadmapXpState())
@@ -372,6 +405,7 @@ class StreakViewModel(
             val newState = if (protected) {
                 current.copy(
                     dailyWatchSeconds = 0,
+                    dailyListenSeconds = 0,
                     isGoalCompletedToday = false,
                     feedbackMessage = null
                 )
@@ -379,6 +413,7 @@ class StreakViewModel(
                 current.copy(
                     streakDays = 0,
                     dailyWatchSeconds = 0,
+                    dailyListenSeconds = 0,
                     isGoalCompletedToday = false,
                     feedbackMessage = null
                 )

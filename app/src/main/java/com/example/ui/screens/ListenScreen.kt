@@ -115,6 +115,8 @@ fun ListenScreen(
     val repeatMode by playbackManager.repeatMode.collectAsStateWithLifecycle()
     val isAutoplayInfinite by playbackManager.isAutoplayInfinite.collectAsStateWithLifecycle()
     val isCapsuleMiniPlayerEnabled by playbackManager.isCapsuleMiniPlayerEnabled.collectAsStateWithLifecycle()
+    val isCrossfadeEnabled by playbackManager.isCrossfadeEnabled.collectAsStateWithLifecycle()
+    val crossfadeDurationSeconds by playbackManager.crossfadeDurationSeconds.collectAsStateWithLifecycle()
 
     // View & Modal States
     var showLocalMusicScreen by remember { mutableStateOf(false) }
@@ -718,7 +720,7 @@ fun ListenScreen(
                     playbackManager.setDraggingSlider(true, pos)
                 },
                 onSeekFinish = {
-                    playbackManager.seekTo(currentPositionMs.toLong())
+                    playbackManager.commitSliderDrag()
                 },
                 onSeekDirectMs = { ms ->
                     playbackManager.seekTo(ms)
@@ -1145,6 +1147,8 @@ fun ListenScreen(
                 eqBands = eqBands,
                 isSpatialAudioEnabled = isSpatialAudioEnabled,
                 bassBoostPercent = bassBoostPercent,
+                isCrossfadeEnabled = isCrossfadeEnabled,
+                crossfadeDurationSeconds = crossfadeDurationSeconds,
                 onDismiss = { showEqualizerSheet = false },
                 onSelectPreset = { preset ->
                     selectedEqualizerPreset = preset
@@ -1176,6 +1180,12 @@ fun ListenScreen(
                 onBassBoostChange = {
                     bassBoostPercent = it
                     playbackManager.updateAudioEffects(eqBands.toList(), it, isSpatialAudioEnabled)
+                },
+                onToggleCrossfade = { enabled ->
+                    playbackManager.setCrossfadeEnabled(enabled, isArabic)
+                },
+                onCrossfadeDurationChange = { seconds ->
+                    playbackManager.setCrossfadeDurationSeconds(seconds)
                 }
             )
         }

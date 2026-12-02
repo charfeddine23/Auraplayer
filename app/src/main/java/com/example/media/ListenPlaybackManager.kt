@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.SystemClock
 import android.util.LruCache
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem as ExoMediaItem
@@ -179,6 +180,12 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
     private val _isCapsuleMiniPlayerEnabled = MutableStateFlow(prefsRepo.isListenCapsuleMiniPlayerEnabled())
     val isCapsuleMiniPlayerEnabled: StateFlow<Boolean> = _isCapsuleMiniPlayerEnabled.asStateFlow()
 
+    private val _isCrossfadeEnabled = MutableStateFlow(prefsRepo.isListenCrossfadeEnabled())
+    val isCrossfadeEnabled: StateFlow<Boolean> = _isCrossfadeEnabled.asStateFlow()
+
+    private val _crossfadeDurationSeconds = MutableStateFlow(prefsRepo.getListenCrossfadeSeconds())
+    val crossfadeDurationSeconds: StateFlow<Int> = _crossfadeDurationSeconds.asStateFlow()
+
     private var lastRawDeviceTracks: List<LocalAudioTrack> = emptyList()
 
     private val artworkBytesCache = object : LruCache<String, ByteArray>(8 * 1024 * 1024) {
@@ -189,6 +196,8 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
     private var isDraggingSlider = false
+    private var pendingDragPositionMs: Float? = null
+    private var seekGraceUntilElapsedMs = 0L
     private var hasAutoScannedOnInit = false
     private var playbackJob: Job? = null
     private var lyricsSearchJob: Job? = null
@@ -199,6 +208,8 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
     private var snackbarJob: Job? = null
     private var suppressNextAutoTransitionTelemetry = false
     private var isManualPlayTrackTransition = false
+    @Volatile
+    private var isCrossfadeAutoTransition = false
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(playing: Boolean) {
@@ -238,6 +249,9 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
             }?.takeIf { it >= 0 } ?: ctrl.currentMediaItemIndex.coerceIn(0, (list.size - 1).coerceAtLeast(0))
 
             if (matchedIndex in list.indices) {
+                val wasCrossfadeAuto = isCrossfadeAutoTransition
+                isCrossfadeAutoTransition = false
+
                 val previousIndex = _currentTrackIndex.value
                 val previousTrack = list.getOrNull(previousIndex)
                 val outgoingPositionMs = _currentPositionMs.value.toLong().coerceAtLeast(0L)
@@ -245,8 +259,8 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
                     .coerceAtLeast((previousTrack?.durationSeconds ?: 0) * 1000L)
 
                 if (previousTrack != null && matchedIndex != previousIndex) {
-                    if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
-                        // Track finished naturally -> reset its saved progress so next play starts from 0:00
+                    if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || wasCrossfadeAuto) {
+                        // Track finished naturally (or via crossfade) -> reset its saved progress so next play starts from 0:00
                         persistTrackProgress(previousTrack, 0L, outgoingDurationMs)
                     } else if (!isManualPlayTrackTransition) {
                         persistTrackProgress(previousTrack, outgoingPositionMs, outgoingDurationMs)
@@ -260,7 +274,7 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
                 val effectiveDurationMs = if (dur > 0L) dur else track.durationSeconds * 1000L
                 _currentDurationMs.value = effectiveDurationMs.toFloat()
 
-                val resumeMs = if (!isManualPlayTrackTransition &&
+                val resumeMs = if (!isManualPlayTrackTransition && !wasCrossfadeAuto &&
                     (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK || reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
                 ) {
                     resolveResumePositionMs(track, effectiveDurationMs)
@@ -282,7 +296,7 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
                     durationMs = effectiveDurationMs
                 )
 
-                if (_sleepTimerMinutes.value == -1 && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                if (_sleepTimerMinutes.value == -1 && (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || wasCrossfadeAuto)) {
                     ctrl.pause()
                     ctrl.seekTo(0L)
                     ctrl.volume = 1f
@@ -296,13 +310,15 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
 
                 if (suppressNextAutoTransitionTelemetry) {
                     suppressNextAutoTransitionTelemetry = false
-                } else if (matchedIndex != previousIndex || reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                } else if (matchedIndex != previousIndex || reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || wasCrossfadeAuto) {
                     recordPlayTelemetry(track)
                 }
 
                 preloadAdjacentArtwork(matchedIndex)
                 ensureLyricsForTrack(track)
                 ensureHighResCoverForTrack(track)
+            } else {
+                isCrossfadeAutoTransition = false
             }
         }
 
@@ -330,6 +346,10 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
             ensureLyricsForTrack(it)
             ensureHighResCoverForTrack(it)
         }
+        MusicPlaybackService.updateCrossfadeConfig(
+            enabled = _isCrossfadeEnabled.value,
+            seconds = _crossfadeDurationSeconds.value
+        )
         connectControllerAsync()
     }
 
@@ -416,7 +436,10 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
                         val ctrl = mediaController
                         if (ctrl != null && ctrl.isConnected) {
                             val pos = ctrl.currentPosition.coerceAtLeast(0L)
-                            _currentPositionMs.value = pos.toFloat()
+                            val now = SystemClock.elapsedRealtime()
+                            if (now >= seekGraceUntilElapsedMs || kotlin.math.abs(pos - _currentPositionMs.value.toLong()) < 400L) {
+                                _currentPositionMs.value = pos.toFloat()
+                            }
                             val dur = ctrl.duration
                             if (dur > 0L) {
                                 _currentDurationMs.value = dur.toFloat()
@@ -441,6 +464,7 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
                         delay(1000L)
                         pendingSeconds += 1L
                         _totalListenSeconds.value += 1L
+                        prefsRepo.tickDailyListenAndStreak(1)
                         if (pendingSeconds >= 5L) {
                             prefsRepo.addListenSeconds(pendingSeconds)
                             pendingSeconds = 0L
@@ -607,6 +631,31 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
         _isCapsuleMiniPlayerEnabled.value = enabled
     }
 
+    fun setCrossfadeEnabled(enabled: Boolean, isArabic: Boolean = false) {
+        prefsRepo.setListenCrossfadeEnabled(enabled)
+        _isCrossfadeEnabled.value = enabled
+        val sec = _crossfadeDurationSeconds.value
+        MusicPlaybackService.updateCrossfadeConfig(enabled, sec)
+        showMessage(
+            if (enabled) {
+                if (isArabic) "تم تفعيل التلاشي المتداخل (${sec} ث)" else "Crossfade enabled (${sec}s)"
+            } else {
+                if (isArabic) "تم إيقاف التلاشي المتداخل" else "Crossfade disabled"
+            }
+        )
+    }
+
+    fun setCrossfadeDurationSeconds(seconds: Int) {
+        val clamped = seconds.coerceIn(1, 12)
+        prefsRepo.setListenCrossfadeSeconds(clamped)
+        _crossfadeDurationSeconds.value = clamped
+        MusicPlaybackService.updateCrossfadeConfig(_isCrossfadeEnabled.value, clamped)
+    }
+
+    fun markCrossfadeAutoTransition() {
+        isCrossfadeAutoTransition = true
+    }
+
     fun setMinDurationFilterSeconds(seconds: Int, isArabic: Boolean = false) {
         val safeSec = seconds.coerceAtLeast(0)
         prefsRepo.setListenMinDurationSeconds(safeSec)
@@ -756,6 +805,8 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
     fun playTrack(index: Int, isArabic: Boolean = false) {
         val list = _playlist.value
         if (index !in list.indices) return
+        MusicPlaybackService.cancelCrossfadeIfActive()
+        isCrossfadeAutoTransition = false
 
         val previousIndex = _currentTrackIndex.value
         if (_hasSelectedTrackForSession.value && previousIndex in list.indices && previousIndex != index) {
@@ -1472,13 +1523,25 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
     fun setDraggingSlider(dragging: Boolean, dragPosMs: Float? = null) {
         isDraggingSlider = dragging
         if (dragPosMs != null) {
+            pendingDragPositionMs = dragPosMs
             _currentPositionMs.value = dragPosMs
+        } else if (!dragging) {
+            pendingDragPositionMs = null
         }
     }
 
+    fun commitSliderDrag() {
+        val targetMs = (pendingDragPositionMs ?: _currentPositionMs.value).toLong().coerceAtLeast(0L)
+        pendingDragPositionMs = null
+        seekTo(targetMs)
+    }
+
     fun seekTo(positionMs: Long) {
+        MusicPlaybackService.cancelCrossfadeIfActive()
         isDraggingSlider = false
+        pendingDragPositionMs = null
         val clamped = positionMs.coerceAtLeast(0L)
+        seekGraceUntilElapsedMs = SystemClock.elapsedRealtime() + 300L
         _currentPositionMs.value = clamped.toFloat()
         val ctrl = mediaController
         if (ctrl != null && ctrl.isConnected && ctrl.mediaItemCount > 0) {
@@ -1721,6 +1784,19 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
 
         fun persistIfInitialized() {
             INSTANCE?.persistCurrentPlaybackState(flushSync = true)
+        }
+
+        fun markCrossfadeAutoTransitionIfInitialized() {
+            INSTANCE?.markCrossfadeAutoTransition()
+        }
+
+        fun isSleepTimerStoppingSoon(): Boolean {
+            val inst = INSTANCE ?: return false
+            val mins = inst._sleepTimerMinutes.value
+            if (mins == -1) return true
+            val remSec = inst._sleepTimerRemainingSeconds.value
+            val fadeSec = inst._crossfadeDurationSeconds.value
+            return mins > 0 && remSec in 1..(fadeSec + 6)
         }
     }
 }

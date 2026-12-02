@@ -21,6 +21,9 @@ import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.StoreTheme
 import com.example.ui.theme.ThemeMode
 import com.example.ui.viewmodel.StreakUiState
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -44,6 +47,12 @@ class StreakPreferencesRepository private constructor(context: Context) {
         Context.MODE_PRIVATE
     )
 
+    private val _liveListenOutcomes = MutableSharedFlow<DailyWatchTickOutcome>(
+        replay = 0,
+        extraBufferCapacity = 16
+    )
+    val liveListenOutcomes: SharedFlow<DailyWatchTickOutcome> = _liveListenOutcomes.asSharedFlow()
+
     companion object {
         private const val PREFS_NAME = "video_pulse_persistent_store"
 
@@ -51,11 +60,15 @@ class StreakPreferencesRepository private constructor(context: Context) {
         private const val KEY_PREFS_VERSION = "key_prefs_version"
         private const val CURRENT_PREFS_VERSION = 2
 
+        const val DAILY_WATCH_GOAL_SECONDS = 300
+        const val DAILY_LISTEN_GOAL_SECONDS = 3600
+
         private const val KEY_STREAK_DAYS = "key_streak_days"
         private const val KEY_SHIELDS_COUNT = "key_shields_count"
         private const val KEY_MAX_SHIELDS = "key_max_shields"
         const val MAX_SHIELDS_CAPACITY = 1000
         private const val KEY_DAILY_WATCH_SECONDS = "key_daily_watch_seconds"
+        private const val KEY_DAILY_LISTEN_SECONDS = "key_daily_listen_seconds"
         private const val KEY_DAILY_GOAL_SECONDS = "key_daily_goal_seconds"
         private const val KEY_IS_GOAL_COMPLETED_TODAY = "key_is_goal_completed_today"
         private const val KEY_LAST_ACTIVE_DATE = "key_last_active_date"
@@ -127,6 +140,8 @@ class StreakPreferencesRepository private constructor(context: Context) {
         private const val KEY_LISTEN_MIN_DURATION_SECONDS = "key_listen_min_duration_seconds"
         private const val KEY_LISTEN_EXCLUDED_FOLDERS = "key_listen_excluded_folders"
         private const val KEY_LISTEN_MINI_PLAYER_CAPSULE = "key_listen_mini_player_capsule"
+        private const val KEY_LISTEN_CROSSFADE_ENABLED = "key_listen_crossfade_enabled"
+        private const val KEY_LISTEN_CROSSFADE_SECONDS = "key_listen_crossfade_seconds"
         private const val MAX_SAVED_AUDIO_PROGRESS_ENTRIES = 400
 
         // Hidden Vault & 365-Level XP Roadmap
@@ -250,7 +265,8 @@ class StreakPreferencesRepository private constructor(context: Context) {
                 .putInt(KEY_SHIELDS_COUNT, defaultShields)
                 .putInt(KEY_MAX_SHIELDS, MAX_SHIELDS_CAPACITY)
                 .putInt(KEY_DAILY_WATCH_SECONDS, defaultWatchSeconds)
-                .putInt(KEY_DAILY_GOAL_SECONDS, 300)
+                .putInt(KEY_DAILY_LISTEN_SECONDS, 0)
+                .putInt(KEY_DAILY_GOAL_SECONDS, DAILY_WATCH_GOAL_SECONDS)
                 .putBoolean(KEY_IS_GOAL_COMPLETED_TODAY, false)
                 .putString(KEY_LAST_ACTIVE_DATE, today)
                 .putString(KEY_SHIELDS_EARNED_TODAY_DATE, today)
@@ -262,7 +278,9 @@ class StreakPreferencesRepository private constructor(context: Context) {
                 shieldsCount = defaultShields,
                 maxShields = MAX_SHIELDS_CAPACITY,
                 dailyWatchSeconds = defaultWatchSeconds,
-                dailyGoalSeconds = 300,
+                dailyGoalSeconds = DAILY_WATCH_GOAL_SECONDS,
+                dailyListenSeconds = 0,
+                dailyListenGoalSeconds = DAILY_LISTEN_GOAL_SECONDS,
                 isGoalCompletedToday = false
             )
         }
@@ -275,10 +293,11 @@ class StreakPreferencesRepository private constructor(context: Context) {
         }
         val savedShields = prefs.getInt(KEY_SHIELDS_COUNT, 3).coerceIn(0, maxShields)
         var savedFlameShields = prefs.getInt(KEY_FLAME_SHIELDS_COUNT, 0).coerceAtLeast(0)
-        val goalSeconds = prefs.getInt(KEY_DAILY_GOAL_SECONDS, 300)
+        val goalSeconds = prefs.getInt(KEY_DAILY_GOAL_SECONDS, DAILY_WATCH_GOAL_SECONDS)
         val lastDate = prefs.getString(KEY_LAST_ACTIVE_DATE, null)
 
         var watchSeconds = prefs.getInt(KEY_DAILY_WATCH_SECONDS, 0)
+        var listenSeconds = prefs.getInt(KEY_DAILY_LISTEN_SECONDS, 0).coerceAtLeast(0)
         var isGoalCompleted = prefs.getBoolean(KEY_IS_GOAL_COMPLETED_TODAY, false)
 
         // Day transition check: enforce consecutive strike continuity using The Flame Shield ONLY
@@ -301,14 +320,16 @@ class StreakPreferencesRepository private constructor(context: Context) {
                 }
             }
 
-            // New day started: reset daily watch progress and daily shield farming quota
+            // New day started: reset daily watch/listen progress and daily shield farming quota
             watchSeconds = 0
+            listenSeconds = 0
             isGoalCompleted = false
             prefs.edit()
                 .putInt(KEY_STREAK_DAYS, savedStreak)
                 .putInt(KEY_FLAME_SHIELDS_COUNT, savedFlameShields)
                 .putString(KEY_PENDING_FLAME_EVENT, pendingEvent)
                 .putInt(KEY_DAILY_WATCH_SECONDS, 0)
+                .putInt(KEY_DAILY_LISTEN_SECONDS, 0)
                 .putBoolean(KEY_IS_GOAL_COMPLETED_TODAY, false)
                 .putString(KEY_LAST_ACTIVE_DATE, today)
                 .putString(KEY_SHIELDS_EARNED_TODAY_DATE, today)
@@ -322,26 +343,33 @@ class StreakPreferencesRepository private constructor(context: Context) {
             maxShields = maxShields,
             dailyWatchSeconds = watchSeconds,
             dailyGoalSeconds = goalSeconds,
+            dailyListenSeconds = listenSeconds,
+            dailyListenGoalSeconds = DAILY_LISTEN_GOAL_SECONDS,
             isGoalCompletedToday = isGoalCompleted
         )
     }
 
     /**
-     * Immediately commits streak, shield count, watch progress, and goal status to disk.
+     * Immediately commits streak, shield count, watch/listen progress, and goal status to disk.
      */
-    fun saveStreakState(state: StreakUiState) {
+    fun saveStreakState(state: StreakUiState, useCommit: Boolean = true) {
         val today = getTodayDateString()
-        prefs.edit()
+        val editor = prefs.edit()
             .putBoolean(KEY_FIRST_RUN_DONE, true)
             .putInt(KEY_PREFS_VERSION, CURRENT_PREFS_VERSION)
             .putInt(KEY_STREAK_DAYS, state.streakDays)
             .putInt(KEY_SHIELDS_COUNT, state.shieldsCount)
             .putInt(KEY_MAX_SHIELDS, state.maxShields)
             .putInt(KEY_DAILY_WATCH_SECONDS, state.dailyWatchSeconds)
+            .putInt(KEY_DAILY_LISTEN_SECONDS, state.dailyListenSeconds)
             .putInt(KEY_DAILY_GOAL_SECONDS, state.dailyGoalSeconds)
             .putBoolean(KEY_IS_GOAL_COMPLETED_TODAY, state.isGoalCompletedToday)
             .putString(KEY_LAST_ACTIVE_DATE, today)
-            .commit()
+        if (useCommit) {
+            editor.commit()
+        } else {
+            editor.apply()
+        }
     }
 
     fun saveThemeMode(themeMode: ThemeMode) {
@@ -1030,14 +1058,15 @@ class StreakPreferencesRepository private constructor(context: Context) {
         val today = getTodayDateString()
         val current = loadInitialState()
         val updatedSeconds = (current.dailyWatchSeconds + safeSeconds).coerceAtMost(current.dailyGoalSeconds)
-        val reachedGoal = updatedSeconds >= current.dailyGoalSeconds
-        val newlyCompleted = reachedGoal && !current.isGoalCompletedToday
+        val reachedWatchGoal = updatedSeconds >= current.dailyGoalSeconds
+        val reachedAnyGoal = reachedWatchGoal || current.isListenGoalCompleted
+        val newlyCompleted = reachedAnyGoal && !current.isGoalCompletedToday
         val newStreak = if (newlyCompleted) current.streakDays + 1 else current.streakDays
 
-        // CRITICAL: Reaching 5-minute daily watch goal feeds the streak flame ONLY, NOT awarding free shields!
+        // Completing either 5-min Watch OR 60-min Listen feeds the streak flame ONCE per day
         val newState = current.copy(
             dailyWatchSeconds = updatedSeconds,
-            isGoalCompletedToday = reachedGoal || current.isGoalCompletedToday,
+            isGoalCompletedToday = current.isGoalCompletedToday || reachedAnyGoal,
             streakDays = newStreak
         )
         saveStreakState(newState)
@@ -1076,6 +1105,51 @@ class StreakPreferencesRepository private constructor(context: Context) {
             previousRoadmapLevel = prevLevel,
             newRoadmapLevel = updatedXp.unlockedLevel
         )
+    }
+
+    fun tickDailyListenAndStreak(seconds: Int = 1): DailyWatchTickOutcome {
+        val safeSeconds = seconds.coerceAtLeast(0)
+        val today = getTodayDateString()
+        val current = loadInitialState()
+        val updatedListenSeconds = (current.dailyListenSeconds + safeSeconds)
+            .coerceAtMost(current.dailyListenGoalSeconds)
+        val reachedListenGoal = updatedListenSeconds >= current.dailyListenGoalSeconds
+        val reachedAnyGoal = reachedListenGoal || current.isWatchGoalCompleted
+        val newlyCompleted = reachedAnyGoal && !current.isGoalCompletedToday
+        val newStreak = if (newlyCompleted) current.streakDays + 1 else current.streakDays
+
+        val newState = current.copy(
+            dailyListenSeconds = updatedListenSeconds,
+            isGoalCompletedToday = current.isGoalCompletedToday || reachedAnyGoal,
+            streakDays = newStreak
+        )
+        saveStreakState(newState, useCommit = newlyCompleted)
+
+        var streakXpEarned = 0L
+        val lastStreakXpDate = prefs.getString(KEY_LAST_STREAK_XP_DATE, "") ?: ""
+        if (newlyCompleted && lastStreakXpDate != today) {
+            streakXpEarned = VaultProgressionRegistry.streakDayXpReward(newStreak)
+            prefs.edit().putString(KEY_LAST_STREAK_XP_DATE, today).commit()
+        }
+
+        val (prevLevel, updatedXp) = if (streakXpEarned > 0L) {
+            awardRoadmapXp(streakXpEarned)
+        } else {
+            val loaded = loadRoadmapXpState()
+            loaded.unlockedLevel to loaded
+        }
+
+        val outcome = DailyWatchTickOutcome(
+            streakState = newState,
+            xpState = updatedXp,
+            newlyCompletedDailyGoal = newlyCompleted,
+            streakXpEarned = streakXpEarned,
+            watchXpEarned = 0L,
+            previousRoadmapLevel = prevLevel,
+            newRoadmapLevel = updatedXp.unlockedLevel
+        )
+        _liveListenOutcomes.tryEmit(outcome)
+        return outcome
     }
 
     fun tickDailyWatchTime(seconds: Int = 1): StreakUiState {
@@ -1351,6 +1425,7 @@ class StreakPreferencesRepository private constructor(context: Context) {
               "shieldsCount": ${state.shieldsCount},
               "flameShieldsCount": ${loadForgeState().flameShieldsCount},
               "dailyWatchSeconds": ${state.dailyWatchSeconds},
+              "dailyListenSeconds": ${state.dailyListenSeconds},
               "roadmapUnlockedLevel": ${xpState.unlockedLevel},
               "roadmapCurrentLevelXp": ${xpState.currentLevelXp},
               "userName": "${getUserName()}",
@@ -1361,7 +1436,9 @@ class StreakPreferencesRepository private constructor(context: Context) {
               "autoResume": ${getAutoResumePlayback()},
               "defaultSpeed": ${getDefaultPlaybackSpeed()},
               "listenMinDurationSeconds": ${getListenMinDurationSeconds()},
-              "listenCapsuleMiniPlayer": ${isListenCapsuleMiniPlayerEnabled()}
+              "listenCapsuleMiniPlayer": ${isListenCapsuleMiniPlayerEnabled()},
+              "listenCrossfadeEnabled": ${isListenCrossfadeEnabled()},
+              "listenCrossfadeSeconds": ${getListenCrossfadeSeconds()}
             }
         """.trimIndent()
     }
@@ -1381,6 +1458,9 @@ class StreakPreferencesRepository private constructor(context: Context) {
             val fullScreen = jsonObject.optBoolean("fullScreenMode", false)
             val minDur = jsonObject.optInt("listenMinDurationSeconds", getListenMinDurationSeconds()).coerceAtLeast(0)
             val capsuleMini = jsonObject.optBoolean("listenCapsuleMiniPlayer", isListenCapsuleMiniPlayerEnabled())
+            val crossfadeEnabled = jsonObject.optBoolean("listenCrossfadeEnabled", isListenCrossfadeEnabled())
+            val crossfadeSec = jsonObject.optInt("listenCrossfadeSeconds", getListenCrossfadeSeconds()).coerceIn(1, 12)
+            val dailyListenSec = jsonObject.optInt("dailyListenSeconds", 0).coerceIn(0, DAILY_LISTEN_GOAL_SECONDS)
 
             prefs.edit()
                 .putInt(KEY_STREAK_DAYS, streak)
@@ -1395,6 +1475,9 @@ class StreakPreferencesRepository private constructor(context: Context) {
                 .putBoolean(KEY_FULL_SCREEN_MODE, fullScreen)
                 .putInt(KEY_LISTEN_MIN_DURATION_SECONDS, minDur)
                 .putBoolean(KEY_LISTEN_MINI_PLAYER_CAPSULE, capsuleMini)
+                .putBoolean(KEY_LISTEN_CROSSFADE_ENABLED, crossfadeEnabled)
+                .putInt(KEY_LISTEN_CROSSFADE_SECONDS, crossfadeSec)
+                .putInt(KEY_DAILY_LISTEN_SECONDS, dailyListenSec)
                 .apply()
             true
         } catch (_: Exception) {
@@ -2455,6 +2538,22 @@ class StreakPreferencesRepository private constructor(context: Context) {
 
     fun setListenCapsuleMiniPlayerEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_LISTEN_MINI_PLAYER_CAPSULE, enabled).apply()
+    }
+
+    fun isListenCrossfadeEnabled(): Boolean {
+        return prefs.getBoolean(KEY_LISTEN_CROSSFADE_ENABLED, false)
+    }
+
+    fun setListenCrossfadeEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_LISTEN_CROSSFADE_ENABLED, enabled).apply()
+    }
+
+    fun getListenCrossfadeSeconds(): Int {
+        return prefs.getInt(KEY_LISTEN_CROSSFADE_SECONDS, 5).coerceIn(1, 12)
+    }
+
+    fun setListenCrossfadeSeconds(seconds: Int) {
+        prefs.edit().putInt(KEY_LISTEN_CROSSFADE_SECONDS, seconds.coerceIn(1, 12)).apply()
     }
 
     fun getAllAudioTrackMetadataOverrides(): Map<String, AudioTrackMetadataOverride> {

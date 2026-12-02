@@ -292,7 +292,7 @@ fun SystemSettingsScreen(
     val showAccountRow = matches("Account", "profile", "الحساب", "الملف", userName)
     val showPremiumRow = matches("Aura Pulse Premium", "redeem", "membership", "بريميوم", "العضوية", "كود")
 
-    val showEqRow = matches("Equalizer", "audio", "effects", "bass", "spatial", "المعادل", "الصوت", "المؤثرات")
+    val showEqRow = matches("Equalizer", "audio", "effects", "bass", "spatial", "crossfade", "fade", "المعادل", "الصوت", "المؤثرات", "التلاشي")
     val showAutoResumeRow = matches("Auto-resume", "resume", "playback", "الاستئناف", "التشغيل")
     val showSpeedRow = matches("Default playback speed", "speed", "سرعة", "التشغيل")
     val showDefaultPlayerRow = matches("Default media player", "system", "video", "music", "افتراضي", "مشغل")
@@ -313,7 +313,7 @@ fun SystemSettingsScreen(
                 icon = Icons.Outlined.PlayCircle,
                 titleEn = "Playback",
                 titleAr = "التشغيل",
-                keywords = "playback pip timer resume mini bar disc capsule التشغيل العائم المؤقت المصغر شريط",
+                keywords = "playback pip timer resume mini bar disc capsule crossfade fade blend التشغيل العائم المؤقت المصغر شريط تلاشي دمج",
                 sheet = ActiveSettingsSheet.PLAYBACK
             ),
             SettingsListItemSpec(

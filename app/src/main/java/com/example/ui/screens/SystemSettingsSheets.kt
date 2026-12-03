@@ -99,11 +99,15 @@ import com.example.BuildConfig
 import com.example.data.util.SecurityUtils
 import com.example.media.ListenPlaybackManager
 import com.example.ui.theme.AppLanguage
+import com.example.ui.theme.LiquidGlassBackdropSurface
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.PulseCyan
 import com.example.ui.theme.PulseViolet
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
+import com.example.ui.theme.liquidGlassSurface
 import com.example.ui.viewmodel.StreakViewModel
+import java.util.Locale
 import kotlin.math.roundToInt
 
 internal enum class ActiveSettingsSheet {
@@ -166,13 +170,16 @@ internal fun SettingsDetailSheetHost(
     onOpenStatistics: () -> Unit,
     onOpenRoadmap: () -> Unit,
     onNavigateToListen: () -> Unit,
+    onOpenLiquidGlassLab: () -> Unit = {},
+    onOpenOpticsControls: () -> Unit = {},
     onFeedback: (String) -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
     val context = LocalContext.current
-    val sheetBg = if (aura.isDark) Color(0xFF141416) else aura.dialogBg
-    val cardBg = if (aura.isDark) Color(0xFF1E1E22) else aura.surfaceCard
-    val dividerColor = if (aura.isDark) Color(0x1CFFFFFF) else aura.borderMuted
+    val sheetBg = if (glassConfig.enabled) aura.dialogBg else if (aura.isDark) Color(0xFF141416) else aura.dialogBg
+    val cardBg = if (glassConfig.enabled) aura.surfaceCard else if (aura.isDark) Color(0xFF1E1E22) else aura.surfaceCard
+    val dividerColor = if (glassConfig.enabled) aura.borderMuted else if (aura.isDark) Color(0x1CFFFFFF) else aura.borderMuted
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -875,6 +882,106 @@ internal fun SettingsDetailSheetHost(
                             )
                         }
                     }
+
+                    // Liquid Glass Lab (AGSL) Card inside Appearance
+                    val liveGlassConfig by streakViewModel.liquidGlassConfig.collectAsState()
+                    val glassCardRadius = if (liveGlassConfig.enabled) liveGlassConfig.cornerRadiusDp.coerceIn(14f, 28f) else 18f
+                    Surface(
+                        shape = RoundedCornerShape(glassCardRadius.dp),
+                        color = if (liveGlassConfig.enabled) Color.Transparent else cardBg,
+                        border = if (liveGlassConfig.enabled) null else BorderStroke(
+                            0.9.dp,
+                            if (liveGlassConfig.enabled) aura.accentCyan.copy(alpha = 0.65f) else dividerColor
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (liveGlassConfig.enabled) {
+                                    Modifier.liquidGlassSurface(
+                                        config = liveGlassConfig,
+                                        cornerRadiusDp = glassCardRadius,
+                                        useBackdropCapture = false
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = aura.accentCyan,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Liquid Glass Lab (AGSL)",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        color = aura.textPrimary,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                )
+                            }
+
+                            SheetSwitchRow(
+                                icon = Icons.Outlined.AutoAwesome,
+                                title = if (isArabic) "تفعيل الزجاج السائل للتطبيق بالكامل" else "Enable Liquid Glass App-Wide",
+                                subtitle = if (isArabic) {
+                                    "تحويل كل الواجهات والبطاقات إلى زجاج حقيقي حسب إعدادات Shader"
+                                } else {
+                                    "Transform every surface, card & bar into live AGSL glass"
+                                },
+                                checked = liveGlassConfig.enabled,
+                                switchModifier = Modifier.testTag("appearance_liquid_glass_switch"),
+                                onCheckedChange = { enabled ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    streakViewModel.setLiquidGlassEnabled(enabled)
+                                }
+                            )
+
+                            Text(
+                                text = "Falloff ${(liveGlassConfig.edgeFalloff * 100f).roundToInt()}% • Zoom ${String.format(Locale.US, "%.2fx", liveGlassConfig.lensZoom)} • Curve ${String.format(Locale.US, "%.1f", liveGlassConfig.refractionCurve)} • Disp ${(liveGlassConfig.dispersion * 100f).roundToInt()}%",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = aura.accentCyan,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            )
+
+                            HorizontalDivider(thickness = 0.6.dp, color = dividerColor)
+
+                            SheetActionRow(
+                                icon = Icons.Outlined.AutoAwesome,
+                                title = if (isArabic) "فتح مختبر الزجاج السائل (معاينة حية)" else "Open Liquid Glass Lab",
+                                trailing = if (isArabic) "AGSL" else "Launch",
+                                rowModifier = Modifier.testTag("appearance_open_liquid_glass_lab"),
+                                onClick = {
+                                    onDismiss()
+                                    onOpenLiquidGlassLab()
+                                }
+                            )
+
+                            HorizontalDivider(thickness = 0.6.dp, color = dividerColor)
+
+                            SheetActionRow(
+                                icon = Icons.Outlined.Palette,
+                                title = if (isArabic) "ضوابط البصريات والشادر" else "Optics & Shader Controls",
+                                trailing = if (isArabic) "ضبط" else "Tune",
+                                rowModifier = Modifier.testTag("appearance_open_optics_controls"),
+                                onClick = {
+                                    onDismiss()
+                                    onOpenOpticsControls()
+                                }
+                            )
+                        }
+                    }
                 }
 
                 ActiveSettingsSheet.PERFORMANCE -> {
@@ -1401,11 +1508,12 @@ private fun SheetActionRow(
     icon: ImageVector,
     title: String,
     trailing: String,
+    rowModifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val aura = MaterialTheme.aura
     Row(
-        modifier = Modifier
+        modifier = rowModifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
             .clickable(onClick = onClick)

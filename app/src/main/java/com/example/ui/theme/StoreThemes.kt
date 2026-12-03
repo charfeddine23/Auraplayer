@@ -1141,9 +1141,49 @@ fun AuraAtmosphericLayer(
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
+
+        if (glassConfig.enabled) {
+            val glowBoost = 0.75f + glassConfig.accentGlow * 0.55f
+            val dispBoost = glassConfig.dispersion
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        aura.accentCyan.copy(alpha = (0.34f * glowBoost).coerceIn(0.18f, 0.58f)),
+                        aura.accentViolet.copy(alpha = (0.20f * glowBoost).coerceIn(0.10f, 0.36f)),
+                        Color.Transparent
+                    ),
+                    radius = w * 0.96f
+                ),
+                center = Offset(w * 0.16f, h * 0.12f)
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        aura.accentViolet.copy(alpha = (0.32f * glowBoost).coerceIn(0.16f, 0.54f)),
+                        Color(0xFFFB7185).copy(alpha = (0.14f + dispBoost * 0.65f).coerceIn(0.10f, 0.36f)),
+                        Color.Transparent
+                    ),
+                    radius = w * 0.90f
+                ),
+                center = Offset(w * 0.88f, h * 0.46f)
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        aura.accentEmerald.copy(alpha = (0.26f * glowBoost).coerceIn(0.12f, 0.46f)),
+                        aura.accentFlame.copy(alpha = (0.14f + dispBoost * 0.45f).coerceIn(0.08f, 0.32f)),
+                        Color.Transparent
+                    ),
+                    radius = w * 0.84f
+                ),
+                center = Offset(w * 0.28f, h * 0.86f)
+            )
+            return@Canvas
+        }
 
         if (aura.isNeumorphic) {
             // Soft sculpted top highlight & bottom subtle depth for Soft UI Neumorphism

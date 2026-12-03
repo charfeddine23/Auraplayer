@@ -78,6 +78,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.LiquidGlassBackdropSurface
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.aura
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -102,6 +104,8 @@ fun VideoPulseBottomBar(
     onDestinationSelected: (NavDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
     val haptic = LocalHapticFeedback.current
     val destinations = remember { NavDestination.entries }
     val selectedIndex = destinations.indexOf(currentDestination).coerceAtLeast(0)
@@ -109,24 +113,68 @@ fun VideoPulseBottomBar(
 
     // Enforce strictly left-to-right item ordering regardless of locale or RTL layout
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Box(
-            modifier = modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
-                .height(68.dp)
-                .clip(CircleShape)
-                .background(Color(0xFF0B0B0D).copy(alpha = 0.75f))
-                .border(
-                    width = 1.2.dp,
-                    brush = Brush.verticalGradient(
-                        0.0f to Color.White.copy(alpha = 0.55f),
-                        0.45f to Color.White.copy(alpha = 0.08f),
-                        1.0f to Color.White.copy(alpha = 0.28f)
-                    ),
-                    shape = CircleShape
+        val barContainerModifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+            .height(68.dp)
+
+        if (glassConfig.enabled) {
+            LiquidGlassBackdropSurface(
+                config = glassConfig,
+                isCircle = true,
+                modifier = barContainerModifier
+            ) {
+                VideoPulseBottomBarInner(
+                    currentDestination = currentDestination,
+                    destinations = destinations,
+                    selectedIndex = selectedIndex,
+                    grainBitmap = grainBitmap,
+                    isLightGlass = !aura.isDark && currentDestination != NavDestination.SHORT,
+                    haptic = haptic,
+                    onDestinationSelected = onDestinationSelected
                 )
-        ) {
+            }
+        } else {
+            Box(
+                modifier = barContainerModifier
+                    .clip(CircleShape)
+                    .background(Color(0xFF0B0B0D).copy(alpha = 0.75f))
+                    .border(
+                        width = 1.2.dp,
+                        brush = Brush.verticalGradient(
+                            0.0f to Color.White.copy(alpha = 0.55f),
+                            0.45f to Color.White.copy(alpha = 0.08f),
+                            1.0f to Color.White.copy(alpha = 0.28f)
+                        ),
+                        shape = CircleShape
+                    )
+            ) {
+                VideoPulseBottomBarInner(
+                    currentDestination = currentDestination,
+                    destinations = destinations,
+                    selectedIndex = selectedIndex,
+                    grainBitmap = grainBitmap,
+                    isLightGlass = false,
+                    haptic = haptic,
+                    onDestinationSelected = onDestinationSelected
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoPulseBottomBarInner(
+    currentDestination: NavDestination,
+    destinations: List<NavDestination>,
+    selectedIndex: Int,
+    grainBitmap: ImageBitmap,
+    isLightGlass: Boolean,
+    haptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
+    onDestinationSelected: (NavDestination) -> Unit
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
             // Optical Glass Caustics, Backdrop Blur & Chromatic Edge Dispersion Layer (strictly clipped inside CircleShape)
             Box(
                 modifier = Modifier
@@ -260,8 +308,9 @@ fun VideoPulseBottomBar(
                         val isSelected = destination == currentDestination
                         val interactionSource = remember { MutableInteractionSource() }
 
+                        val contentBase = if (isLightGlass) Color(0xFF0F172A) else Color.White
                         val contentColor by animateColorAsState(
-                            targetValue = if (isSelected) Color.White else Color.White.copy(alpha = 0.65f),
+                            targetValue = if (isSelected) contentBase else contentBase.copy(alpha = 0.65f),
                             animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
                             label = "tab_content_color"
                         )
@@ -351,7 +400,6 @@ fun VideoPulseBottomBar(
             }
         }
     }
-}
 
 private fun createFilmGrainBitmap(sizePx: Int): ImageBitmap {
     val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)

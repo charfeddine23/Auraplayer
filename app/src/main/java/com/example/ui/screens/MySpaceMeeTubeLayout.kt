@@ -67,9 +67,12 @@ import com.example.data.model.RoadmapXpState
 import com.example.ui.components.CyberAvatarPortraitCanvas
 import com.example.ui.components.MemberStreakRank
 import com.example.ui.theme.AppLanguage
+import com.example.ui.theme.LiquidGlassBackdropSurface
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
 import com.example.ui.theme.auraCardBorderBrush
+import com.example.ui.theme.liquidGlassSurface
 import java.util.Locale
 
 @Composable
@@ -164,14 +167,27 @@ internal fun MeeTubeAccountSettingsPills(
     onSettingsClick: () -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
+    val outerCorner = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(16f, 36f) else 32f
 
     Surface(
-        shape = RoundedCornerShape(32.dp),
-        color = aura.surfaceSubtle,
-        border = BorderStroke(0.8.dp, aura.borderMuted),
+        shape = RoundedCornerShape(outerCorner.dp),
+        color = if (glassConfig.enabled) Color.Transparent else aura.surfaceSubtle,
+        border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, aura.borderMuted),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
+            .then(
+                if (glassConfig.enabled) {
+                    Modifier.liquidGlassSurface(
+                        config = glassConfig,
+                        cornerRadiusDp = outerCorner,
+                        useBackdropCapture = false
+                    )
+                } else {
+                    Modifier
+                }
+            )
     ) {
         Row(
             modifier = Modifier
@@ -181,12 +197,22 @@ internal fun MeeTubeAccountSettingsPills(
         ) {
             Surface(
                 shape = CircleShape,
-                color = aura.surfaceCard,
-                border = BorderStroke(0.8.dp, aura.borderSubtle),
+                color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
+                border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, aura.borderSubtle),
                 modifier = Modifier
                     .weight(1f)
                     .height(46.dp)
-                    .clip(CircleShape)
+                    .then(
+                        if (glassConfig.enabled) {
+                            Modifier.liquidGlassSurface(
+                                config = glassConfig,
+                                isCircle = true,
+                                useBackdropCapture = false
+                            )
+                        } else {
+                            Modifier.clip(CircleShape)
+                        }
+                    )
                     .clickable(onClick = onAccountsClick)
                     .testTag("myspace_accounts_button")
             ) {
@@ -204,12 +230,22 @@ internal fun MeeTubeAccountSettingsPills(
 
             Surface(
                 shape = CircleShape,
-                color = aura.surfaceCard,
-                border = BorderStroke(0.8.dp, aura.borderSubtle),
+                color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
+                border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, aura.borderSubtle),
                 modifier = Modifier
                     .weight(1f)
                     .height(46.dp)
-                    .clip(CircleShape)
+                    .then(
+                        if (glassConfig.enabled) {
+                            Modifier.liquidGlassSurface(
+                                config = glassConfig,
+                                isCircle = true,
+                                useBackdropCapture = false
+                            )
+                        } else {
+                            Modifier.clip(CircleShape)
+                        }
+                    )
                     .clickable(onClick = onSettingsClick)
                     .testTag("myspace_settings_button")
             ) {
@@ -289,11 +325,25 @@ internal fun MeeTubeLibrarySection(
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        val glassConfig = LocalLiquidGlassConfig.current
+        val containerCorner = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(14f, 32f) else 24f
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = aura.surfaceSubtle,
-            border = BorderStroke(0.9.dp, aura.borderMuted),
-            modifier = Modifier.fillMaxWidth()
+            shape = RoundedCornerShape(containerCorner.dp),
+            color = if (glassConfig.enabled) Color.Transparent else aura.surfaceSubtle,
+            border = if (glassConfig.enabled) null else BorderStroke(0.9.dp, aura.borderMuted),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (glassConfig.enabled) {
+                        Modifier.liquidGlassSurface(
+                            config = glassConfig,
+                            cornerRadiusDp = containerCorner,
+                            useBackdropCapture = false
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             Column(
                 modifier = Modifier
@@ -382,11 +432,25 @@ internal fun MeeTubeExploreSection(
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        val glassConfig = LocalLiquidGlassConfig.current
+        val exploreCorner = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(14f, 32f) else 24f
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = aura.surfaceSubtle,
-            border = BorderStroke(0.9.dp, aura.borderMuted),
-            modifier = Modifier.fillMaxWidth()
+            shape = RoundedCornerShape(exploreCorner.dp),
+            color = if (glassConfig.enabled) Color.Transparent else aura.surfaceSubtle,
+            border = if (glassConfig.enabled) null else BorderStroke(0.9.dp, aura.borderMuted),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (glassConfig.enabled) {
+                        Modifier.liquidGlassSurface(
+                            config = glassConfig,
+                            cornerRadiusDp = exploreCorner,
+                            useBackdropCapture = false
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             Row(
                 modifier = Modifier
@@ -428,17 +492,30 @@ private fun MeeTubeSquareTile(
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
     val borderWidth = if (aura.isGlassStyle || aura.isNeumorphic) 1.dp else 0.75.dp
+    val tileCorner = if (glassConfig.enabled) (glassConfig.cornerRadiusDp * 0.78f).coerceIn(10f, 26f) else 18f
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = aura.surfaceCard,
-        border = BorderStroke(borderWidth, auraCardBorderBrush(aura)),
+        shape = RoundedCornerShape(tileCorner.dp),
+        color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
+        border = if (glassConfig.enabled) null else BorderStroke(borderWidth, auraCardBorderBrush(aura)),
         modifier = modifier
             .then(
                 if (useWideAspect) Modifier.height(92.dp) else Modifier.aspectRatio(0.92f)
             )
-            .clip(RoundedCornerShape(18.dp))
+            .then(
+                if (glassConfig.enabled) {
+                    Modifier.liquidGlassSurface(
+                        config = glassConfig,
+                        cornerRadiusDp = tileCorner,
+                        accentColor = iconTint ?: aura.accentCyan,
+                        useBackdropCapture = false
+                    )
+                } else {
+                    Modifier.clip(RoundedCornerShape(tileCorner.dp))
+                }
+            )
             .clickable(onClick = onClick)
             .testTag(testTag)
     ) {

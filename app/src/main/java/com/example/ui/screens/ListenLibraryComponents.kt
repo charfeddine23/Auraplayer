@@ -96,7 +96,10 @@ import coil.compose.AsyncImage
 import com.example.data.model.LocalAudioTrack
 import com.example.data.preferences.UserAudioPlaylist
 import com.example.data.util.LocalMediaScanner
+import com.example.ui.theme.LiquidGlassBackdropSurface
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.aura
+import com.example.ui.theme.liquidGlassSurface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -112,6 +115,7 @@ internal fun LibraryTopUtilityBar(
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
     val pillBorderBrush = Brush.linearGradient(
         colors = listOf(aura.borderBrushStart, aura.borderBrushEnd)
     )
@@ -124,8 +128,13 @@ internal fun LibraryTopUtilityBar(
     ) {
         Surface(
             shape = CircleShape,
-            color = aura.surfaceCard,
-            border = BorderStroke(0.9.dp, pillBorderBrush)
+            color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
+            border = if (glassConfig.enabled) null else BorderStroke(0.9.dp, pillBorderBrush),
+            modifier = Modifier.liquidGlassSurface(
+                config = glassConfig,
+                isCircle = true,
+                useBackdropCapture = false
+            )
         ) {
             IconButton(
                 onClick = onBack,
@@ -144,8 +153,13 @@ internal fun LibraryTopUtilityBar(
 
         Surface(
             shape = CircleShape,
-            color = aura.surfaceCard,
-            border = BorderStroke(0.9.dp, pillBorderBrush)
+            color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
+            border = if (glassConfig.enabled) null else BorderStroke(0.9.dp, pillBorderBrush),
+            modifier = Modifier.liquidGlassSurface(
+                config = glassConfig,
+                isCircle = true,
+                useBackdropCapture = false
+            )
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
@@ -242,6 +256,9 @@ internal fun ListeningExperienceCarousel(
     onStatsCardClick: () -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
+    val cardRadiusDp = if (glassConfig.enabled) glassConfig.cornerRadiusDp else 22f
+    val cardShape = RoundedCornerShape(cardRadiusDp.dp)
     val numberFmt = NumberFormat.getIntegerInstance(Locale.US)
     val minutesFormatted = numberFmt.format(minutesListened.coerceAtLeast(0L))
     val playsFormatted = numberFmt.format(totalPlays.coerceAtLeast(0))
@@ -258,13 +275,19 @@ internal fun ListeningExperienceCarousel(
         // Card 1: Minutes Listened & Listener Badge
         item {
             Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = aura.surfaceCard,
-                border = BorderStroke(1.dp, cardBorderBrush),
+                shape = cardShape,
+                color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
+                border = if (glassConfig.enabled) null else BorderStroke(1.dp, cardBorderBrush),
                 modifier = Modifier
                     .width(296.dp)
                     .height(198.dp)
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(cardShape)
+                    .liquidGlassSurface(
+                        config = glassConfig,
+                        cornerRadiusDp = cardRadiusDp,
+                        accentColor = aura.ambientPrimary,
+                        useBackdropCapture = false
+                    )
                     .clickable(onClick = onStatsCardClick)
                     .testTag("listen_stats_minutes_card")
             ) {
@@ -274,9 +297,15 @@ internal fun ListeningExperienceCarousel(
                         .background(
                             Brush.linearGradient(
                                 colors = listOf(
-                                    aura.ambientPrimary.copy(alpha = if (aura.isDark) 0.34f else 0.22f),
-                                    aura.surfaceElevated,
-                                    aura.surfaceCard
+                                    aura.ambientPrimary.copy(
+                                        alpha = when {
+                                            glassConfig.enabled -> 0.24f
+                                            aura.isDark -> 0.34f
+                                            else -> 0.22f
+                                        }
+                                    ),
+                                    if (glassConfig.enabled) Color.Transparent else aura.surfaceElevated,
+                                    if (glassConfig.enabled) Color.Transparent else aura.surfaceCard
                                 ),
                                 start = Offset(120f, 0f),
                                 end = Offset(720f, 520f)
@@ -385,13 +414,19 @@ internal fun ListeningExperienceCarousel(
         // Card 2: Top Song (peeking card from right)
         item {
             Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = aura.surfaceCard,
-                border = BorderStroke(1.dp, cardBorderBrush),
+                shape = cardShape,
+                color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
+                border = if (glassConfig.enabled) null else BorderStroke(1.dp, cardBorderBrush),
                 modifier = Modifier
                     .width(280.dp)
                     .height(198.dp)
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(cardShape)
+                    .liquidGlassSurface(
+                        config = glassConfig,
+                        cornerRadiusDp = cardRadiusDp,
+                        accentColor = aura.ambientSecondary,
+                        useBackdropCapture = false
+                    )
                     .clickable(onClick = onTopSongClick)
                     .testTag("listen_stats_top_song_card")
             ) {
@@ -401,9 +436,15 @@ internal fun ListeningExperienceCarousel(
                         .background(
                             Brush.linearGradient(
                                 colors = listOf(
-                                    aura.ambientSecondary.copy(alpha = if (aura.isDark) 0.34f else 0.22f),
-                                    aura.surfaceElevated,
-                                    aura.surfaceCard
+                                    aura.ambientSecondary.copy(
+                                        alpha = when {
+                                            glassConfig.enabled -> 0.24f
+                                            aura.isDark -> 0.34f
+                                            else -> 0.22f
+                                        }
+                                    ),
+                                    if (glassConfig.enabled) Color.Transparent else aura.surfaceElevated,
+                                    if (glassConfig.enabled) Color.Transparent else aura.surfaceCard
                                 ),
                                 start = Offset(80f, 0f),
                                 end = Offset(720f, 520f)
@@ -481,13 +522,19 @@ internal fun ListeningExperienceCarousel(
         // Card 3: Library Summary Card
         item {
             Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = aura.surfaceCard,
-                border = BorderStroke(1.dp, cardBorderBrush),
+                shape = cardShape,
+                color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
+                border = if (glassConfig.enabled) null else BorderStroke(1.dp, cardBorderBrush),
                 modifier = Modifier
                     .width(248.dp)
                     .height(198.dp)
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(cardShape)
+                    .liquidGlassSurface(
+                        config = glassConfig,
+                        cornerRadiusDp = cardRadiusDp,
+                        accentColor = aura.accentCyan,
+                        useBackdropCapture = false
+                    )
                     .clickable(onClick = onStatsCardClick)
             ) {
                 Box(
@@ -497,8 +544,8 @@ internal fun ListeningExperienceCarousel(
                             Brush.linearGradient(
                                 colors = listOf(
                                     aura.accentCyanSoft,
-                                    aura.surfaceElevated,
-                                    aura.surfaceCard
+                                    if (glassConfig.enabled) Color.Transparent else aura.surfaceElevated,
+                                    if (glassConfig.enabled) Color.Transparent else aura.surfaceCard
                                 )
                             )
                         )
@@ -655,6 +702,8 @@ internal fun LibraryPlaylistsSection(
     onOpenUserPlaylist: (UserAudioPlaylist) -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
+    val newPlaylistRadius = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(10f, 36f) else 20f
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -679,18 +728,27 @@ internal fun LibraryPlaylistsSection(
             // Left Card: '+' New Playlist
             Column(modifier = Modifier.weight(1f)) {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = aura.surfaceCard,
-                    border = BorderStroke(
-                        width = 0.9.dp,
-                        brush = Brush.linearGradient(
-                            colors = listOf(aura.borderBrushStart, aura.borderBrushEnd)
+                    shape = RoundedCornerShape(newPlaylistRadius.dp),
+                    color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
+                    border = if (glassConfig.enabled) {
+                        null
+                    } else {
+                        BorderStroke(
+                            width = 0.9.dp,
+                            brush = Brush.linearGradient(
+                                colors = listOf(aura.borderBrushStart, aura.borderBrushEnd)
+                            )
                         )
-                    ),
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(0.96f)
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(newPlaylistRadius.dp))
+                        .liquidGlassSurface(
+                            config = glassConfig,
+                            cornerRadiusDp = newPlaylistRadius,
+                            useBackdropCapture = false
+                        )
                         .clickable(onClick = onNewPlaylistClick)
                         .testTag("listen_new_playlist_card")
                 ) {
@@ -773,13 +831,21 @@ private fun PlaylistSummaryRow(
     onClick: () -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
+    val rowRadius = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(10f, 32f) else 16f
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = aura.surfaceCard,
-        border = BorderStroke(0.7.dp, aura.borderSubtle),
+        shape = RoundedCornerShape(rowRadius.dp),
+        color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
+        border = if (glassConfig.enabled) null else BorderStroke(0.7.dp, aura.borderSubtle),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(rowRadius.dp))
+            .liquidGlassSurface(
+                config = glassConfig,
+                cornerRadiusDp = rowRadius,
+                accentColor = iconTint,
+                useBackdropCapture = false
+            )
             .clickable(onClick = onClick)
     ) {
         Row(
@@ -1184,10 +1250,13 @@ internal fun FloatingMiniPlayerCapsuleBar(
     }
 
     val swipeNudgeX = remember { Animatable(0f) }
-    val cardColor = if (aura.isDark) {
-        Color(0xE81C1C20)
-    } else {
-        Color(0xF0FFFFFF)
+    val glassConfig = LocalLiquidGlassConfig.current
+    val capsuleRadiusDp = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(14f, 31f) else 24f
+    val capsuleShape = RoundedCornerShape(capsuleRadiusDp.dp)
+    val cardColor = when {
+        glassConfig.enabled -> Color.Transparent
+        aura.isDark -> Color(0xE81C1C20)
+        else -> Color(0xF0FFFFFF)
     }
     val borderColor = if (aura.isDark) {
         Color(0x28FFFFFF)
@@ -1200,95 +1269,247 @@ internal fun FloatingMiniPlayerCapsuleBar(
         "Open full music player: ${track.title}"
     }
 
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = cardColor,
-        border = BorderStroke(0.9.dp, borderColor),
-        shadowElevation = 14.dp,
-        modifier = modifier
-            .fillMaxWidth()
-            .height(62.dp)
-            .pointerInput(Unit) {
-                val velocityTracker = VelocityTracker()
-                val maxNudgePx = 56.dp.toPx()
-                val thresholdPx = 36.dp.toPx()
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    velocityTracker.resetTracking()
-                    var prevX = down.position.x
-                    var prevY = down.position.y
-                    velocityTracker.addPosition(down.uptimeMillis, down.position)
-                    var isSwiping = false
-                    var totalDx = 0f
-                    var totalDy = 0f
-                    val touchSlop = viewConfiguration.touchSlop
-                    val pointerId = down.id
+    val capsuleGesturesModifier = modifier
+        .fillMaxWidth()
+        .height(62.dp)
+        .pointerInput(Unit) {
+            val velocityTracker = VelocityTracker()
+            val maxNudgePx = 56.dp.toPx()
+            val thresholdPx = 36.dp.toPx()
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                velocityTracker.resetTracking()
+                var prevX = down.position.x
+                var prevY = down.position.y
+                velocityTracker.addPosition(down.uptimeMillis, down.position)
+                var isSwiping = false
+                var totalDx = 0f
+                var totalDy = 0f
+                val touchSlop = viewConfiguration.touchSlop
+                val pointerId = down.id
 
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                        if (change.changedToUpIgnoreConsumed()) break
-                        val dx = change.position.x - prevX
-                        val dy = change.position.y - prevY
-                        prevX = change.position.x
-                        prevY = change.position.y
-                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                    if (change.changedToUpIgnoreConsumed()) break
+                    val dx = change.position.x - prevX
+                    val dy = change.position.y - prevY
+                    prevX = change.position.x
+                    prevY = change.position.y
+                    velocityTracker.addPosition(change.uptimeMillis, change.position)
 
-                        if (!isSwiping) {
-                            totalDx += dx
-                            totalDy += dy
-                            if (kotlin.math.abs(totalDx) > touchSlop && kotlin.math.abs(totalDx) > kotlin.math.abs(totalDy)) {
-                                isSwiping = true
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            } else if (kotlin.math.abs(totalDy) > touchSlop) {
-                                break
-                            }
-                        }
-                        if (isSwiping) {
-                            change.consume()
-                            val nextX = (swipeNudgeX.value + dx).coerceIn(-maxNudgePx, maxNudgePx)
-                            scope.launch { swipeNudgeX.snapTo(nextX) }
+                    if (!isSwiping) {
+                        totalDx += dx
+                        totalDy += dy
+                        if (kotlin.math.abs(totalDx) > touchSlop && kotlin.math.abs(totalDx) > kotlin.math.abs(totalDy)) {
+                            isSwiping = true
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        } else if (kotlin.math.abs(totalDy) > touchSlop) {
+                            break
                         }
                     }
-
                     if (isSwiping) {
-                        val vx = velocityTracker.calculateVelocity().x
-                        val offset = swipeNudgeX.value
-                        if (latestHasMultipleTracks) {
-                            when {
-                                offset < -thresholdPx || vx < -460f -> {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    latestOnSwipeNext()
-                                }
-                                offset > thresholdPx || vx > 460f -> {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    latestOnSwipePrevious()
-                                }
+                        change.consume()
+                        val nextX = (swipeNudgeX.value + dx).coerceIn(-maxNudgePx, maxNudgePx)
+                        scope.launch { swipeNudgeX.snapTo(nextX) }
+                    }
+                }
+
+                if (isSwiping) {
+                    val vx = velocityTracker.calculateVelocity().x
+                    val offset = swipeNudgeX.value
+                    if (latestHasMultipleTracks) {
+                        when {
+                            offset < -thresholdPx || vx < -460f -> {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                latestOnSwipeNext()
+                            }
+                            offset > thresholdPx || vx > 460f -> {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                latestOnSwipePrevious()
                             }
                         }
-                        scope.launch {
-                            swipeNudgeX.animateTo(
-                                targetValue = 0f,
-                                animationSpec = spring(
-                                    dampingRatio = 0.68f,
-                                    stiffness = Spring.StiffnessMedium
-                                )
+                    }
+                    scope.launch {
+                        swipeNudgeX.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(
+                                dampingRatio = 0.68f,
+                                stiffness = Spring.StiffnessMedium
                             )
-                        }
+                        )
                     }
                 }
             }
-            .graphicsLayer {
-                translationX = swipeNudgeX.value
+        }
+        .graphicsLayer {
+            translationX = swipeNudgeX.value
+        }
+        .clip(capsuleShape)
+        .semantics { contentDescription = actionLabel }
+        .clickable(
+            role = Role.Button,
+            onClickLabel = actionLabel,
+            onClick = onOpenFullPlayer
+        )
+        .testTag("listen_mini_player_capsule")
+
+    if (glassConfig.enabled) {
+        LiquidGlassBackdropSurface(
+            config = glassConfig,
+            cornerRadiusDp = capsuleRadiusDp,
+            modifier = capsuleGesturesModifier
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 10.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(aura.surfaceCard)
+                    ) {
+                        when {
+                            extractedBitmap != null && !extractedBitmap!!.isRecycled -> {
+                                Image(
+                                    bitmap = extractedBitmap!!.asImageBitmap(),
+                                    contentDescription = null,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            }
+                            track.albumArtUri != null &&
+                                !track.albumArtUri.startsWith("content://media/external/audio/albumart") -> {
+                                AsyncImage(
+                                    model = track.albumArtUri,
+                                    contentDescription = null,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            }
+                            !track.isFromDevice -> {
+                                Image(
+                                    painter = painterResource(id = track.albumCoverRes),
+                                    contentDescription = null,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            }
+                            else -> {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.MusicNote,
+                                        contentDescription = null,
+                                        tint = aura.textSecondary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = track.title,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                color = aura.textPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = track.artist,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = aura.textSecondary,
+                                fontSize = 11.5.sp
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onTogglePlayPause()
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("mini_capsule_play_pause")
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = if (isPlaying) {
+                                if (isArabic) "إيقاف مؤقت" else "Pause"
+                            } else {
+                                if (isArabic) "تشغيل" else "Play"
+                            },
+                            tint = aura.textPrimary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSkipNext()
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("mini_capsule_next")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FastForward,
+                            contentDescription = if (isArabic) "الأغنية التالية" else "Next track",
+                            tint = aura.textPrimary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .background(Color.Transparent)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress.coerceIn(0f, 1f))
+                            .height(2.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(aura.accentCyan, aura.accentViolet)
+                                )
+                            )
+                    )
+                }
             }
-            .clip(RoundedCornerShape(24.dp))
-            .semantics { contentDescription = actionLabel }
-            .clickable(
-                role = Role.Button,
-                onClickLabel = actionLabel,
-                onClick = onOpenFullPlayer
-            )
-            .testTag("listen_mini_player_capsule")
+        }
+        return
+    }
+
+    Surface(
+        shape = capsuleShape,
+        color = cardColor,
+        border = BorderStroke(0.9.dp, borderColor),
+        shadowElevation = 14.dp,
+        modifier = capsuleGesturesModifier
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Row(

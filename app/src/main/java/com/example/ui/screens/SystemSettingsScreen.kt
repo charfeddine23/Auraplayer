@@ -103,8 +103,12 @@ import com.example.BuildConfig
 import com.example.data.util.SecurityUtils
 import com.example.media.ListenPlaybackManager
 import com.example.ui.theme.AppLanguage
+import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.LiquidGlassBackdropSurface
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
+import com.example.ui.theme.liquidGlassSurface
 import com.example.ui.theme.stableStatusBarsPadding
 import com.example.ui.viewmodel.StreakViewModel
 import kotlinx.coroutines.Dispatchers
@@ -152,8 +156,11 @@ fun SystemSettingsScreen(
     val userName by streakViewModel.userName.collectAsState()
     val xpState by streakViewModel.xpState.collectAsState()
     val isFullScreenMode by streakViewModel.isFullScreenMode.collectAsState()
+    val glassConfig = LocalLiquidGlassConfig.current
 
     var isMultiThemeEngineOpen by remember { mutableStateOf(false) }
+    var isLiquidGlassLabOpen by remember { mutableStateOf(false) }
+    var showDirectOpticsSheet by remember { mutableStateOf(false) }
     var activeSheet by remember { mutableStateOf<ActiveSettingsSheet?>(null) }
     var searchQuery by remember { mutableStateOf("") }
 
@@ -261,6 +268,8 @@ fun SystemSettingsScreen(
 
     BackHandler {
         when {
+            showDirectOpticsSheet -> showDirectOpticsSheet = false
+            isLiquidGlassLabOpen -> isLiquidGlassLabOpen = false
             showChangeVaultPinDialog -> showChangeVaultPinDialog = false
             showVaultAuthDialog -> showVaultAuthDialog = false
             showPremiumDialog -> showPremiumDialog = false
@@ -271,17 +280,17 @@ fun SystemSettingsScreen(
         }
     }
 
-    // Palette closely matching the dark OLED Settings reference while remaining readable in Light mode
-    val screenBg = if (aura.isDark) Color(0xFF000000) else aura.background
-    val cardSurface = if (aura.isDark) Color(0xFF151517) else aura.surfaceCard
-    val cardBorder = if (aura.isDark) Color(0x16FFFFFF) else aura.borderSubtle
-    val dividerColor = if (aura.isDark) Color(0x1AFFFFFF) else aura.borderMuted
-    val searchFieldBg = if (aura.isDark) Color(0xFF18181B) else aura.surfaceSubtle
-    val mutedText = if (aura.isDark) Color(0xFF8E8E93) else aura.textSecondary
+    // Palette closely matching the dark OLED Settings reference while adapting dynamically to Liquid Glass Lab
+    val screenBg = if (glassConfig.enabled) aura.background else if (aura.isDark) Color(0xFF000000) else aura.background
+    val cardSurface = if (glassConfig.enabled) aura.surfaceCard else if (aura.isDark) Color(0xFF151517) else aura.surfaceCard
+    val cardBorder = if (glassConfig.enabled) aura.borderSubtle else if (aura.isDark) Color(0x16FFFFFF) else aura.borderSubtle
+    val dividerColor = if (glassConfig.enabled) aura.borderMuted else if (aura.isDark) Color(0x1AFFFFFF) else aura.borderMuted
+    val searchFieldBg = if (glassConfig.enabled) aura.surfaceSubtle else if (aura.isDark) Color(0xFF18181B) else aura.surfaceSubtle
+    val mutedText = if (glassConfig.enabled) aura.textSecondary else if (aura.isDark) Color(0xFF8E8E93) else aura.textSecondary
     val iconTint = if (aura.isDark) Color(0xFFE5E5EA) else aura.textPrimary
-    val chevronTint = if (aura.isDark) Color(0xFF6E6E73) else aura.textTertiary
-    val badgeBg = if (aura.isDark) Color(0xFF2C2C2E) else aura.unselectedChipBg
-    val backButtonBg = if (aura.isDark) Color(0xEB18181B) else aura.surfaceElevated
+    val chevronTint = if (glassConfig.enabled) aura.textTertiary else if (aura.isDark) Color(0xFF6E6E73) else aura.textTertiary
+    val badgeBg = if (glassConfig.enabled) aura.surfaceSubtle else if (aura.isDark) Color(0xFF2C2C2E) else aura.unselectedChipBg
+    val backButtonBg = if (glassConfig.enabled) aura.surfaceElevated else if (aura.isDark) Color(0xEB18181B) else aura.surfaceElevated
 
     val q = searchQuery.trim().lowercase()
     fun matches(vararg terms: String): Boolean {
@@ -329,7 +338,7 @@ fun SystemSettingsScreen(
                 icon = Icons.Outlined.Brush,
                 titleEn = "Appearance",
                 titleAr = "المظهر",
-                keywords = "appearance theme dark light oled color mini bar المظهر الثيم ليلي نهاري المصغر",
+                keywords = "appearance theme dark light oled color mini bar liquid glass agsl optics refraction dispersion المظهر الثيم ليلي نهاري المصغر الزجاج السائل انكسار",
                 sheet = ActiveSettingsSheet.APPEARANCE
             ),
             SettingsListItemSpec(
@@ -408,6 +417,9 @@ fun SystemSettingsScreen(
             )
             .testTag("system_settings_screen")
     ) {
+        if (glassConfig.enabled) {
+            AuraAtmosphericLayer()
+        }
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -1022,6 +1034,8 @@ fun SystemSettingsScreen(
                 onOpenStatistics = onOpenStatistics,
                 onOpenRoadmap = onOpenRoadmap,
                 onNavigateToListen = onNavigateToListen,
+                onOpenLiquidGlassLab = { isLiquidGlassLabOpen = true },
+                onOpenOpticsControls = { showDirectOpticsSheet = true },
                 onFeedback = { feedbackMessage = it }
             )
         }
@@ -1161,6 +1175,40 @@ fun SystemSettingsScreen(
                 onBack = { isMultiThemeEngineOpen = false }
             )
         }
+
+        // Liquid Glass Lab (AGSL) Sub-Screen
+        AnimatedVisibility(
+            visible = isLiquidGlassLabOpen,
+            enter = slideInHorizontally(
+                animationSpec = tween(290, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+                initialOffsetX = { it * settingsDir }
+            ),
+            exit = slideOutHorizontally(
+                animationSpec = tween(240, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)),
+                targetOffsetX = { it * settingsDir }
+            )
+        ) {
+            LiquidGlassLabScreen(
+                streakViewModel = streakViewModel,
+                isArabic = isArabic,
+                onBack = { isLiquidGlassLabOpen = false }
+            )
+        }
+
+        if (showDirectOpticsSheet) {
+            OpticsAndShaderControlsSheet(
+                config = glassConfig,
+                isArabic = isArabic,
+                onConfigChange = { transform ->
+                    streakViewModel.updateLiquidGlassConfig(transform)
+                },
+                onResetDefaults = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    streakViewModel.resetLiquidGlassOpticsToDefaults()
+                },
+                onDismiss = { showDirectOpticsSheet = false }
+            )
+        }
     }
 }
 
@@ -1170,14 +1218,27 @@ private fun SettingsGroupedCard(
     borderColor: Color,
     content: @Composable () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = containerColor,
-        border = BorderStroke(0.6.dp, borderColor),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            content()
+    val glassConfig = LocalLiquidGlassConfig.current
+    if (glassConfig.enabled) {
+        LiquidGlassBackdropSurface(
+            config = glassConfig,
+            cornerRadiusDp = glassConfig.cornerRadiusDp.coerceIn(14f, 30f),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                content()
+            }
+        }
+    } else {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = containerColor,
+            border = BorderStroke(0.6.dp, borderColor),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                content()
+            }
         }
     }
 }

@@ -18,6 +18,7 @@ import com.example.data.model.StoreAvatarItem
 import com.example.data.model.VaultProgressionRegistry
 import com.example.data.util.SecurityUtils
 import com.example.ui.theme.AppLanguage
+import com.example.ui.theme.LiquidGlassConfig
 import com.example.ui.theme.StoreTheme
 import com.example.ui.theme.ThemeMode
 import com.example.ui.viewmodel.StreakUiState
@@ -198,6 +199,19 @@ class StreakPreferencesRepository private constructor(context: Context) {
         private const val KEY_SHORT_LAST_PLAYED_KEY = "key_short_last_played_key"
         private const val KEY_SHORT_AUTO_SCROLL = "key_short_auto_scroll"
         private const val KEY_LISTEN_TRACK_METADATA_OVERRIDES_JSON = "key_listen_track_metadata_overrides_json"
+
+        // Liquid Glass Lab (AGSL) Optical Refraction Parameters
+        private const val KEY_LIQUID_GLASS_ENABLED = "key_liquid_glass_enabled"
+        private const val KEY_LIQUID_GLASS_CORNER_DP = "key_liquid_glass_corner_dp"
+        private const val KEY_LIQUID_GLASS_BLUR_DP = "key_liquid_glass_blur_dp"
+        private const val KEY_LIQUID_GLASS_REFRACTION_PX = "key_liquid_glass_refraction_px"
+        private const val KEY_LIQUID_GLASS_SPECULAR_RIM = "key_liquid_glass_specular_rim"
+        private const val KEY_LIQUID_GLASS_TINT_SCRIM = "key_liquid_glass_tint_scrim"
+        private const val KEY_LIQUID_GLASS_ACCENT_GLOW = "key_liquid_glass_accent_glow"
+        private const val KEY_LIQUID_GLASS_EDGE_FALLOFF = "key_liquid_glass_edge_falloff"
+        private const val KEY_LIQUID_GLASS_LENS_ZOOM = "key_liquid_glass_lens_zoom"
+        private const val KEY_LIQUID_GLASS_REFRACTION_CURVE = "key_liquid_glass_refraction_curve"
+        private const val KEY_LIQUID_GLASS_DISPERSION = "key_liquid_glass_dispersion"
 
         @Volatile
         private var instance: StreakPreferencesRepository? = null
@@ -1438,7 +1452,8 @@ class StreakPreferencesRepository private constructor(context: Context) {
               "listenMinDurationSeconds": ${getListenMinDurationSeconds()},
               "listenCapsuleMiniPlayer": ${isListenCapsuleMiniPlayerEnabled()},
               "listenCrossfadeEnabled": ${isListenCrossfadeEnabled()},
-              "listenCrossfadeSeconds": ${getListenCrossfadeSeconds()}
+              "listenCrossfadeSeconds": ${getListenCrossfadeSeconds()},
+              "liquidGlassEnabled": ${loadLiquidGlassConfig().enabled}
             }
         """.trimIndent()
     }
@@ -1461,6 +1476,7 @@ class StreakPreferencesRepository private constructor(context: Context) {
             val crossfadeEnabled = jsonObject.optBoolean("listenCrossfadeEnabled", isListenCrossfadeEnabled())
             val crossfadeSec = jsonObject.optInt("listenCrossfadeSeconds", getListenCrossfadeSeconds()).coerceIn(1, 12)
             val dailyListenSec = jsonObject.optInt("dailyListenSeconds", 0).coerceIn(0, DAILY_LISTEN_GOAL_SECONDS)
+            val liquidGlassOn = jsonObject.optBoolean("liquidGlassEnabled", loadLiquidGlassConfig().enabled)
 
             prefs.edit()
                 .putInt(KEY_STREAK_DAYS, streak)
@@ -1478,6 +1494,7 @@ class StreakPreferencesRepository private constructor(context: Context) {
                 .putBoolean(KEY_LISTEN_CROSSFADE_ENABLED, crossfadeEnabled)
                 .putInt(KEY_LISTEN_CROSSFADE_SECONDS, crossfadeSec)
                 .putInt(KEY_DAILY_LISTEN_SECONDS, dailyListenSec)
+                .putBoolean(KEY_LIQUID_GLASS_ENABLED, liquidGlassOn)
                 .apply()
             true
         } catch (_: Exception) {
@@ -2636,6 +2653,39 @@ class StreakPreferencesRepository private constructor(context: Context) {
             rootObj.put(k, entryObj)
         }
         prefs.edit().putString(KEY_LISTEN_TRACK_METADATA_OVERRIDES_JSON, rootObj.toString()).apply()
+    }
+
+    fun loadLiquidGlassConfig(): LiquidGlassConfig {
+        return LiquidGlassConfig(
+            enabled = prefs.getBoolean(KEY_LIQUID_GLASS_ENABLED, false),
+            cornerRadiusDp = prefs.getFloat(KEY_LIQUID_GLASS_CORNER_DP, LiquidGlassConfig.DEFAULT_CORNER_RADIUS_DP),
+            blurIntensityDp = prefs.getFloat(KEY_LIQUID_GLASS_BLUR_DP, LiquidGlassConfig.DEFAULT_BLUR_INTENSITY_DP),
+            refractionPx = prefs.getFloat(KEY_LIQUID_GLASS_REFRACTION_PX, LiquidGlassConfig.DEFAULT_REFRACTION_PX),
+            specularRim = prefs.getFloat(KEY_LIQUID_GLASS_SPECULAR_RIM, LiquidGlassConfig.DEFAULT_SPECULAR_RIM),
+            tintScrim = prefs.getFloat(KEY_LIQUID_GLASS_TINT_SCRIM, LiquidGlassConfig.DEFAULT_TINT_SCRIM),
+            accentGlow = prefs.getFloat(KEY_LIQUID_GLASS_ACCENT_GLOW, LiquidGlassConfig.DEFAULT_ACCENT_GLOW),
+            edgeFalloff = prefs.getFloat(KEY_LIQUID_GLASS_EDGE_FALLOFF, LiquidGlassConfig.DEFAULT_EDGE_FALLOFF),
+            lensZoom = prefs.getFloat(KEY_LIQUID_GLASS_LENS_ZOOM, LiquidGlassConfig.DEFAULT_LENS_ZOOM),
+            refractionCurve = prefs.getFloat(KEY_LIQUID_GLASS_REFRACTION_CURVE, LiquidGlassConfig.DEFAULT_REFRACTION_CURVE),
+            dispersion = prefs.getFloat(KEY_LIQUID_GLASS_DISPERSION, LiquidGlassConfig.DEFAULT_DISPERSION)
+        ).sanitized()
+    }
+
+    fun saveLiquidGlassConfig(config: LiquidGlassConfig) {
+        val safe = config.sanitized()
+        prefs.edit()
+            .putBoolean(KEY_LIQUID_GLASS_ENABLED, safe.enabled)
+            .putFloat(KEY_LIQUID_GLASS_CORNER_DP, safe.cornerRadiusDp)
+            .putFloat(KEY_LIQUID_GLASS_BLUR_DP, safe.blurIntensityDp)
+            .putFloat(KEY_LIQUID_GLASS_REFRACTION_PX, safe.refractionPx)
+            .putFloat(KEY_LIQUID_GLASS_SPECULAR_RIM, safe.specularRim)
+            .putFloat(KEY_LIQUID_GLASS_TINT_SCRIM, safe.tintScrim)
+            .putFloat(KEY_LIQUID_GLASS_ACCENT_GLOW, safe.accentGlow)
+            .putFloat(KEY_LIQUID_GLASS_EDGE_FALLOFF, safe.edgeFalloff)
+            .putFloat(KEY_LIQUID_GLASS_LENS_ZOOM, safe.lensZoom)
+            .putFloat(KEY_LIQUID_GLASS_REFRACTION_CURVE, safe.refractionCurve)
+            .putFloat(KEY_LIQUID_GLASS_DISPERSION, safe.dispersion)
+            .apply()
     }
 }
 

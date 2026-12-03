@@ -95,9 +95,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -141,11 +147,16 @@ import com.example.ui.screens.SystemSettingsScreen
 import com.example.ui.screens.VaultScreen
 import com.example.ui.screens.WatchScreen
 import com.example.ui.theme.AppLanguage
+import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.LiquidGlassBackdropHolder
+import com.example.ui.theme.LocalLiquidGlassBackdrop
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.LocalStableStatusBarTop
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.theme.StoreTheme
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
+import com.example.ui.theme.liquidGlassSurface
 import com.example.ui.theme.rememberStableStatusBarTopDp
 import com.example.ui.viewmodel.StreakViewModel
 import kotlinx.coroutines.delay
@@ -278,11 +289,13 @@ class MainActivity : ComponentActivity() {
             val streakViewModel: StreakViewModel = viewModel()
             var currentThemeMode by remember { mutableStateOf(prefsRepo.loadThemeMode()) }
             val activeStoreTheme by streakViewModel.activeStoreTheme.collectAsState()
+            val liquidGlassConfig by streakViewModel.liquidGlassConfig.collectAsState()
             var currentLanguage by remember { mutableStateOf(prefsRepo.loadLanguage()) }
 
             MyApplicationTheme(
                 themeMode = currentThemeMode,
-                storeTheme = activeStoreTheme
+                storeTheme = activeStoreTheme,
+                liquidGlassConfig = liquidGlassConfig
             ) {
                 CompositionLocalProvider(
                     LocalLayoutDirection provides (if (currentLanguage.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr)
@@ -381,7 +394,7 @@ class MainActivity : ComponentActivity() {
             builder.setSourceRectHint(rect)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setAutoEnterEnabled(canAutoEnterSystemPipState)
+            builder.setAutoEnterEnabled(false)
             builder.setSeamlessResizeEnabled(true)
         }
         return builder.build()
@@ -413,13 +426,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
-            canAutoEnterSystemPipState &&
-            !isInSystemPipState
-        ) {
-            enterSystemPipNow()
-        }
+        // Do NOT auto-enter PiP when leaving or closing the app;
+        // PiP is activated on in-player back navigation or explicit PiP controls only.
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -576,10 +584,7 @@ fun VideoPulseApp(
         playerPipSourceRect,
         isInSystemPipMode
     ) {
-        val canAutoEnterPip = activePlayerMedia != null &&
-            !isPlayerScreenLocked &&
-            prefsRepo.isPipModeEnabled() &&
-            isPlayerCurrentlyPlaying
+        val canAutoEnterPip = false
         onSyncSystemPipConfig(
             canAutoEnterPip,
             isPlayerCurrentlyPlaying,
@@ -698,6 +703,7 @@ fun VideoPulseApp(
 
     val configuration = LocalConfiguration.current
     val aura = MaterialTheme.aura
+    val liquidGlassConfig = LocalLiquidGlassConfig.current
     var isShortClearScreen by remember { mutableStateOf(false) }
     var shortClearProgress by remember { mutableFloatStateOf(0f) }
     val shouldHideShortStatusBar = isShortClearScreen &&
@@ -868,15 +874,28 @@ fun VideoPulseApp(
         bottomBarHideProgress
     }
 
+    val glassConfig = LocalLiquidGlassConfig.current
+    val rootBackdropLayer = rememberGraphicsLayer()
+    var rootBackdropOrigin by remember { mutableStateOf(Offset.Zero) }
+    val captureRootBackdrop = glassConfig.enabled && currentDestination != NavDestination.SHORT
+
     CompositionLocalProvider(
         LocalStableStatusBarTop provides stableStatusBarTop,
-        LocalFloatingBottomBarPadding provides bottomBarHeightDp
+        LocalFloatingBottomBarPadding provides bottomBarHeightDp,
+        LocalLiquidGlassBackdrop provides if (captureRootBackdrop) {
+            LiquidGlassBackdropHolder(layer = rootBackdropLayer, originInRoot = rootBackdropOrigin)
+        } else {
+            null
+        }
     ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(aura.background)
     ) {
+        if (glassConfig.enabled) {
+            AuraAtmosphericLayer()
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -884,6 +903,28 @@ fun VideoPulseApp(
         ) {
             val tabStateHolder = rememberSaveableStateHolder()
 
+            CompositionLocalProvider(LocalLiquidGlassBackdrop provides null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onGloballyPositioned { coords ->
+                            if (captureRootBackdrop) {
+                                rootBackdropOrigin = coords.positionInRoot()
+                            }
+                        }
+                        .then(
+                            if (captureRootBackdrop) {
+                                Modifier.drawWithContent {
+                                    rootBackdropLayer.record {
+                                        this@drawWithContent.drawContent()
+                                    }
+                                    drawLayer(rootBackdropLayer)
+                                }
+                            } else {
+                                Modifier
+                            }
+                        )
+                ) {
             AnimatedContent(
                 targetState = currentDestination,
                 transitionSpec = {
@@ -1056,6 +1097,8 @@ fun VideoPulseApp(
                             }
                         }
                     }
+                }
+            }
                 }
             }
 
@@ -1327,7 +1370,7 @@ fun VideoPulseApp(
                     isInSystemPipMode = isInSystemPipMode,
                     bottomBarPadding = bottomBarHeightDp,
                     onEnterMiniPip = {
-                        if (!isPlayerScreenLocked) {
+                        if (!isPlayerScreenLocked && prefsRepo.isPipModeEnabled()) {
                             isPlayerInMiniPip = true
                         }
                     },
@@ -1335,7 +1378,7 @@ fun VideoPulseApp(
                         isPlayerInMiniPip = false
                     },
                     onTriggerSystemPip = {
-                        if (!isPlayerScreenLocked) {
+                        if (!isPlayerScreenLocked && prefsRepo.isPipModeEnabled()) {
                             onEnterSystemPipNow()
                         }
                     },
@@ -1417,6 +1460,7 @@ fun VideoPulseApp(
                 hasTopFloatingHeader -> 60.dp
                 else -> 8.dp
             }
+            val bannerRadiusDp = if (liquidGlassConfig.enabled) liquidGlassConfig.cornerRadiusDp.coerceIn(12f, 28f) else 18f
             Surface(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -1424,21 +1468,29 @@ fun VideoPulseApp(
                     .padding(top = bannerTopPadding, start = 16.dp, end = 16.dp)
                     .widthIn(max = 560.dp)
                     .fillMaxWidth()
+                    .liquidGlassSurface(
+                        config = liquidGlassConfig,
+                        cornerRadiusDp = bannerRadiusDp
+                    )
                     .clickable(enabled = isGithubBanner && availableUpdate != null) {
                         showUpdateDialog = true
                     }
                     .testTag("in_app_update_banner"),
-                shape = RoundedCornerShape(18.dp),
-                color = aura.surfaceElevated.copy(alpha = 0.96f),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = when {
-                        bannerReady -> Color(0xFF22C55E).copy(alpha = 0.7f)
-                        !bannerError.isNullOrBlank() -> aura.accentDanger.copy(alpha = 0.7f)
-                        else -> aura.accentCyan.copy(alpha = 0.65f)
-                    }
-                ),
-                shadowElevation = 10.dp
+                shape = RoundedCornerShape(bannerRadiusDp.dp),
+                color = if (liquidGlassConfig.enabled) Color.Transparent else aura.surfaceElevated.copy(alpha = 0.96f),
+                border = if (liquidGlassConfig.enabled) {
+                    null
+                } else {
+                    BorderStroke(
+                        width = 1.dp,
+                        color = when {
+                            bannerReady -> Color(0xFF22C55E).copy(alpha = 0.7f)
+                            !bannerError.isNullOrBlank() -> aura.accentDanger.copy(alpha = 0.7f)
+                            else -> aura.accentCyan.copy(alpha = 0.65f)
+                        }
+                    )
+                },
+                shadowElevation = if (liquidGlassConfig.enabled) 0.dp else 10.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -1590,11 +1642,15 @@ fun VideoPulseApp(
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
                     .padding(top = 6.dp, start = 72.dp, end = 72.dp)
-                    .widthIn(max = 248.dp),
+                    .widthIn(max = 248.dp)
+                    .liquidGlassSurface(
+                        config = liquidGlassConfig,
+                        isCircle = true
+                    ),
                 shape = RoundedCornerShape(50),
-                color = aura.surfaceElevated.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.55f)),
-                shadowElevation = 6.dp
+                color = if (liquidGlassConfig.enabled) Color.Transparent else aura.surfaceElevated.copy(alpha = 0.92f),
+                border = if (liquidGlassConfig.enabled) null else BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.55f)),
+                shadowElevation = if (liquidGlassConfig.enabled) 0.dp else 6.dp
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),

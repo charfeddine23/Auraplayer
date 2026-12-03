@@ -191,9 +191,11 @@ import com.example.data.model.isNewWithinDays
 import com.example.data.util.LocalMediaScanner
 import com.example.ui.components.SmartFallbackCover
 import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.PulseCyan
 import com.example.ui.theme.TextDark
 import com.example.ui.theme.aura
+import com.example.ui.theme.liquidGlassSurface
 import com.example.ui.viewmodel.PlayerAmbientViewModel
 import com.example.ui.viewmodel.StreakViewModel
 import com.example.ui.viewmodel.WatchViewModel
@@ -962,13 +964,27 @@ fun WatchScreen(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
+                    val emptyGlass = LocalLiquidGlassConfig.current
+                    val emptyRadiusDp = if (emptyGlass.enabled) emptyGlass.cornerRadiusDp else 22f
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(22.dp))
-                            .border(1.dp, aura.borderSubtle, RoundedCornerShape(22.dp)),
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = aura.surfaceCard)
+                            .clip(RoundedCornerShape(emptyRadiusDp.dp))
+                            .then(
+                                if (emptyGlass.enabled) {
+                                    Modifier.liquidGlassSurface(
+                                        config = emptyGlass,
+                                        cornerRadiusDp = emptyRadiusDp,
+                                        useBackdropCapture = false
+                                    )
+                                } else {
+                                    Modifier.border(1.dp, aura.borderSubtle, RoundedCornerShape(emptyRadiusDp.dp))
+                                }
+                            ),
+                        shape = RoundedCornerShape(emptyRadiusDp.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (emptyGlass.enabled) Color.Transparent else aura.surfaceCard
+                        )
                     ) {
                         Column(
                             modifier = Modifier
@@ -2863,27 +2879,54 @@ fun FolderGridCard(
     onLongPress: () -> Unit = {}
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
+    val cardRadiusDp = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(10f, 34f) else 18f
+    val cardShape = RoundedCornerShape(cardRadiusDp.dp)
     val leadVideo = folder.videos.firstOrNull()
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .border(
-                width = if (isSelected) 2.dp else 1.dp,
-                color = when {
-                    isSelected -> aura.accentCyan
-                    isPinned -> aura.accentGold.copy(alpha = 0.65f)
-                    else -> aura.borderSubtle
-                },
-                shape = RoundedCornerShape(18.dp)
+            .clip(cardShape)
+            .then(
+                if (glassConfig.enabled) {
+                    Modifier
+                        .liquidGlassSurface(
+                            config = glassConfig,
+                            cornerRadiusDp = cardRadiusDp,
+                            useBackdropCapture = false
+                        )
+                        .then(
+                            if (isSelected || isPinned) {
+                                Modifier.border(
+                                    width = if (isSelected) 2.dp else 1.2.dp,
+                                    color = if (isSelected) aura.accentCyan else aura.accentGold.copy(alpha = 0.72f),
+                                    shape = cardShape
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                } else {
+                    Modifier.border(
+                        width = if (isSelected) 2.dp else 1.dp,
+                        color = when {
+                            isSelected -> aura.accentCyan
+                            isPinned -> aura.accentGold.copy(alpha = 0.65f)
+                            else -> aura.borderSubtle
+                        },
+                        shape = cardShape
+                    )
+                }
             )
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongPress
             )
             .testTag("folder_grid_card_${folder.id}"),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = aura.surfaceCard)
+        shape = cardShape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard
+        )
     ) {
         Column {
             // Validated HD online cover -> local high-res video frame -> SmartFallbackCover
@@ -3353,27 +3396,54 @@ fun FolderItemCard(
     onLongPress: () -> Unit = {}
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
+    val cardRadiusDp = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(10f, 34f) else 18f
+    val cardShape = RoundedCornerShape(cardRadiusDp.dp)
     val leadVideo = folder.videos.firstOrNull()
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .border(
-                width = if (isSelected) 2.dp else 1.dp,
-                color = when {
-                    isSelected -> aura.accentCyan
-                    isPinned -> aura.accentGold.copy(alpha = 0.65f)
-                    else -> aura.borderSubtle
-                },
-                shape = RoundedCornerShape(18.dp)
+            .clip(cardShape)
+            .then(
+                if (glassConfig.enabled) {
+                    Modifier
+                        .liquidGlassSurface(
+                            config = glassConfig,
+                            cornerRadiusDp = cardRadiusDp,
+                            useBackdropCapture = false
+                        )
+                        .then(
+                            if (isSelected || isPinned) {
+                                Modifier.border(
+                                    width = if (isSelected) 2.dp else 1.2.dp,
+                                    color = if (isSelected) aura.accentCyan else aura.accentGold.copy(alpha = 0.72f),
+                                    shape = cardShape
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                } else {
+                    Modifier.border(
+                        width = if (isSelected) 2.dp else 1.dp,
+                        color = when {
+                            isSelected -> aura.accentCyan
+                            isPinned -> aura.accentGold.copy(alpha = 0.65f)
+                            else -> aura.borderSubtle
+                        },
+                        shape = cardShape
+                    )
+                }
             )
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongPress
             )
             .testTag("folder_card_${folder.id}"),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = aura.surfaceCard)
+        shape = cardShape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard
+        )
     ) {
         Row(
             modifier = Modifier
@@ -3512,6 +3582,9 @@ fun FileListItemCard(
     onLongPress: () -> Unit = {}
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
+    val cardRadiusDp = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(10f, 32f) else 16f
+    val cardShape = RoundedCornerShape(cardRadiusDp.dp)
     val episodeInfo = remember(video.id, video.title, video.folderName, video.relativePath, video.uriString) {
         EpisodeParser.parseForVideo(video)
     }
@@ -3522,23 +3595,47 @@ fun FileListItemCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .border(
-                width = if (isSelected) 2.dp else 1.dp,
-                color = when {
-                    isSelected -> aura.accentCyan
-                    isPinned -> aura.accentGold.copy(alpha = 0.65f)
-                    else -> aura.borderSubtle
-                },
-                shape = RoundedCornerShape(16.dp)
+            .clip(cardShape)
+            .then(
+                if (glassConfig.enabled) {
+                    Modifier
+                        .liquidGlassSurface(
+                            config = glassConfig,
+                            cornerRadiusDp = cardRadiusDp,
+                            useBackdropCapture = false
+                        )
+                        .then(
+                            if (isSelected || isPinned) {
+                                Modifier.border(
+                                    width = if (isSelected) 2.dp else 1.2.dp,
+                                    color = if (isSelected) aura.accentCyan else aura.accentGold.copy(alpha = 0.72f),
+                                    shape = cardShape
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                } else {
+                    Modifier.border(
+                        width = if (isSelected) 2.dp else 1.dp,
+                        color = when {
+                            isSelected -> aura.accentCyan
+                            isPinned -> aura.accentGold.copy(alpha = 0.65f)
+                            else -> aura.borderSubtle
+                        },
+                        shape = cardShape
+                    )
+                }
             )
             .combinedClickable(
                 onClick = onPlay,
                 onLongClick = onLongPress
             )
             .testTag("file_list_card_${video.id}"),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = aura.surfaceCard)
+        shape = cardShape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard
+        )
     ) {
         Row(
             modifier = Modifier
@@ -3714,6 +3811,9 @@ fun MagazineGridItemCard(
     onLongPress: () -> Unit = {}
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
+    val cardRadiusDp = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(10f, 32f) else 16f
+    val cardShape = RoundedCornerShape(cardRadiusDp.dp)
     val episodeInfo = remember(video.id, video.title, video.folderName, video.relativePath, video.uriString) {
         EpisodeParser.parseForVideo(video)
     }
@@ -3724,23 +3824,47 @@ fun MagazineGridItemCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .border(
-                width = if (isSelected) 2.dp else 1.dp,
-                color = when {
-                    isSelected -> aura.accentCyan
-                    isPinned -> aura.accentGold.copy(alpha = 0.65f)
-                    else -> aura.borderSubtle
-                },
-                shape = RoundedCornerShape(16.dp)
+            .clip(cardShape)
+            .then(
+                if (glassConfig.enabled) {
+                    Modifier
+                        .liquidGlassSurface(
+                            config = glassConfig,
+                            cornerRadiusDp = cardRadiusDp,
+                            useBackdropCapture = false
+                        )
+                        .then(
+                            if (isSelected || isPinned) {
+                                Modifier.border(
+                                    width = if (isSelected) 2.dp else 1.2.dp,
+                                    color = if (isSelected) aura.accentCyan else aura.accentGold.copy(alpha = 0.72f),
+                                    shape = cardShape
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                } else {
+                    Modifier.border(
+                        width = if (isSelected) 2.dp else 1.dp,
+                        color = when {
+                            isSelected -> aura.accentCyan
+                            isPinned -> aura.accentGold.copy(alpha = 0.65f)
+                            else -> aura.borderSubtle
+                        },
+                        shape = cardShape
+                    )
+                }
             )
             .combinedClickable(
                 onClick = onPlay,
                 onLongClick = onLongPress
             )
             .testTag("magazine_card_${video.id}"),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = aura.surfaceCard)
+        shape = cardShape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard
+        )
     ) {
         Column {
             Box(

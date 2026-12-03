@@ -179,6 +179,7 @@ private val LightPulseColorScheme = lightColorScheme(
 fun MyApplicationTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
     storeTheme: StoreTheme = StoreTheme.DEFAULT,
+    liquidGlassConfig: LiquidGlassConfig = LiquidGlassConfig(),
     content: @Composable () -> Unit
 ) {
     val systemInDark = isSystemInDarkTheme()
@@ -188,14 +189,18 @@ fun MyApplicationTheme(
         ThemeMode.SYSTEM -> systemInDark
     }
 
-    val auraPalette = auraPaletteFor(storeTheme, isDark)
+    val baseAuraPalette = auraPaletteFor(storeTheme, isDark)
+    val auraPalette = applyLiquidGlassToPalette(baseAuraPalette, liquidGlassConfig)
     val colorScheme = if (storeTheme == StoreTheme.DEFAULT) {
         if (isDark) VideoPulseColorScheme else LightPulseColorScheme
     } else {
         materialColorSchemeFor(storeTheme, isDark, auraPalette)
     }
 
-    CompositionLocalProvider(LocalAuraPalette provides auraPalette) {
+    CompositionLocalProvider(
+        LocalAuraPalette provides auraPalette,
+        LocalLiquidGlassConfig provides liquidGlassConfig
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,

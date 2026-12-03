@@ -56,7 +56,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.aura
+import com.example.ui.theme.liquidGlassSurface
 import com.example.ui.viewmodel.StreakViewModel
 
 @Composable
@@ -67,6 +70,7 @@ fun StatisticsScreen(
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
     val haptic = LocalHapticFeedback.current
     val uiState by streakViewModel.uiState.collectAsState()
 
@@ -85,6 +89,9 @@ fun StatisticsScreen(
             .background(aura.background)
             .testTag("statistics_screen")
     ) {
+        if (glassConfig.enabled) {
+            AuraAtmosphericLayer()
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -326,10 +333,23 @@ private fun StatMetricCard(
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
+    val cornerDp = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(12f, 30f) else 20f
     Card(
-        modifier = modifier.border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(20.dp)),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = aura.surfaceCard)
+        modifier = modifier.then(
+            if (glassConfig.enabled) {
+                Modifier.liquidGlassSurface(
+                    config = glassConfig,
+                    cornerRadiusDp = cornerDp,
+                    accentColor = accentColor,
+                    useBackdropCapture = false
+                )
+            } else {
+                Modifier.border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+            }
+        ),
+        shape = RoundedCornerShape(cornerDp.dp),
+        colors = CardDefaults.cardColors(containerColor = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Box(

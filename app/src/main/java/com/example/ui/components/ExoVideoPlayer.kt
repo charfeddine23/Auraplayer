@@ -476,12 +476,6 @@ fun ExoVideoPlayer(
     var edgeGlowTriggerNonce by remember { mutableLongStateOf(0L) }
     val edgeGlowIntensity = remember { Animatable(0f) }
 
-    // Double-Tap Play / Pause Center Flash State
-    var doubleTapPlayPauseNonce by remember { mutableLongStateOf(0L) }
-    var doubleTapPlayPauseFlashIsPlaying by remember { mutableStateOf(true) }
-    val playPauseFlashAlpha = remember { Animatable(0f) }
-    val playPauseFlashScale = remember { Animatable(0.82f) }
-
     LaunchedEffect(edgeGlowTriggerNonce) {
         if (edgeGlowTriggerNonce == 0L) return@LaunchedEffect
         edgeGlowIntensity.snapTo(edgeGlowIntensity.value.coerceAtLeast(0.25f))
@@ -495,25 +489,6 @@ fun ExoVideoPlayer(
             tween(440, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
         )
         edgeGlowDirection = 0
-    }
-
-    LaunchedEffect(doubleTapPlayPauseNonce) {
-        if (doubleTapPlayPauseNonce == 0L) return@LaunchedEffect
-        playPauseFlashAlpha.snapTo(0f)
-        playPauseFlashScale.snapTo(0.78f)
-        coroutineScope {
-            launch {
-                playPauseFlashAlpha.animateTo(1f, tween(110, easing = FastOutSlowInEasing))
-                delay(240L)
-                playPauseFlashAlpha.animateTo(0f, tween(280, easing = FastOutSlowInEasing))
-            }
-            launch {
-                playPauseFlashScale.animateTo(
-                    1.02f,
-                    spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium)
-                )
-            }
-        }
     }
 
     fun triggerDirectionalEdgeGlow(direction: Int) {
@@ -707,7 +682,7 @@ fun ExoVideoPlayer(
         applyLoudnessBoost(audioBoostMultiplier)
     }
 
-    fun togglePlayPauseWithFeedback(fromDoubleTap: Boolean = false) {
+    fun togglePlayPause() {
         if (exoPlayer.isPlaying) {
             exoPlayer.pause()
             smoothPositionMs = exoPlayer.currentPosition
@@ -724,20 +699,12 @@ fun ExoVideoPlayer(
                     thumbnailRes = mediaItem.posterRes
                 )
             }
-            if (fromDoubleTap) {
-                doubleTapPlayPauseFlashIsPlaying = false
-                doubleTapPlayPauseNonce++
-            }
         } else {
             if (exoPlayer.playbackState == Player.STATE_ENDED) {
                 exoPlayer.seekTo(0L)
             }
             exoPlayer.play()
             uiState = uiState.copy(isPlaying = true)
-            if (fromDoubleTap) {
-                doubleTapPlayPauseFlashIsPlaying = true
-                doubleTapPlayPauseNonce++
-            }
         }
     }
 
@@ -779,6 +746,10 @@ fun ExoVideoPlayer(
             showAmbientModePicker -> showAmbientModePicker = false
             showSettingsSheet -> showSettingsSheet = false
             showAudioSubtitleSheet -> showAudioSubtitleSheet = false
+            prefsRepo.isPipModeEnabled() -> {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                latestOnEnterMiniPip()
+            }
             else -> handleClose()
         }
     }
@@ -1007,7 +978,7 @@ fun ExoVideoPlayer(
         val cmd = pipRemoteCommandTrigger ?: return@LaunchedEffect
         if (cmd.first <= 0) return@LaunchedEffect
         when (cmd.second) {
-            "TOGGLE_PLAY" -> togglePlayPauseWithFeedback(fromDoubleTap = false)
+            "TOGGLE_PLAY" -> togglePlayPause()
             "REWIND_10" -> if (!uiState.isAntiCheatLocked) {
                 val target = (exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)
                 exoPlayer.seekTo(target)
@@ -1416,7 +1387,7 @@ fun ExoVideoPlayer(
                         // Center 52% zone toggles Play/Pause; outer 24% left/right edges skip +/- 10s with Directional Edge Glow
                         if (relX in 0.24f..0.76f) {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            togglePlayPauseWithFeedback(fromDoubleTap = true)
+                            togglePlayPause()
                         } else {
                             val skipSeconds = latestDoubleTapSeconds.coerceIn(5, 30)
                             val skipMs = skipSeconds * 1000L
@@ -1810,7 +1781,7 @@ fun ExoVideoPlayer(
                 isRtl = isRtlLayout,
                 onTogglePlayPause = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    togglePlayPauseWithFeedback(fromDoubleTap = false)
+                    togglePlayPause()
                 },
                 onExpand = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -2082,18 +2053,6 @@ fun ExoVideoPlayer(
             modifier = Modifier.fillMaxSize()
         )
 
-        // -------------------------------------------------------------------------
-        // DOUBLE-TAP PLAY / PAUSE CENTER FLASH BADGE
-        // -------------------------------------------------------------------------
-        if (playPauseFlashAlpha.value > 0.01f) {
-            DoubleTapPlayPauseOverlay(
-                isPlaying = doubleTapPlayPauseFlashIsPlaying,
-                alpha = playPauseFlashAlpha.value,
-                scale = playPauseFlashScale.value,
-                modifier = Modifier.align(Alignment.Center)
-            )
-        }
-
         // =========================================================================
         // CLEAN NON-OVERLAPPING ARCHITECTURE (Single Column with Arrangement.SpaceBetween)
         // =========================================================================
@@ -2194,9 +2153,10 @@ fun ExoVideoPlayer(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
+                                    val isTopPipEnabled = prefsRepo.isPipModeEnabled()
                                     IconButton(
                                         onClick = {
-                                            if (!prefsRepo.isPipModeEnabled()) {
+                                            if (!isTopPipEnabled) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             } else {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -2210,7 +2170,7 @@ fun ExoVideoPlayer(
                                         Icon(
                                             imageVector = Icons.Default.PictureInPictureAlt,
                                             contentDescription = "Picture in Picture",
-                                            tint = Color.White,
+                                            tint = if (isTopPipEnabled) Color.White else Color(0xFF64748B),
                                             modifier = Modifier.size(19.dp)
                                         )
                                     }
@@ -2820,7 +2780,7 @@ fun ExoVideoPlayer(
 
                 // -------------------------------------------------------------
                 // EXACT GEOMETRIC CENTER CONTROLS:
-                // Rewind 10s on LEFT, Forward 10s on RIGHT (Play/Pause via double-tap)
+                // Rewind 10s on LEFT, Main Play/Pause in CENTER, Forward 10s on RIGHT
                 // Anchored to Alignment.Center of the full-screen Box in both Portrait & Landscape
                 // -------------------------------------------------------------
                 val isAnyDragActive = isDraggingGesture || isDraggingSeekbar || gestureOverlayType != null || isHoldSpeedActive
@@ -2859,7 +2819,42 @@ fun ExoVideoPlayer(
                                 )
                             }
 
-                            Spacer(modifier = Modifier.width(88.dp))
+                            Spacer(modifier = Modifier.width(28.dp))
+
+                            Surface(
+                                shape = CircleShape,
+                                color = GlassContainerBg,
+                                border = BorderStroke(
+                                    width = 1.4.dp,
+                                    brush = Brush.linearGradient(
+                                        listOf(
+                                            NeonCyan.copy(alpha = 0.85f),
+                                            NeonBlue.copy(alpha = 0.70f)
+                                        )
+                                    )
+                                ),
+                                shadowElevation = 12.dp,
+                                modifier = Modifier
+                                    .size(68.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        controlInteractionNonce++
+                                        togglePlayPause()
+                                    }
+                                    .testTag("video_player_play_pause_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (uiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        contentDescription = if (uiState.isPlaying) "Pause" else "Play",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(38.dp)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(28.dp))
 
                             IconButton(
                                 onClick = {
@@ -5757,43 +5752,6 @@ private fun DirectionalSeekEdgeGlowOverlay(
                     cap = StrokeCap.Round
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun DoubleTapPlayPauseOverlay(
-    isPlaying: Boolean,
-    alpha: Float,
-    scale: Float,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .size(72.dp)
-            .graphicsLayer {
-                this.alpha = alpha.coerceIn(0f, 1f)
-                this.scaleX = scale
-                this.scaleY = scale
-            }
-            .testTag("double_tap_play_pause_badge"),
-        shape = CircleShape,
-        color = Color(0xDC0B111E),
-        border = BorderStroke(
-            width = 1.5.dp,
-            brush = Brush.linearGradient(
-                listOf(NeonCyan.copy(alpha = 0.85f), NeonBlue.copy(alpha = 0.85f))
-            )
-        ),
-        shadowElevation = 18.dp
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = if (isPlaying) Icons.Default.PlayArrow else Icons.Default.Pause,
-                contentDescription = if (isPlaying) "Play" else "Pause",
-                tint = Color.White,
-                modifier = Modifier.size(36.dp)
-            )
         }
     }
 }

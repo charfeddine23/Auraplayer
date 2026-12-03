@@ -56,10 +56,12 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.components.ThemeLiveMiniPreview
 import com.example.ui.components.themeIconFor
 import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.StoreTheme
 import com.example.ui.theme.aura
 import com.example.ui.theme.auraCardBorderBrush
 import com.example.ui.theme.auraPaletteFor
+import com.example.ui.theme.liquidGlassSurface
 import com.example.ui.theme.stableStatusBarsPadding
 import com.example.ui.viewmodel.StreakViewModel
 
@@ -200,11 +202,19 @@ fun MultiThemeEngineScreen(
             ) {
                 // Active Theme Banner
                 item(key = "engine_active_banner") {
+                    val glassConfig = LocalLiquidGlassConfig.current
+                    val bannerRadius = if (glassConfig.enabled) glassConfig.cornerRadiusDp else 18f
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = aura.surfaceElevated,
-                        border = BorderStroke(1.1.dp, auraCardBorderBrush(aura)),
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RoundedCornerShape(bannerRadius.dp),
+                        color = if (glassConfig.enabled) Color.Transparent else aura.surfaceElevated,
+                        border = if (glassConfig.enabled) null else BorderStroke(1.1.dp, auraCardBorderBrush(aura)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .liquidGlassSurface(
+                                config = glassConfig,
+                                cornerRadiusDp = bannerRadius,
+                                useBackdropCapture = false
+                            )
                     ) {
                         Row(
                             modifier = Modifier
@@ -378,6 +388,9 @@ private fun OwnedEngineThemeCard(
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
+    val cardRadius = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(10f, 34f) else 20f
+    val cardShape = RoundedCornerShape(cardRadius.dp)
     val previewAura = remember(theme, parentIsDark) {
         val useDark = when (theme) {
             StoreTheme.NEUMORPHISM -> false
@@ -394,19 +407,29 @@ private fun OwnedEngineThemeCard(
     )
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = aura.surfaceCard,
-        border = BorderStroke(
-            width = if (isApplied) 1.8.dp else 1.dp,
-            brush = if (isApplied) {
-                Brush.linearGradient(listOf(aura.accentEmerald, previewAura.accentCyan))
-            } else {
-                Brush.linearGradient(listOf(borderColor, aura.borderMuted))
-            }
-        ),
-        shadowElevation = if (isApplied) 8.dp else 2.dp,
+        shape = cardShape,
+        color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
+        border = if (glassConfig.enabled && !isApplied) {
+            null
+        } else {
+            BorderStroke(
+                width = if (isApplied) 1.8.dp else 1.dp,
+                brush = if (isApplied) {
+                    Brush.linearGradient(listOf(aura.accentEmerald, previewAura.accentCyan))
+                } else {
+                    Brush.linearGradient(listOf(borderColor, aura.borderMuted))
+                }
+            )
+        },
+        shadowElevation = if (glassConfig.enabled) 0.dp else if (isApplied) 8.dp else 2.dp,
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(cardShape)
+            .liquidGlassSurface(
+                config = glassConfig,
+                cornerRadiusDp = cardRadius,
+                accentColor = previewAura.accentCyan,
+                useBackdropCapture = false
+            )
             .clickable { onSelect() }
             .testTag("engine_theme_card_${theme.id}")
     ) {

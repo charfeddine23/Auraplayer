@@ -76,9 +76,12 @@ import com.example.ui.components.HomeMimicCenterpieceEngine
 import com.example.ui.components.HomeSnowfallLayer
 import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.CairoFontFamily
+import com.example.ui.theme.LiquidGlassBackdropSurface
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.aura
 import com.example.ui.theme.auraCardBorderBrush
+import com.example.ui.theme.liquidGlassSurface
 import com.example.ui.theme.stableStatusBarsPadding
 import com.example.ui.viewmodel.StreakViewModel
 import java.util.Locale
@@ -95,6 +98,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
     val haptic = LocalHapticFeedback.current
     val uiState by streakViewModel.uiState.collectAsState()
     val xpState by streakViewModel.xpState.collectAsState()
@@ -131,17 +135,19 @@ fun HomeScreen(
                             radius = size.width * 0.85f
                         )
                     )
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                aura.background.copy(alpha = 0.35f),
-                                aura.background
-                            ),
-                            startY = size.height * 0.35f,
-                            endY = size.height * 0.72f
+                    if (!glassConfig.enabled) {
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    aura.background.copy(alpha = 0.35f),
+                                    aura.background
+                                ),
+                                startY = size.height * 0.35f,
+                                endY = size.height * 0.72f
+                            )
                         )
-                    )
+                    }
                 }
         )
 
@@ -993,7 +999,9 @@ private fun CinemaBentoCard(
     content: @Composable BoxScope.() -> Unit
 ) {
     val aura = MaterialTheme.aura
-    val shape = RoundedCornerShape(20.dp)
+    val glassConfig = LocalLiquidGlassConfig.current
+    val cornerDp = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(12f, 34f) else 20f
+    val shape = RoundedCornerShape(cornerDp.dp)
     val borderBrush = if (aura.isGlassStyle || aura.isNeumorphic) {
         auraCardBorderBrush(aura)
     } else {
@@ -1012,32 +1020,48 @@ private fun CinemaBentoCard(
         Modifier
     }
 
-    Surface(
-        modifier = modifier
-            .clip(shape)
-            .then(clickModifier),
-        shape = shape,
-        color = aura.surfaceCard.copy(alpha = if (aura.isDark) 0.88f else 0.96f),
-        border = BorderStroke(1.dp, borderBrush),
-        tonalElevation = 2.dp
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (fillContentHeight) Modifier.fillMaxHeight() else Modifier)
-                .drawBehind {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                accentColor.copy(alpha = if (aura.isDark) 0.09f else 0.05f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.15f, size.height * 0.15f),
-                            radius = size.maxDimension * 0.85f
+    if (glassConfig.enabled) {
+        LiquidGlassBackdropSurface(
+            config = glassConfig,
+            cornerRadiusDp = cornerDp,
+            accentColor = accentColor,
+            modifier = modifier.then(clickModifier)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (fillContentHeight) Modifier.fillMaxHeight() else Modifier),
+                content = content
+            )
+        }
+    } else {
+        Surface(
+            modifier = modifier
+                .clip(shape)
+                .then(clickModifier),
+            shape = shape,
+            color = aura.surfaceCard.copy(alpha = if (aura.isDark) 0.88f else 0.96f),
+            border = BorderStroke(1.dp, borderBrush),
+            tonalElevation = 2.dp
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (fillContentHeight) Modifier.fillMaxHeight() else Modifier)
+                    .drawBehind {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    accentColor.copy(alpha = if (aura.isDark) 0.09f else 0.05f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(size.width * 0.15f, size.height * 0.15f),
+                                radius = size.maxDimension * 0.85f
+                            )
                         )
-                    )
-                },
-            content = content
-        )
+                    },
+                content = content
+            )
+        }
     }
 }

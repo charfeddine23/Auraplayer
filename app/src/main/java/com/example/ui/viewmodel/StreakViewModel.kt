@@ -20,6 +20,7 @@ import com.example.data.model.VaultProgressionRegistry
 import com.example.data.preferences.StreakPreferencesRepository
 import com.example.data.preferences.VideoProgressInfo
 import com.example.ui.theme.AppLanguage
+import com.example.ui.theme.LiquidGlassConfig
 import com.example.ui.theme.StoreTheme
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -251,6 +252,9 @@ class StreakViewModel(
 
     private val _watchHistory = MutableStateFlow(repository.getWatchHistory())
     val watchHistory: StateFlow<List<VideoProgressInfo>> = _watchHistory.asStateFlow()
+
+    private val _liquidGlassConfig = MutableStateFlow(repository.loadLiquidGlassConfig())
+    val liquidGlassConfig: StateFlow<LiquidGlassConfig> = _liquidGlassConfig.asStateFlow()
 
     fun updateProfile(name: String, avatarUri: String?, presetId: Int) {
         val safeName = name.trim().ifBlank { "Charfeddine Kahlessenane" }
@@ -512,8 +516,27 @@ class StreakViewModel(
             _xpState.value = repository.loadRoadmapXpState()
             _userName.value = repository.getUserName()
             _isFullScreenMode.value = repository.isFullScreenModeEnabled()
+            _liquidGlassConfig.value = repository.loadLiquidGlassConfig()
         }
         return ok
+    }
+
+    fun setLiquidGlassEnabled(enabled: Boolean) {
+        val next = _liquidGlassConfig.value.copy(enabled = enabled).sanitized()
+        _liquidGlassConfig.value = next
+        repository.saveLiquidGlassConfig(next)
+    }
+
+    fun updateLiquidGlassConfig(transform: (LiquidGlassConfig) -> LiquidGlassConfig) {
+        val next = transform(_liquidGlassConfig.value).sanitized()
+        _liquidGlassConfig.value = next
+        repository.saveLiquidGlassConfig(next)
+    }
+
+    fun resetLiquidGlassOpticsToDefaults() {
+        val next = LiquidGlassConfig.defaults(enabled = _liquidGlassConfig.value.enabled)
+        _liquidGlassConfig.value = next
+        repository.saveLiquidGlassConfig(next)
     }
 
     private val _isPremiumActivated = MutableStateFlow(repository.isPremiumActivated())

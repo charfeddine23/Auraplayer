@@ -222,7 +222,14 @@ import com.example.data.model.VaultProgressionRegistry
 import com.example.data.util.LocalMediaScanner
 import com.example.data.util.SecurityUtils
 import com.example.ui.theme.Charcoal950
+import com.example.ui.theme.GlassAlertDialog
+import com.example.ui.theme.GlassModalBottomSheet
+import com.example.ui.theme.LiquidGlassBackdropSurface
+import com.example.ui.theme.LocalLiquidGlassBackdrop
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.LocalStableStatusBarTop
+import com.example.ui.theme.glassContainer
+import com.example.ui.theme.resolvedCornerDp
 import com.example.ui.viewmodel.PlayerAmbientViewModel
 import com.example.ui.viewmodel.StreakViewModel
 import com.example.ui.viewmodel.WatchXpNotice
@@ -1265,6 +1272,8 @@ fun ExoVideoPlayer(
             }
         }
 
+        val glassConfig = LocalLiquidGlassConfig.current
+        val pipCorner = glassConfig.resolvedCornerDp(18f, 12f, 28f)
         val playerFrameModifier = when {
             isMiniPipMode && !isInSystemPipMode -> {
                 Modifier
@@ -1275,18 +1284,18 @@ fun ExoVideoPlayer(
                         )
                     }
                     .size(pipCardWidthDp, pipCardHeightDp)
-                    .shadow(20.dp, RoundedCornerShape(18.dp), clip = false)
-                    .clip(RoundedCornerShape(18.dp))
+                    .shadow(20.dp, RoundedCornerShape(pipCorner.dp), clip = false)
+                    .clip(RoundedCornerShape(pipCorner.dp))
                     .background(Color.Black)
                     .border(
-                        width = 1.4.dp,
+                        width = if (glassConfig.enabled) (1.0f + glassConfig.specularRim * 0.8f).dp else 1.4.dp,
                         brush = Brush.linearGradient(
                             listOf(
                                 NeonCyan.copy(alpha = 0.88f),
                                 NeonBlue.copy(alpha = 0.78f)
                             )
                         ),
-                        shape = RoundedCornerShape(18.dp)
+                        shape = RoundedCornerShape(pipCorner.dp)
                     )
                     .onGloballyPositioned { coords ->
                         val b = coords.boundsInWindow()
@@ -1853,14 +1862,17 @@ fun ExoVideoPlayer(
                     .align(Alignment.CenterStart)
                     .padding(start = 24.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = Color(0xD90E1422),
-                    border = BorderStroke(1.2.dp, Color(0x66FFD700)),
-                    shadowElevation = 16.dp,
+                Box(
                     modifier = Modifier
                         .width(42.dp)
                         .height(200.dp)
+                        .glassContainer(
+                            defaultRadiusDp = 22f,
+                            fallbackBg = Color(0xD90E1422),
+                            fallbackBorder = BorderStroke(1.2.dp, Color(0x66FFD700)),
+                            tintColor = Color(0xFF0E1422),
+                            accentColor = Color(0xFFFFD700)
+                        )
                 ) {
                     Column(
                         modifier = Modifier
@@ -1920,14 +1932,17 @@ fun ExoVideoPlayer(
                     .align(Alignment.CenterEnd)
                     .padding(end = 24.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = Color(0xD90E1422),
-                    border = BorderStroke(1.2.dp, NeonCyan.copy(alpha = 0.7f)),
-                    shadowElevation = 16.dp,
+                Box(
                     modifier = Modifier
                         .width(42.dp)
                         .height(200.dp)
+                        .glassContainer(
+                            defaultRadiusDp = 22f,
+                            fallbackBg = Color(0xD90E1422),
+                            fallbackBorder = BorderStroke(1.2.dp, NeonCyan.copy(alpha = 0.7f)),
+                            tintColor = Color(0xFF0E1422),
+                            accentColor = NeonCyan
+                        )
                 ) {
                     Column(
                         modifier = Modifier
@@ -1987,11 +2002,14 @@ fun ExoVideoPlayer(
                     .align(Alignment.Center)
                     .padding(24.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = Color(0xE60E1422),
-                    border = BorderStroke(1.2.dp, NeonCyan.copy(alpha = 0.7f)),
-                    shadowElevation = 16.dp
+                Box(
+                    modifier = Modifier.glassContainer(
+                        defaultRadiusDp = 22f,
+                        fallbackBg = Color(0xE60E1422),
+                        fallbackBorder = BorderStroke(1.2.dp, NeonCyan.copy(alpha = 0.7f)),
+                        tintColor = Color(0xFF0E1422),
+                        accentColor = NeonCyan
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp),
@@ -2086,14 +2104,18 @@ fun ExoVideoPlayer(
                     // TOP BAR: Clean Liquid Glass Container
                     // Contains ONLY: Back Arrow & Video Title on the Right, and Quality Badge on the Left
                     // -------------------------------------------------------------
-                    Surface(
+                    Box(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        shape = RoundedCornerShape(22.dp),
-                        color = GlassContainerBg,
-                        border = BorderStroke(1.dp, GlassBorderStroke)
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .glassContainer(
+                                defaultRadiusDp = 22f,
+                                fallbackBg = GlassContainerBg,
+                                fallbackBorder = BorderStroke(1.dp, GlassBorderStroke),
+                                tintColor = Color(0xFF0B111E),
+                                accentColor = NeonCyan
+                            )
                     ) {
                         val displayTitle = formatDisplayTitle(
                             mediaItem.titleArabic ?: mediaItem.title,
@@ -2189,14 +2211,18 @@ fun ExoVideoPlayer(
                     // BOTTOM BAR: Compact Unified Frosted Surface with Configurable Seekbar Position
                     // Progress Slider starts from Left and ends at Right
                     // -------------------------------------------------------------
-                    Surface(
+                    Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        shape = RoundedCornerShape(22.dp),
-                        color = GlassContainerBg,
-                        border = BorderStroke(1.dp, GlassBorderStroke)
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .glassContainer(
+                                defaultRadiusDp = 22f,
+                                fallbackBg = GlassContainerBg,
+                                fallbackBorder = BorderStroke(1.dp, GlassBorderStroke),
+                                tintColor = Color(0xFF0B111E),
+                                accentColor = NeonCyan
+                            )
                     ) {
                         // Standard LTR Layout Direction: progress bar starts from Left and ends at Right
                         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -2645,15 +2671,20 @@ fun ExoVideoPlayer(
                                             val speedOptions = listOf(0.5f, 1.0f, 1.25f, 1.5f, 2.0f)
                                             speedOptions.forEach { speed ->
                                                 val isSelected = uiState.playbackSpeed == speed
-                                                Surface(
-                                                    shape = RoundedCornerShape(7.dp),
-                                                    color = if (isSelected) NeonCyan else Color(0x22FFFFFF),
-                                                    border = BorderStroke(
-                                                        1.dp,
-                                                        if (isSelected) NeonCyan else Color(0x22FFFFFF)
-                                                    ),
+                                                val speedCorner = glassConfig.resolvedCornerDp(7f, 6f, 14f)
+                                                Box(
                                                     modifier = Modifier
-                                                        .clip(RoundedCornerShape(7.dp))
+                                                        .glassContainer(
+                                                            defaultRadiusDp = speedCorner,
+                                                            fallbackBg = if (isSelected) NeonCyan else Color(0x22FFFFFF),
+                                                            fallbackBorder = BorderStroke(
+                                                                1.dp,
+                                                                if (isSelected) NeonCyan else Color(0x22FFFFFF)
+                                                            ),
+                                                            tintColor = if (isSelected) NeonCyan else Color(0xFF0B111E),
+                                                            accentColor = if (isSelected) NeonCyan else null
+                                                        )
+                                                        .clip(RoundedCornerShape(speedCorner.dp))
                                                         .clickable {
                                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                             uiState = uiState.copy(playbackSpeed = speed)
@@ -2666,7 +2697,7 @@ fun ExoVideoPlayer(
                                                         text = "${speed}x",
                                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp),
                                                         style = MaterialTheme.typography.labelSmall.copy(
-                                                            color = if (isSelected) Charcoal950 else Color.White,
+                                                            color = if (isSelected && !glassConfig.enabled) Charcoal950 else Color.White,
                                                             fontWeight = FontWeight.Bold,
                                                             fontSize = 9.5.sp
                                                         )
@@ -2680,12 +2711,17 @@ fun ExoVideoPlayer(
                                             horizontalArrangement = Arrangement.spacedBy(7.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Surface(
-                                                shape = RoundedCornerShape(7.dp),
-                                                color = Color(0x2600FFCC),
-                                                border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f)),
+                                            val rotateCorner = glassConfig.resolvedCornerDp(7f, 6f, 14f)
+                                            Box(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(7.dp))
+                                                    .glassContainer(
+                                                        defaultRadiusDp = rotateCorner,
+                                                        fallbackBg = Color(0x2600FFCC),
+                                                        fallbackBorder = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f)),
+                                                        tintColor = Color(0xFF082224),
+                                                        accentColor = NeonCyan
+                                                    )
+                                                    .clip(RoundedCornerShape(rotateCorner.dp))
                                                     .clickable {
                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                         controlInteractionNonce++
@@ -2821,37 +2857,39 @@ fun ExoVideoPlayer(
 
                             Spacer(modifier = Modifier.width(28.dp))
 
-                            Surface(
-                                shape = CircleShape,
-                                color = GlassContainerBg,
-                                border = BorderStroke(
-                                    width = 1.4.dp,
-                                    brush = Brush.linearGradient(
-                                        listOf(
-                                            NeonCyan.copy(alpha = 0.85f),
-                                            NeonBlue.copy(alpha = 0.70f)
-                                        )
-                                    )
-                                ),
-                                shadowElevation = 12.dp,
+                            Box(
                                 modifier = Modifier
                                     .size(68.dp)
+                                    .glassContainer(
+                                        isCircle = true,
+                                        fallbackBg = GlassContainerBg,
+                                        fallbackBorder = BorderStroke(
+                                            width = 1.4.dp,
+                                            brush = Brush.linearGradient(
+                                                listOf(
+                                                    NeonCyan.copy(alpha = 0.85f),
+                                                    NeonBlue.copy(alpha = 0.70f)
+                                                )
+                                            )
+                                        ),
+                                        tintColor = Color(0xFF0B111E),
+                                        accentColor = NeonCyan
+                                    )
                                     .clip(CircleShape)
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         controlInteractionNonce++
                                         togglePlayPause()
                                     }
-                                    .testTag("video_player_play_pause_button")
+                                    .testTag("video_player_play_pause_button"),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (uiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        contentDescription = if (uiState.isPlaying) "Pause" else "Play",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(38.dp)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = if (uiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    contentDescription = if (uiState.isPlaying) "Pause" else "Play",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(38.dp)
+                                )
                             }
 
                             Spacer(modifier = Modifier.width(28.dp))
@@ -3264,17 +3302,21 @@ fun ExoVideoPlayer(
                 .navigationBarsPadding()
                 .padding(bottom = 145.dp) // Elevated safely away from gesture scrubbing zone
         ) {
-            Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = Color(0xF20E1424),
-                border = BorderStroke(
-                    1.6.dp,
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFFFFB74D), NeonCyan, Color(0xFFFFB74D))
-                    )
-                ),
-                shadowElevation = 22.dp,
+            Box(
                 modifier = Modifier
+                    .glassContainer(
+                        isCircle = true,
+                        fallbackBg = Color(0xF20E1424),
+                        fallbackBorder = BorderStroke(
+                            1.6.dp,
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFFFFB74D), NeonCyan, Color(0xFFFFB74D))
+                            )
+                        ),
+                        tintColor = Color(0xFF0E1424),
+                        accentColor = Color(0xFFFFB74D)
+                    )
+                    .clip(RoundedCornerShape(50))
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         uiState = uiState.copy(isScreenLocked = false, areControlsVisible = true)
@@ -3318,18 +3360,21 @@ fun ExoVideoPlayer(
                 .stableStatusBarsPadding()
                 .padding(top = 16.dp, start = 20.dp, end = 20.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color(0xEE121826),
-                border = BorderStroke(
-                    1.4.dp,
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFFFFB74D), NeonCyan, Color(0xFFFF5252))
-                    )
-                ),
-                shadowElevation = 18.dp,
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .glassContainer(
+                        defaultRadiusDp = 20f,
+                        fallbackBg = Color(0xEE121826),
+                        fallbackBorder = BorderStroke(
+                            1.4.dp,
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFFFFB74D), NeonCyan, Color(0xFFFF5252))
+                            )
+                        ),
+                        tintColor = Color(0xFF121826),
+                        accentColor = Color(0xFFFFB74D)
+                    )
                     .clickable { showStrikeLockPopup = false }
                     .testTag("strike_lock_alert_popup")
             ) {
@@ -3381,9 +3426,10 @@ fun ExoVideoPlayer(
         // SETTINGS BOTTOM SHEET (Hide Extensions Toggle, Ambient Glow, Strike Features)
         // =========================================================================
         if (showSettingsSheet) {
-            ModalBottomSheet(
+            GlassModalBottomSheet(
                 onDismissRequest = { showSettingsSheet = false },
                 containerColor = Color(0xF20B0F19),
+                accentColor = NeonCyan,
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             ) {
                 Column(
@@ -3659,9 +3705,10 @@ fun ExoVideoPlayer(
         // AUDIO & SUBTITLES BOTTOM SHEET
         // =========================================================================
         if (showAudioSubtitleSheet) {
-            ModalBottomSheet(
+            GlassModalBottomSheet(
                 onDismissRequest = { showAudioSubtitleSheet = false },
                 containerColor = Color(0xF20B0F19),
+                accentColor = NeonCyan,
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             ) {
                 Column(
@@ -3801,12 +3848,16 @@ fun ExoVideoPlayer(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         listOf(-500L, -100L, 0L, 100L, 500L).forEach { delta ->
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (delta == 0L) Color(0x3300FFCC) else Color(0x22FFFFFF),
-                                border = BorderStroke(1.dp, if (delta == 0L) NeonCyan else Color(0x44FFFFFF)),
+                            Box(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .glassContainer(
+                                        defaultRadiusDp = 8f,
+                                        fallbackBg = if (delta == 0L) Color(0x3300FFCC) else Color(0x22FFFFFF),
+                                        fallbackBorder = BorderStroke(1.dp, if (delta == 0L) NeonCyan else Color(0x44FFFFFF)),
+                                        tintColor = if (delta == 0L) NeonCyan else Color(0xFF0B111E),
+                                        accentColor = if (delta == 0L) NeonCyan else null
+                                    )
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         val nextOffset = if (delta == 0L) 0L else (subtitleDelayOffsetMs + delta).coerceIn(0L, 5000L)
@@ -3839,9 +3890,10 @@ fun ExoVideoPlayer(
         // AURA PULSE PREMIUM UNLOCK DIALOG FOR LOCKED VIDEO PLAYER FEATURES
         // =========================================================================
         if (showPremiumUnlockDialog) {
-            AlertDialog(
+            GlassAlertDialog(
                 onDismissRequest = { showPremiumUnlockDialog = false },
                 containerColor = Color(0xF5121826),
+                accentColor = Color(0xFFFFD700),
                 icon = {
                     Icon(
                         imageVector = Icons.Default.AutoAwesome,
@@ -4002,23 +4054,26 @@ private fun MiniPipControlsOverlay(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.62f),
+                        Box(
                             modifier = Modifier
                                 .size(28.dp)
+                                .glassContainer(
+                                    isCircle = true,
+                                    fallbackBg = Color.Black.copy(alpha = 0.62f),
+                                    tintColor = Color(0xFF070A12),
+                                    useBackdropCapture = false
+                                )
                                 .clip(CircleShape)
                                 .clickable(onClick = onClose)
-                                .testTag("mini_pip_close_button")
+                                .testTag("mini_pip_close_button"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = if (isRtl) "إغلاق" else "Close PiP",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = if (isRtl) "إغلاق" else "Close PiP",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
 
                         Row(
@@ -4026,67 +4081,78 @@ private fun MiniPipControlsOverlay(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = Color.Black.copy(alpha = 0.62f),
+                                Box(
                                     modifier = Modifier
                                         .size(28.dp)
+                                        .glassContainer(
+                                            isCircle = true,
+                                            fallbackBg = Color.Black.copy(alpha = 0.62f),
+                                            tintColor = Color(0xFF070A12),
+                                            accentColor = NeonCyan,
+                                            useBackdropCapture = false
+                                        )
                                         .clip(CircleShape)
                                         .clickable(onClick = onTriggerSystemPip)
-                                        .testTag("mini_pip_system_pip_button")
+                                        .testTag("mini_pip_system_pip_button"),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.PictureInPictureAlt,
-                                            contentDescription = if (isRtl) "نافذة النظام العائمة" else "System PiP",
-                                            tint = NeonCyan,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                }
-                            }
-
-                            Surface(
-                                shape = CircleShape,
-                                color = Color.Black.copy(alpha = 0.62f),
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .clickable(onClick = onExpand)
-                                    .testTag("mini_pip_expand_button")
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Default.OpenInFull,
-                                        contentDescription = if (isRtl) "تكبير المشغل" else "Expand player",
-                                        tint = Color.White,
+                                        imageVector = Icons.Default.PictureInPictureAlt,
+                                        contentDescription = if (isRtl) "نافذة النظام العائمة" else "System PiP",
+                                        tint = NeonCyan,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .glassContainer(
+                                        isCircle = true,
+                                        fallbackBg = Color.Black.copy(alpha = 0.62f),
+                                        tintColor = Color(0xFF070A12),
+                                        useBackdropCapture = false
+                                    )
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onExpand)
+                                    .testTag("mini_pip_expand_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.OpenInFull,
+                                    contentDescription = if (isRtl) "تكبير المشغل" else "Expand player",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(15.dp)
+                                )
                             }
                         }
                     }
                 }
 
-                Surface(
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.68f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                Box(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .size(40.dp)
+                        .glassContainer(
+                            isCircle = true,
+                            fallbackBg = Color.Black.copy(alpha = 0.68f),
+                            fallbackBorder = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                            tintColor = Color(0xFF070A12),
+                            accentColor = NeonCyan,
+                            useBackdropCapture = false
+                        )
                         .clip(CircleShape)
                         .clickable(onClick = onTogglePlayPause)
-                        .testTag("mini_pip_play_pause_button")
+                        .testTag("mini_pip_play_pause_button"),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause" else "Play",
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
         }
@@ -4121,10 +4187,14 @@ private fun MiniPipControlsOverlay(
 
 @Composable
 private fun QualityBadgeChip(qualityText: String = "4K HDR") {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = Color(0x2200FFCC),
-        border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.8f))
+    Box(
+        modifier = Modifier.glassContainer(
+            defaultRadiusDp = 8f,
+            fallbackBg = Color(0x2200FFCC),
+            fallbackBorder = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.8f)),
+            tintColor = Color(0xFF082224),
+            accentColor = NeonCyan
+        )
     ) {
         Text(
             text = qualityText,
@@ -4281,10 +4351,14 @@ private fun PlayerSettingItem(
                 )
             }
         }
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = if (isLocked) Color(0x33FFB74D) else Color(0x3300FFCC),
-            border = BorderStroke(1.dp, if (isLocked) Color(0xFFFFB74D) else NeonCyan.copy(alpha = 0.6f))
+        Box(
+            modifier = Modifier.glassContainer(
+                defaultRadiusDp = 8f,
+                fallbackBg = if (isLocked) Color(0x33FFB74D) else Color(0x3300FFCC),
+                fallbackBorder = BorderStroke(1.dp, if (isLocked) Color(0xFFFFB74D) else NeonCyan.copy(alpha = 0.6f)),
+                tintColor = if (isLocked) Color(0xFFFFB74D) else NeonCyan,
+                accentColor = if (isLocked) Color(0xFFFFB74D) else NeonCyan
+            )
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -5531,23 +5605,26 @@ private fun HoldSpeedHudOverlay(
     )
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Surface(
+        Box(
             modifier = modifier
                 .widthIn(min = 240.dp, max = 316.dp)
-                .testTag("video_player_hold_speed_hud"),
-            shape = RoundedCornerShape(16.dp),
-            color = Color(0xEB0A101D),
-            border = BorderStroke(
-                width = 1.1.dp,
-                brush = Brush.horizontalGradient(
-                    listOf(
-                        NeonCyan.copy(alpha = 0.72f),
-                        activeAccent,
-                        Color(0xFF0088FF).copy(alpha = 0.72f)
-                    )
+                .glassContainer(
+                    defaultRadiusDp = 16f,
+                    fallbackBg = Color(0xEB0A101D),
+                    fallbackBorder = BorderStroke(
+                        width = 1.1.dp,
+                        brush = Brush.horizontalGradient(
+                            listOf(
+                                NeonCyan.copy(alpha = 0.72f),
+                                activeAccent,
+                                Color(0xFF0088FF).copy(alpha = 0.72f)
+                            )
+                        )
+                    ),
+                    tintColor = Color(0xFF0A101D),
+                    accentColor = activeAccent
                 )
-            ),
-            shadowElevation = 18.dp
+                .testTag("video_player_hold_speed_hud")
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),

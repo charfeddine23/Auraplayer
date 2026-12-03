@@ -67,11 +67,13 @@ import com.example.data.model.RoadmapXpState
 import com.example.ui.components.CyberAvatarPortraitCanvas
 import com.example.ui.components.MemberStreakRank
 import com.example.ui.theme.AppLanguage
+import com.example.ui.theme.GlassModalBottomSheet
 import com.example.ui.theme.LiquidGlassBackdropSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
 import com.example.ui.theme.auraCardBorderBrush
+import com.example.ui.theme.glassContainer
 import com.example.ui.theme.liquidGlassSurface
 import java.util.Locale
 
@@ -96,9 +98,11 @@ internal fun MeeTubeProfileRow(
         Box(
             modifier = Modifier
                 .size(92.dp)
-                .clip(CircleShape)
-                .background(aura.surfaceElevated)
-                .border(1.2.dp, auraCardBorderBrush(aura), CircleShape)
+                .glassContainer(
+                    isCircle = true,
+                    fallbackBg = aura.surfaceElevated,
+                    fallbackBorder = BorderStroke(1.2.dp, auraCardBorderBrush(aura))
+                )
                 .clickable(onClick = onAvatarClick)
                 .testTag("profile_avatar_hero"),
             contentAlignment = Alignment.Center
@@ -138,10 +142,12 @@ internal fun MeeTubeProfileRow(
 
         Spacer(modifier = Modifier.width(12.dp))
 
-        Surface(
-            shape = CircleShape,
-            color = aura.surfaceCard,
-            border = BorderStroke(borderWidth, auraCardBorderBrush(aura))
+        Box(
+            modifier = Modifier.glassContainer(
+                isCircle = true,
+                fallbackBg = aura.surfaceCard,
+                fallbackBorder = BorderStroke(borderWidth, auraCardBorderBrush(aura))
+            )
         ) {
             IconButton(
                 onClick = onCastClick,
@@ -573,7 +579,7 @@ internal fun MeeTubeAccountsHubSheet(
 ) {
     val aura = MaterialTheme.aura
 
-    ModalBottomSheet(
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = aura.dialogBg,
         contentColor = aura.textPrimary,
@@ -667,13 +673,14 @@ private fun AccountsHubOptionRow(
 ) {
     val aura = MaterialTheme.aura
 
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = aura.surfaceCard,
-        border = BorderStroke(0.8.dp, aura.borderSubtle),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .glassContainer(
+                defaultRadiusDp = 14f,
+                fallbackBg = aura.surfaceCard,
+                fallbackBorder = BorderStroke(0.8.dp, aura.borderSubtle)
+            )
             .clickable(onClick = onClick)
     ) {
         Row(
@@ -716,7 +723,7 @@ internal fun MeeTubePlaylistsSheet(
 ) {
     val aura = MaterialTheme.aura
 
-    ModalBottomSheet(
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = aura.dialogBg,
         contentColor = aura.textPrimary,

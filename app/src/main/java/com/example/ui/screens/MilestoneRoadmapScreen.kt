@@ -97,9 +97,14 @@ import com.example.ui.components.SerpentineRoadmapView
 import com.example.ui.components.StoreThemeShopPage
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.GlassAlertDialog
+import com.example.ui.theme.GlassSurface
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.StoreTheme
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
+import com.example.ui.theme.resolvedCornerDp
 import com.example.ui.viewmodel.PlayerAmbientViewModel
 import com.example.ui.viewmodel.StreakViewModel
 
@@ -143,6 +148,7 @@ fun MilestoneRoadmapScreen(
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
     val haptic = LocalHapticFeedback.current
     var selectedShieldInfo by remember { mutableStateOf<ShieldTypeItem?>(null) }
 
@@ -317,8 +323,11 @@ fun MilestoneRoadmapScreen(
                         },
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(CircleShape)
-                            .background(aura.iconButtonBg)
+                            .glassContainer(
+                                isCircle = true,
+                                fallbackBg = aura.iconButtonBg,
+                                useBackdropCapture = true
+                            )
                             .testTag("roadmap_back_button")
                     ) {
                         Icon(
@@ -354,10 +363,14 @@ fun MilestoneRoadmapScreen(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 // Total Shields Pill
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = aura.surfaceCard,
-                    border = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.6f))
+                Box(
+                    modifier = Modifier.glassContainer(
+                        defaultRadiusDp = 20f,
+                        fallbackBg = aura.surfaceCard,
+                        fallbackBorder = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.6f)),
+                        accentColor = aura.accentCyan,
+                        useBackdropCapture = true
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -389,17 +402,19 @@ fun MilestoneRoadmapScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 val isRoadmapSelected = activeSectionTab == RoadmapSectionTab.ROADMAP
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isRoadmapSelected) aura.accentCyanSoft else aura.unselectedChipBg,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isRoadmapSelected) aura.accentCyan else aura.borderSubtle
-                    ),
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .height(52.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .glassContainer(
+                            defaultRadiusDp = 14f,
+                            fallbackBg = if (isRoadmapSelected) aura.accentCyanSoft else aura.unselectedChipBg,
+                            fallbackBorder = BorderStroke(
+                                1.dp,
+                                if (isRoadmapSelected) aura.accentCyan else aura.borderSubtle
+                            ),
+                            accentColor = if (isRoadmapSelected) aura.accentCyan else aura.accentViolet
+                        )
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             navigateToSectionTab(RoadmapSectionTab.ROADMAP)
@@ -435,17 +450,19 @@ fun MilestoneRoadmapScreen(
                 }
 
                 val isInventorySelected = activeSectionTab == RoadmapSectionTab.INVENTORY
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isInventorySelected) aura.accentEmeraldSoft else aura.unselectedChipBg,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isInventorySelected) aura.accentEmerald else aura.borderSubtle
-                    ),
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .height(52.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .glassContainer(
+                            defaultRadiusDp = 14f,
+                            fallbackBg = if (isInventorySelected) aura.accentEmeraldSoft else aura.unselectedChipBg,
+                            fallbackBorder = BorderStroke(
+                                1.dp,
+                                if (isInventorySelected) aura.accentEmerald else aura.borderSubtle
+                            ),
+                            accentColor = if (isInventorySelected) aura.accentEmerald else aura.accentCyan
+                        )
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             navigateToSectionTab(RoadmapSectionTab.INVENTORY)
@@ -482,17 +499,19 @@ fun MilestoneRoadmapScreen(
 
                 val isForgeSelected = activeSectionTab == RoadmapSectionTab.FORGE
                 val forgeAccent = aura.accentFlame
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isForgeSelected) aura.accentFlameSoft else aura.unselectedChipBg,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isForgeSelected) forgeAccent else aura.borderSubtle
-                    ),
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .height(52.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .glassContainer(
+                            defaultRadiusDp = 14f,
+                            fallbackBg = if (isForgeSelected) aura.accentFlameSoft else aura.unselectedChipBg,
+                            fallbackBorder = BorderStroke(
+                                1.dp,
+                                if (isForgeSelected) forgeAccent else aura.borderSubtle
+                            ),
+                            accentColor = if (isForgeSelected) forgeAccent else aura.accentGold
+                        )
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             navigateToSectionTab(RoadmapSectionTab.FORGE)
@@ -529,17 +548,19 @@ fun MilestoneRoadmapScreen(
 
                 val isShopSelected = activeSectionTab == RoadmapSectionTab.THE_SHOP
                 val shopAccent = aura.accentGold
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isShopSelected) aura.accentGoldBg else aura.unselectedChipBg,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isShopSelected) shopAccent else aura.borderSubtle
-                    ),
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .height(52.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .glassContainer(
+                            defaultRadiusDp = 14f,
+                            fallbackBg = if (isShopSelected) aura.accentGoldBg else aura.unselectedChipBg,
+                            fallbackBorder = BorderStroke(
+                                1.dp,
+                                if (isShopSelected) shopAccent else aura.borderSubtle
+                            ),
+                            accentColor = if (isShopSelected) shopAccent else aura.accentViolet
+                        )
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             navigateToSectionTab(RoadmapSectionTab.THE_SHOP)
@@ -618,7 +639,7 @@ fun MilestoneRoadmapScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(aura.background)
+                            .background(if (glassConfig.enabled) Color.Transparent else aura.background)
                     ) {
                         when (tab) {
                     RoadmapSectionTab.ROADMAP -> {
@@ -649,10 +670,11 @@ fun MilestoneRoadmapScreen(
                         ) {
                             // Inventory Hero Summary Banner
                             item(key = "inventory_summary_banner") {
-                                Surface(
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = aura.accentEmeraldSoft,
-                                    border = BorderStroke(1.dp, aura.accentEmerald.copy(alpha = 0.55f * ambientGlow)),
+                                GlassSurface(
+                                    defaultRadiusDp = 18f,
+                                    fallbackColor = aura.accentEmeraldSoft,
+                                    fallbackBorder = BorderStroke(1.dp, aura.accentEmerald.copy(alpha = 0.55f * ambientGlow)),
+                                    accentColor = aura.accentEmerald,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(modifier = Modifier.padding(16.dp)) {
@@ -730,22 +752,22 @@ fun MilestoneRoadmapScreen(
 
                             // Shield Farming Progress Bar Card (above Owned Shields Vault)
                             item(key = "inventory_shield_farming_progress") {
-                                Card(
+                                GlassSurface(
+                                    defaultRadiusDp = 18f,
+                                    fallbackColor = aura.surfaceCard,
+                                    fallbackBorder = BorderStroke(
+                                        1.dp,
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                aura.accentCyan.copy(alpha = 0.65f),
+                                                aura.accentEmerald.copy(alpha = 0.45f)
+                                            )
+                                        )
+                                    ),
+                                    accentColor = aura.accentCyan,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .border(
-                                            1.dp,
-                                            Brush.horizontalGradient(
-                                                listOf(
-                                                    aura.accentCyan.copy(alpha = 0.65f),
-                                                    aura.accentEmerald.copy(alpha = 0.45f)
-                                                )
-                                            ),
-                                            RoundedCornerShape(18.dp)
-                                        )
-                                        .testTag("inventory_shield_farming_card"),
-                                    shape = RoundedCornerShape(18.dp),
-                                    colors = CardDefaults.cardColors(containerColor = aura.surfaceCard)
+                                        .testTag("inventory_shield_farming_card")
                                 ) {
                                     Column(modifier = Modifier.padding(16.dp)) {
                                         Row(
@@ -884,19 +906,22 @@ fun MilestoneRoadmapScreen(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     pair.forEach { shield ->
-                                        Card(
+                                        Box(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .clip(RoundedCornerShape(18.dp))
-                                                .border(
-                                                    1.1.dp,
-                                                    Brush.verticalGradient(
-                                                        listOf(
-                                                            shield.iconColor.copy(alpha = 0.65f),
-                                                            aura.borderSubtle
+                                                .glassContainer(
+                                                    defaultRadiusDp = 18f,
+                                                    fallbackBg = aura.surfaceCard,
+                                                    fallbackBorder = BorderStroke(
+                                                        1.1.dp,
+                                                        Brush.verticalGradient(
+                                                            listOf(
+                                                                shield.iconColor.copy(alpha = 0.65f),
+                                                                aura.borderSubtle
+                                                            )
                                                         )
                                                     ),
-                                                    RoundedCornerShape(18.dp)
+                                                    accentColor = shield.iconColor
                                                 )
                                                 .clickable {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -906,9 +931,7 @@ fun MilestoneRoadmapScreen(
                                                         selectedShieldInfo = shield
                                                     }
                                                 }
-                                                .testTag("shield_vault_card_${shield.id}"),
-                                            shape = RoundedCornerShape(18.dp),
-                                            colors = CardDefaults.cardColors(containerColor = aura.surfaceCard)
+                                                .testTag("shield_vault_card_${shield.id}")
                                         ) {
                                             Column(
                                                 modifier = Modifier
@@ -1011,22 +1034,22 @@ fun MilestoneRoadmapScreen(
                             // Forged Keys Vault Summary in Inventory
                             item(key = "inventory_forged_keys_section") {
                                 Spacer(modifier = Modifier.height(16.dp))
-                                Card(
+                                GlassSurface(
+                                    defaultRadiusDp = 18f,
+                                    fallbackColor = aura.surfaceCard,
+                                    fallbackBorder = BorderStroke(
+                                        1.dp,
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                aura.accentGold.copy(alpha = 0.6f),
+                                                aura.accentCyan.copy(alpha = 0.55f)
+                                            )
+                                        )
+                                    ),
+                                    accentColor = aura.accentGold,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .border(
-                                            1.dp,
-                                            Brush.horizontalGradient(
-                                                listOf(
-                                                    aura.accentGold.copy(alpha = 0.6f),
-                                                    aura.accentCyan.copy(alpha = 0.55f)
-                                                )
-                                            ),
-                                            RoundedCornerShape(18.dp)
-                                        )
-                                        .testTag("inventory_forged_keys_card"),
-                                    shape = RoundedCornerShape(18.dp),
-                                    colors = CardDefaults.cardColors(containerColor = aura.surfaceCard)
+                                        .testTag("inventory_forged_keys_card")
                                 ) {
                                     Column(modifier = Modifier.padding(16.dp)) {
                                         Row(
@@ -1137,19 +1160,19 @@ fun MilestoneRoadmapScreen(
 
                             items(inventoryBadges, key = { "inv_badge_${it.level}" }) { badgeItem ->
                                 val isOwned = currentUnlockedLevel >= badgeItem.level
-                                Card(
+                                Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(vertical = 4.dp)
-                                        .border(
-                                            1.dp,
-                                            if (isOwned) aura.accentGold.copy(alpha = 0.55f) else aura.borderSubtle,
-                                            RoundedCornerShape(16.dp)
-                                        ),
-                                    shape = RoundedCornerShape(16.dp),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = if (isOwned) aura.surfaceCard else aura.surfaceSubtle
-                                    )
+                                        .glassContainer(
+                                            defaultRadiusDp = 16f,
+                                            fallbackBg = if (isOwned) aura.surfaceCard else aura.surfaceSubtle,
+                                            fallbackBorder = BorderStroke(
+                                                1.dp,
+                                                if (isOwned) aura.accentGold.copy(alpha = 0.55f) else aura.borderSubtle
+                                            ),
+                                            accentColor = if (isOwned) aura.accentGold else aura.accentCyan
+                                        )
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -1353,9 +1376,10 @@ fun MilestoneRoadmapScreen(
         // Shield Role Explanation Popup Dialog
         val activeShield = selectedShieldInfo
         if (activeShield != null) {
-            AlertDialog(
+            GlassAlertDialog(
                 onDismissRequest = { selectedShieldInfo = null },
                 containerColor = aura.dialogBg,
+                accentColor = activeShield.iconColor,
                 modifier = Modifier.testTag("shield_role_dialog"),
                 icon = {
                     Box(
@@ -1447,14 +1471,18 @@ private fun InventoryStatChip(
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = if (aura.isDark) Color(0x330B0F19) else aura.surfaceElevated,
-        border = BorderStroke(0.8.dp, accent.copy(alpha = 0.45f))
+    Box(
+        modifier = modifier.glassContainer(
+            defaultRadiusDp = 12f,
+            fallbackBg = if (aura.isDark) Color(0x330B0F19) else aura.surfaceElevated,
+            fallbackBorder = BorderStroke(0.8.dp, accent.copy(alpha = 0.45f)),
+            accentColor = accent
+        )
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(

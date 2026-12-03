@@ -75,10 +75,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.StoreAvatarItem
 import com.example.ui.components.CyberAvatarPortraitCanvas
+import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.GlassSurface
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.PulseCyan
 import com.example.ui.theme.PulseViolet
 import com.example.ui.theme.TextDark
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
+import com.example.ui.theme.resolvedCornerDp
 import com.example.ui.viewmodel.StreakViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -215,12 +220,15 @@ fun EditProfileScreen(
     val xpState by streakViewModel.xpState.collectAsState()
     val currentTierBadge = streakViewModel.getUserTierBadge(xpState.unlockedLevel, isArabic)
 
+    val glassConfig = LocalLiquidGlassConfig.current
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(aura.background)
             .testTag("edit_profile_screen")
     ) {
+        AuraAtmosphericLayer()
         // Ambient glass background glow
         Box(
             modifier = Modifier
@@ -252,8 +260,11 @@ fun EditProfileScreen(
                     onClick = onNavigateBack,
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(CircleShape)
-                        .background(aura.iconButtonBg)
+                        .glassContainer(
+                            isCircle = true,
+                            fallbackBg = aura.iconButtonBg,
+                            useBackdropCapture = true
+                        )
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -280,13 +291,12 @@ fun EditProfileScreen(
             ) {
                 // Main Avatar Preview Card
                 item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(24.dp))
-                            .border(1.dp, aura.borderSubtle, RoundedCornerShape(24.dp)),
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = aura.surfaceCard)
+                    GlassSurface(
+                        defaultRadiusDp = 24f,
+                        fallbackColor = aura.surfaceCard,
+                        fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                        useAgslBackdrop = true,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier
@@ -363,10 +373,15 @@ fun EditProfileScreen(
                             if (activeCyberAvatar != null) {
                                 Spacer(modifier = Modifier.height(10.dp))
                                 val avatarAccent = Color(activeCyberAvatar.primaryAccentHex)
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = Color(0xFF070A12),
-                                    border = BorderStroke(1.dp, avatarAccent.copy(alpha = 0.55f))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .glassContainer(
+                                            defaultRadiusDp = 12f,
+                                            fallbackBg = Color(0xFF070A12),
+                                            fallbackBorder = BorderStroke(1.dp, avatarAccent.copy(alpha = 0.55f)),
+                                            accentColor = avatarAccent
+                                        )
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -417,7 +432,7 @@ fun EditProfileScreen(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                     )
                                 },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(glassConfig.resolvedCornerDp(12f, 10f, 24f).dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = aura.accentCyanSoft,
                                     contentColor = aura.accentCyan
@@ -521,11 +536,14 @@ fun EditProfileScreen(
                         )
 
                         if (unlockedCyberAvatars.isEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = aura.surfaceCard,
-                                border = BorderStroke(1.dp, aura.borderSubtle),
-                                modifier = Modifier.fillMaxWidth()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .glassContainer(
+                                        defaultRadiusDp = 14f,
+                                        fallbackBg = aura.surfaceCard,
+                                        fallbackBorder = BorderStroke(1.dp, aura.borderSubtle)
+                                    )
                             ) {
                                 Text(
                                     text = if (isArabic) {
@@ -624,7 +642,7 @@ fun EditProfileScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("edit_username_input"),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(glassConfig.resolvedCornerDp(14f, 10f, 24f).dp),
                             placeholder = {
                                 Text("Charfeddine Kahlessenane", color = aura.textTertiary)
                             },
@@ -643,13 +661,11 @@ fun EditProfileScreen(
 
                 // Tier Levels Information Card
                 item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .border(1.dp, aura.borderSubtle, RoundedCornerShape(18.dp)),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = aura.surfaceCard)
+                    GlassSurface(
+                        defaultRadiusDp = 18f,
+                        fallbackColor = aura.surfaceCard,
+                        fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
@@ -709,7 +725,7 @@ fun EditProfileScreen(
                             .fillMaxWidth()
                             .height(52.dp)
                             .testTag("save_profile_button"),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(glassConfig.resolvedCornerDp(14f, 10f, 26f).dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = aura.accentCyan,
                             contentColor = if (aura.isDark) TextDark else Color.White

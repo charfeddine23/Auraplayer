@@ -82,8 +82,13 @@ import com.example.data.model.FlameShieldCraftOption
 import com.example.data.model.ForgeKeyTier
 import com.example.data.model.ForgeSlotState
 import com.example.data.model.ForgeUiState
+import com.example.ui.theme.GlassAlertDialog
+import com.example.ui.theme.GlassSurface
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.PulseCyan
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
+import com.example.ui.theme.resolvedCornerDp
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.PI
@@ -257,9 +262,10 @@ internal fun ForgeHammerExplanationDialog(
         ForgeKeyTier.DIAMOND -> if (isArabic) "ورشة الجوهر الماسي" else "Diamond Core Reactor"
     }
 
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = aura.dialogBg,
+        accentColor = infoPalette.primary,
         modifier = Modifier.testTag("forge_hammer_explanation_dialog"),
         icon = {
             Box(
@@ -360,15 +366,26 @@ private fun ForgeHeroFurnaceCard(
     val readyCount = forgeState.readySlotsCount
     val totalWorkshops = ForgeKeyTier.entries.size + com.example.data.model.FLAME_SHIELD_LABS_COUNT
 
+    val glassConfig = LocalLiquidGlassConfig.current
+    val heroCornerDp = glassConfig.resolvedCornerDp(24f, minDp = 12f, maxDp = 34f)
+    val heroShape = RoundedCornerShape(heroCornerDp.dp)
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(aura.surfaceCard)
-            .border(
-                width = 1.2.dp,
-                color = aura.borderSubtle,
-                shape = RoundedCornerShape(24.dp)
+            .then(
+                if (glassConfig.enabled) {
+                    Modifier.glassContainer(
+                        defaultRadiusDp = heroCornerDp,
+                        accentColor = aura.accentGold,
+                        useBackdropCapture = true
+                    )
+                } else {
+                    Modifier
+                        .clip(heroShape)
+                        .background(aura.surfaceCard)
+                        .border(1.2.dp, aura.borderSubtle, heroShape)
+                }
             )
             .then(
                 if (showEnterCta) Modifier.clickable { onEnterClick() } else Modifier
@@ -545,12 +562,17 @@ private fun ForgeActiveWorkshopBadge(
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
     val hasActive = activeCount > 0
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = if (hasActive) accent.copy(alpha = 0.14f) else if (aura.isDark) Color(0xAA0B0F19) else aura.surfaceElevated,
-        border = BorderStroke(1.dp, if (hasActive) accent.copy(alpha = 0.65f) else aura.borderSubtle)
+    val badgeShape = RoundedCornerShape(14.dp)
+    Box(
+        modifier = modifier.glassContainer(
+            defaultRadiusDp = 14f,
+            fallbackBg = if (hasActive) accent.copy(alpha = 0.14f) else if (aura.isDark) Color(0xAA0B0F19) else aura.surfaceElevated,
+            fallbackBorder = BorderStroke(1.dp, if (hasActive) accent.copy(alpha = 0.65f) else aura.borderSubtle),
+            tintColor = if (hasActive) accent.copy(alpha = 0.16f) else null,
+            accentColor = accent
+        )
     ) {
         Row(
             modifier = Modifier
@@ -631,40 +653,56 @@ private fun FlameShieldPortalCard(
     val goldAccent = aura.accentGold
     val emeraldAccent = aura.accentEmerald
 
+    val glassConfig = LocalLiquidGlassConfig.current
+    val flameCardCorner = glassConfig.resolvedCornerDp(24f, minDp = 12f, maxDp = 34f)
+    val flameCardShape = RoundedCornerShape(flameCardCorner.dp)
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(
-                Brush.verticalGradient(
-                    colors = if (aura.isDark) {
-                        when {
-                            isAnyReady -> listOf(Color(0xFF0E251F), Color(0xFF141825), Color(0xFF090D16))
-                            isAnyForging -> listOf(Color(0xFF2D140E), Color(0xFF18111D), Color(0xFF090D16))
-                            else -> listOf(Color(0xFF281210), Color(0xFF14111E), Color(0xFF090D16))
-                        }
-                    } else {
-                        when {
-                            isAnyReady -> listOf(Color(0xFFECFDF5), Color(0xFFF6FEF9), Color(0xFFFFFFFF))
-                            else -> listOf(Color(0xFFFFF2E8), Color(0xFFFFF9F0), Color(0xFFFFFFFF))
-                        }
-                    }
-                )
-            )
-            .border(
-                width = if (isAnyForging || isAnyReady) 1.9.dp else 1.5.dp,
-                brush = Brush.horizontalGradient(
-                    if (isAnyReady) {
-                        listOf(emeraldAccent, goldAccent, emeraldAccent)
-                    } else {
-                        listOf(
-                            flamePrimary.copy(alpha = furnacePulse),
-                            goldAccent,
-                            flamePrimary.copy(alpha = furnacePulse)
+            .then(
+                if (glassConfig.enabled) {
+                    Modifier.glassContainer(
+                        defaultRadiusDp = flameCardCorner,
+                        tintColor = (if (isAnyReady) emeraldAccent else flamePrimary).copy(alpha = 0.12f),
+                        accentColor = if (isAnyReady) emeraldAccent else flamePrimary,
+                        useBackdropCapture = true
+                    )
+                } else {
+                    Modifier
+                        .clip(flameCardShape)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = if (aura.isDark) {
+                                    when {
+                                        isAnyReady -> listOf(Color(0xFF0E251F), Color(0xFF141825), Color(0xFF090D16))
+                                        isAnyForging -> listOf(Color(0xFF2D140E), Color(0xFF18111D), Color(0xFF090D16))
+                                        else -> listOf(Color(0xFF281210), Color(0xFF14111E), Color(0xFF090D16))
+                                    }
+                                } else {
+                                    when {
+                                        isAnyReady -> listOf(Color(0xFFECFDF5), Color(0xFFF6FEF9), Color(0xFFFFFFFF))
+                                        else -> listOf(Color(0xFFFFF2E8), Color(0xFFFFF9F0), Color(0xFFFFFFFF))
+                                    }
+                                }
+                            )
                         )
-                    }
-                ),
-                shape = RoundedCornerShape(24.dp)
+                        .border(
+                            width = if (isAnyForging || isAnyReady) 1.9.dp else 1.5.dp,
+                            brush = Brush.horizontalGradient(
+                                if (isAnyReady) {
+                                    listOf(emeraldAccent, goldAccent, emeraldAccent)
+                                } else {
+                                    listOf(
+                                        flamePrimary.copy(alpha = furnacePulse),
+                                        goldAccent,
+                                        flamePrimary.copy(alpha = furnacePulse)
+                                    )
+                                }
+                            ),
+                            shape = flameCardShape
+                        )
+                }
             )
             .clickable(onClick = onClick)
             .testTag("forge_flame_shield_card")
@@ -816,14 +854,19 @@ private fun FlameShieldPortalCard(
                         labWorking -> formatRealTimeHms(labSlot.remainingMs(nowEpochMs))
                         else -> if (isArabic) "خامل" else "Standby"
                     }
-                    Surface(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (labWorking || labReady) labAccent.copy(alpha = 0.12f) else aura.surfaceSubtle,
-                        border = BorderStroke(
-                            1.dp,
-                            if (labWorking) labAccent.copy(alpha = 0.6f * furnacePulse) else if (labReady) labAccent else aura.borderSubtle
-                        )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .glassContainer(
+                                defaultRadiusDp = 12f,
+                                fallbackBg = if (labWorking || labReady) labAccent.copy(alpha = 0.12f) else aura.surfaceSubtle,
+                                fallbackBorder = BorderStroke(
+                                    1.dp,
+                                    if (labWorking) labAccent.copy(alpha = 0.6f * furnacePulse) else if (labReady) labAccent else aura.borderSubtle
+                                ),
+                                tintColor = if (labWorking || labReady) labAccent.copy(alpha = 0.14f) else null,
+                                accentColor = labAccent
+                            )
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -913,42 +956,58 @@ private fun KeyWorkshopsPortalCard(
     val emeraldAccent = aura.accentEmerald
     val platinumColor = if (aura.isDark) Color(0xFFE2E8F0) else Color(0xFF475569)
 
+    val glassConfig = LocalLiquidGlassConfig.current
+    val kwCorner = glassConfig.resolvedCornerDp(24f, minDp = 12f, maxDp = 34f)
+    val kwShape = RoundedCornerShape(kwCorner.dp)
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = if (aura.isDark) {
-                        when {
-                            isAnyReady -> listOf(Color(0xFF0A2221), Color(0xFF0E1728), Color(0xFF070C16))
-                            isAnyForging -> listOf(Color(0xFF0D1B2E), Color(0xFF13192D), Color(0xFF080C17))
-                            else -> listOf(Color(0xFF0C1526), Color(0xFF111827), Color(0xFF080B14))
-                        }
-                    } else {
-                        when {
-                            isAnyReady -> listOf(Color(0xFFECFDF5), Color(0xFFF0FDFA), Color(0xFFFFFFFF))
-                            else -> listOf(Color(0xFFF0F7FF), Color(0xFFF8FAFC), Color(0xFFFFFFFF))
-                        }
-                    },
-                    start = Offset.Zero,
-                    end = Offset(900f, 700f)
-                )
-            )
-            .border(
-                width = if (isAnyForging || isAnyReady) 1.8.dp else 1.4.dp,
-                brush = Brush.horizontalGradient(
-                    if (isAnyReady) {
-                        listOf(emeraldAccent, cyanAccent, goldAccent)
-                    } else {
-                        listOf(
-                            cyanAccent.copy(alpha = 0.72f),
-                            goldAccent.copy(alpha = if (isAnyForging) shimmerPulse else 0.75f),
-                            cyanAccent.copy(alpha = 0.72f)
+            .then(
+                if (glassConfig.enabled) {
+                    Modifier.glassContainer(
+                        defaultRadiusDp = kwCorner,
+                        tintColor = (if (isAnyReady) emeraldAccent else cyanAccent).copy(alpha = 0.12f),
+                        accentColor = if (isAnyReady) emeraldAccent else cyanAccent,
+                        useBackdropCapture = true
+                    )
+                } else {
+                    Modifier
+                        .clip(kwShape)
+                        .background(
+                            Brush.linearGradient(
+                                colors = if (aura.isDark) {
+                                    when {
+                                        isAnyReady -> listOf(Color(0xFF0A2221), Color(0xFF0E1728), Color(0xFF070C16))
+                                        isAnyForging -> listOf(Color(0xFF0D1B2E), Color(0xFF13192D), Color(0xFF080C17))
+                                        else -> listOf(Color(0xFF0C1526), Color(0xFF111827), Color(0xFF080B14))
+                                    }
+                                } else {
+                                    when {
+                                        isAnyReady -> listOf(Color(0xFFECFDF5), Color(0xFFF0FDFA), Color(0xFFFFFFFF))
+                                        else -> listOf(Color(0xFFF0F7FF), Color(0xFFF8FAFC), Color(0xFFFFFFFF))
+                                    }
+                                },
+                                start = Offset.Zero,
+                                end = Offset(900f, 700f)
+                            )
                         )
-                    }
-                ),
-                shape = RoundedCornerShape(24.dp)
+                        .border(
+                            width = if (isAnyForging || isAnyReady) 1.8.dp else 1.4.dp,
+                            brush = Brush.horizontalGradient(
+                                if (isAnyReady) {
+                                    listOf(emeraldAccent, cyanAccent, goldAccent)
+                                } else {
+                                    listOf(
+                                        cyanAccent.copy(alpha = 0.72f),
+                                        goldAccent.copy(alpha = if (isAnyForging) shimmerPulse else 0.75f),
+                                        cyanAccent.copy(alpha = 0.72f)
+                                    )
+                                }
+                            ),
+                            shape = kwShape
+                        )
+                }
             )
             .clickable(onClick = onClick)
             .testTag("forge_key_workshops_card")
@@ -1218,18 +1277,23 @@ private fun KeyWorkshopsPortalCard(
                                 ForgeKeyTier.DIAMOND -> if (isArabic) "ألماس" else "Diamond"
                             }
 
-                            Surface(
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (tierWorking || tierReady) accent.copy(alpha = 0.12f) else aura.surfaceSubtle,
-                                border = BorderStroke(
-                                    1.dp,
-                                    when {
-                                        tierReady -> emeraldAccent
-                                        tierWorking -> accent.copy(alpha = 0.6f * shimmerPulse)
-                                        else -> aura.borderSubtle
-                                    }
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .glassContainer(
+                                        defaultRadiusDp = 12f,
+                                        fallbackBg = if (tierWorking || tierReady) accent.copy(alpha = 0.12f) else aura.surfaceSubtle,
+                                        fallbackBorder = BorderStroke(
+                                            1.dp,
+                                            when {
+                                                tierReady -> emeraldAccent
+                                                tierWorking -> accent.copy(alpha = 0.6f * shimmerPulse)
+                                                else -> aura.borderSubtle
+                                            }
+                                        ),
+                                        tintColor = if (tierWorking || tierReady) accent.copy(alpha = 0.14f) else null,
+                                        accentColor = accent
+                                    )
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1408,19 +1472,39 @@ internal fun ForgeRecipeCard(
 
     val bayHeatColor = if (isActive) Color(0xFFFF6D00) else palette.primary
 
+    val glassConfig = LocalLiquidGlassConfig.current
+    val bayCornerDp = glassConfig.resolvedCornerDp(24f, minDp = 12f, maxDp = 34f)
+    val bayShape = RoundedCornerShape(bayCornerDp.dp)
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(bayBrush)
-            .border(
-                width = when {
-                    isComplete || isActive -> 1.8.dp
-                    canStart -> 1.1.dp
-                    else -> 0.9.dp
-                },
-                brush = borderBrush,
-                shape = RoundedCornerShape(24.dp)
+            .then(
+                if (glassConfig.enabled) {
+                    Modifier.glassContainer(
+                        defaultRadiusDp = bayCornerDp,
+                        tintColor = when {
+                            isComplete -> aura.accentEmerald.copy(alpha = 0.14f)
+                            isActive -> Color(0xFFFF6D00).copy(alpha = 0.14f)
+                            else -> palette.primary.copy(alpha = 0.08f)
+                        },
+                        accentColor = if (isComplete) aura.accentEmerald else palette.primary,
+                        useBackdropCapture = true
+                    )
+                } else {
+                    Modifier
+                        .clip(bayShape)
+                        .background(bayBrush)
+                        .border(
+                            width = when {
+                                isComplete || isActive -> 1.8.dp
+                                canStart -> 1.1.dp
+                                else -> 0.9.dp
+                            },
+                            brush = borderBrush,
+                            shape = bayShape
+                        )
+                }
             )
             .testTag("forge_tier_card_${tier.id}")
     ) {
@@ -1632,23 +1716,37 @@ internal fun ForgeRecipeCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(
-                        when {
-                            aura.isDark && isActive -> Color(0xB3090C14)
-                            aura.isDark -> Color(0x99060910)
-                            isActive -> Color(0xFFFFF7ED)
-                            else -> aura.surfaceSubtle
+                    .then(
+                        if (glassConfig.enabled) {
+                            Modifier.glassContainer(
+                                defaultRadiusDp = 18f,
+                                accentColor = when {
+                                    isComplete -> aura.accentEmerald
+                                    isActive -> aura.accentFlame
+                                    else -> palette.primary
+                                }
+                            )
+                        } else {
+                            Modifier
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(
+                                    when {
+                                        aura.isDark && isActive -> Color(0xB3090C14)
+                                        aura.isDark -> Color(0x99060910)
+                                        isActive -> Color(0xFFFFF7ED)
+                                        else -> aura.surfaceSubtle
+                                    }
+                                )
+                                .border(
+                                    1.dp,
+                                    when {
+                                        isComplete -> aura.accentEmerald.copy(alpha = 0.45f)
+                                        isActive -> aura.accentFlame.copy(alpha = 0.45f)
+                                        else -> aura.borderSubtle
+                                    },
+                                    RoundedCornerShape(18.dp)
+                                )
                         }
-                    )
-                    .border(
-                        1.dp,
-                        when {
-                            isComplete -> aura.accentEmerald.copy(alpha = 0.45f)
-                            isActive -> aura.accentFlame.copy(alpha = 0.45f)
-                            else -> aura.borderSubtle
-                        },
-                        RoundedCornerShape(18.dp)
                     )
                     .padding(horizontal = 10.dp, vertical = 14.dp)
             ) {
@@ -2132,11 +2230,15 @@ private fun WorkshopStationPod(
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
-    Surface(
-        modifier = modifier.alpha(if (isDimmed) 0.72f else 1f),
-        shape = RoundedCornerShape(14.dp),
-        color = if (aura.isDark) Color(0xCC0D1320) else aura.surfaceElevated,
-        border = BorderStroke(1.dp, borderColor)
+    Box(
+        modifier = modifier
+            .alpha(if (isDimmed) 0.72f else 1f)
+            .glassContainer(
+                defaultRadiusDp = 14f,
+                fallbackBg = if (aura.isDark) Color(0xCC0D1320) else aura.surfaceElevated,
+                fallbackBorder = BorderStroke(1.dp, borderColor),
+                accentColor = iconTint
+            )
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 9.dp),

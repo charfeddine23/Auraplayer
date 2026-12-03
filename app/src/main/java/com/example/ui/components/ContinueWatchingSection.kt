@@ -83,8 +83,12 @@ import com.example.data.model.MediaRepository
 import com.example.data.preferences.StreakPreferencesRepository
 import com.example.data.util.EpisodeParser
 import com.example.data.util.LocalMediaScanner
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.PulseCyan
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
+import com.example.ui.theme.liquidGlassSurface
+import com.example.ui.theme.resolvedCornerDp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -363,53 +367,65 @@ fun ContinueWatchingSection(
                             )
                         }
                         // Liquid Glass Outer Container Styling
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(aura.surfaceCard)
-                        .drawBehind {
-                        // Ambient dynamic glow behind the card
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    aura.accentCyan.copy(alpha = (if (aura.isDark) 0.16f else 0.08f) * radarPulse),
-                                    Color(0xFF007CF0).copy(alpha = if (aura.isDark) 0.08f else 0.04f),
-                                    Color.Transparent
-                                ),
-                                radius = size.maxDimension * 0.75f
-                            ),
-                            center = Offset(size.width * 0.25f, size.height * 0.5f)
-                        )
-                        // Specular glass light reflection line along top edge
-                        drawLine(
-                            brush = Brush.horizontalGradient(
-                                listOf(
-                                    Color.Transparent,
-                                    aura.textPrimary.copy(alpha = if (aura.isDark) 0.35f else 0.15f),
-                                    aura.accentCyan.copy(alpha = 0.65f),
-                                    aura.accentViolet.copy(alpha = 0.25f),
-                                    Color.Transparent
+                        .let { mod ->
+                            val glassConfig = LocalLiquidGlassConfig.current
+                            if (glassConfig.enabled) {
+                                val r = glassConfig.resolvedCornerDp(22f, minDp = 12f, maxDp = 34f)
+                                mod.liquidGlassSurface(
+                                    config = glassConfig,
+                                    cornerRadiusDp = r,
+                                    accentColor = aura.accentCyan,
+                                    useBackdropCapture = true
                                 )
-                            ),
-                            start = Offset(0f, 0f),
-                            end = Offset(size.width, 0f),
-                            strokeWidth = 2.dp.toPx()
-                        )
-                    }
-                    .border(
-                        border = BorderStroke(
-                            width = 1.2.dp,
-                            brush = Brush.horizontalGradient(
-                                listOf(
-                                    aura.accentCyan.copy(alpha = 0.65f),
-                                    Color(0xFF007CF0).copy(alpha = 0.45f),
-                                    aura.accentViolet.copy(alpha = 0.4f),
-                                    aura.accentCyan.copy(alpha = 0.2f)
-                                )
-                            )
-                        ),
-                        shape = RoundedCornerShape(22.dp)
-                    )
-                    .testTag("continue_watching_container")
-            ) {
+                            } else {
+                                mod
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(aura.surfaceCard)
+                                    .drawBehind {
+                                        drawCircle(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(
+                                                    aura.accentCyan.copy(alpha = (if (aura.isDark) 0.16f else 0.08f) * radarPulse),
+                                                    Color(0xFF007CF0).copy(alpha = if (aura.isDark) 0.08f else 0.04f),
+                                                    Color.Transparent
+                                                ),
+                                                radius = size.maxDimension * 0.75f
+                                            ),
+                                            center = Offset(size.width * 0.25f, size.height * 0.5f)
+                                        )
+                                        drawLine(
+                                            brush = Brush.horizontalGradient(
+                                                listOf(
+                                                    Color.Transparent,
+                                                    aura.textPrimary.copy(alpha = if (aura.isDark) 0.35f else 0.15f),
+                                                    aura.accentCyan.copy(alpha = 0.65f),
+                                                    aura.accentViolet.copy(alpha = 0.25f),
+                                                    Color.Transparent
+                                                )
+                                            ),
+                                            start = Offset(0f, 0f),
+                                            end = Offset(size.width, 0f),
+                                            strokeWidth = 2.dp.toPx()
+                                        )
+                                    }
+                                    .border(
+                                        border = BorderStroke(
+                                            width = 1.2.dp,
+                                            brush = Brush.horizontalGradient(
+                                                listOf(
+                                                    aura.accentCyan.copy(alpha = 0.65f),
+                                                    Color(0xFF007CF0).copy(alpha = 0.45f),
+                                                    aura.accentViolet.copy(alpha = 0.4f),
+                                                    aura.accentCyan.copy(alpha = 0.2f)
+                                                )
+                                            )
+                                        ),
+                                        shape = RoundedCornerShape(22.dp)
+                                    )
+                            }
+                        }
+                        .testTag("continue_watching_container")
+                ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

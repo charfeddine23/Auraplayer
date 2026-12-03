@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -16,19 +17,23 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BarChart
@@ -58,11 +63,10 @@ import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.WifiTethering
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
@@ -70,11 +74,9 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -95,10 +97,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.example.BuildConfig
-import com.example.data.util.SecurityUtils
 import com.example.media.ListenPlaybackManager
 import com.example.ui.theme.AppLanguage
+import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LiquidGlassBackdropSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.PulseCyan
@@ -106,6 +110,7 @@ import com.example.ui.theme.PulseViolet
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
 import com.example.ui.theme.liquidGlassSurface
+import com.example.ui.theme.stableStatusBarsPadding
 import com.example.ui.viewmodel.StreakViewModel
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -125,11 +130,11 @@ internal enum class ActiveSettingsSheet {
     LANGUAGE
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SettingsDetailSheetHost(
+internal fun SettingsDetailPageScreen(
     activeSheet: ActiveSettingsSheet,
-    onDismiss: () -> Unit,
+    onBack: () -> Unit,
     isArabic: Boolean,
     haptic: HapticFeedback,
     streakViewModel: StreakViewModel,
@@ -171,89 +176,168 @@ internal fun SettingsDetailSheetHost(
     onOpenRoadmap: () -> Unit,
     onNavigateToListen: () -> Unit,
     onOpenLiquidGlassLab: () -> Unit = {},
-    onOpenOpticsControls: () -> Unit = {},
     onFeedback: (String) -> Unit
 ) {
     val aura = MaterialTheme.aura
     val glassConfig = LocalLiquidGlassConfig.current
     val context = LocalContext.current
-    val sheetBg = if (glassConfig.enabled) aura.dialogBg else if (aura.isDark) Color(0xFF141416) else aura.dialogBg
-    val cardBg = if (glassConfig.enabled) aura.surfaceCard else if (aura.isDark) Color(0xFF1E1E22) else aura.surfaceCard
-    val dividerColor = if (glassConfig.enabled) aura.borderMuted else if (aura.isDark) Color(0x1CFFFFFF) else aura.borderMuted
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = sheetBg,
-        contentColor = aura.textPrimary,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    BackHandler {
+        onBack()
+    }
+
+    val screenBg = if (glassConfig.enabled) aura.background else if (aura.isDark) Color(0xFF000000) else aura.background
+    val cardBg = if (glassConfig.enabled) aura.surfaceCard else if (aura.isDark) Color(0xFF151517) else aura.surfaceCard
+    val dividerColor = if (glassConfig.enabled) aura.borderMuted else if (aura.isDark) Color(0x1CFFFFFF) else aura.borderMuted
+    val chipBg = if (glassConfig.enabled) aura.surfaceSubtle else if (aura.isDark) Color(0xFF28282D) else aura.surfaceSubtle
+
+    val pageTitle = when (activeSheet) {
+        ActiveSettingsSheet.EQUALIZER -> if (isArabic) "المعادل والمؤثرات" else "Equalizer & Effects"
+        ActiveSettingsSheet.SPEED -> if (isArabic) "سرعة التشغيل الافتراضية" else "Default Speed"
+        ActiveSettingsSheet.DOWNLOADS -> if (isArabic) "التنزيلات والملفات" else "Downloads"
+        ActiveSettingsSheet.PLAYBACK -> if (isArabic) "إعدادات التشغيل" else "Playback"
+        ActiveSettingsSheet.VAULT -> if (isArabic) "الخزنة السرية والخصوصية" else "Secret Vault"
+        ActiveSettingsSheet.APPEARANCE -> if (isArabic) "المظهر والثيمات" else "Appearance"
+        ActiveSettingsSheet.PERFORMANCE -> if (isArabic) "الشاشة والأداء" else "Display & Performance"
+        ActiveSettingsSheet.LOCAL_MUSIC -> if (isArabic) "الموسيقى المحلية" else "Local Music"
+        ActiveSettingsSheet.STORAGE -> if (isArabic) "التخزين" else "Storage"
+        ActiveSettingsSheet.BACKUP -> if (isArabic) "النسخ الاحتياطي" else "Backup & Restore"
+        ActiveSettingsSheet.MISCELLANEOUS -> if (isArabic) "التحديثات وخيارات أخرى" else "Miscellaneous"
+        ActiveSettingsSheet.LANGUAGE -> if (isArabic) "لغة التطبيق" else "Language"
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(screenBg)
+            .clickable(enabled = false) {}
+            .testTag("settings_detail_page_${activeSheet.name.lowercase(Locale.US)}")
     ) {
+        if (glassConfig.enabled) {
+            AuraAtmosphericLayer()
+        }
+
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .fillMaxSize()
+                .widthIn(max = 640.dp)
+                .align(Alignment.TopCenter)
+                .stableStatusBarsPadding()
+                .windowInsetsPadding(WindowInsets.navigationBars)
         ) {
-            when (activeSheet) {
-                ActiveSettingsSheet.EQUALIZER -> {
-                    val bands = remember { mutableStateListOf(0f, 0f, 0f, 0f, 0f) }
-                    var bassPercent by remember { mutableIntStateOf(30) }
-                    var spatialEnabled by remember { mutableStateOf(true) }
-                    val bandLabels = listOf("60Hz", "230Hz", "910Hz", "3.6kHz", "14kHz")
-
-                    SheetHeader(
-                        icon = Icons.Outlined.GraphicEq,
-                        title = if (isArabic) "المعادل والمؤثرات الصوتية" else "Equalizer & audio effects",
-                        subtitle = if (isArabic) "تطبق التغييرات مباشرة على مشغل الصوت" else "Applied live to the audio playback engine"
+            // Dedicated Full-Page Pinned Header Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onBack()
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .liquidGlassSurface(
+                            config = glassConfig,
+                            isCircle = true,
+                            useBackdropCapture = false
+                        )
+                        .then(
+                            if (!glassConfig.enabled) {
+                                Modifier
+                                    .background(if (aura.isDark) Color(0xEB18181B) else aura.surfaceElevated)
+                                    .border(0.8.dp, dividerColor, CircleShape)
+                            } else Modifier
+                        )
+                        .testTag("settings_detail_back_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = if (isArabic) "رجوع" else "Back",
+                        tint = aura.textPrimary,
+                        modifier = Modifier.size(26.dp)
                     )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = pageTitle,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        color = aura.textPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = cardBg,
-                        border = BorderStroke(0.7.dp, dividerColor)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 6.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                when (activeSheet) {
+                    ActiveSettingsSheet.EQUALIZER -> {
+                        val bands = remember { mutableStateListOf(0f, 0f, 0f, 0f, 0f) }
+                        var bassPercent by remember { mutableIntStateOf(30) }
+                        var spatialEnabled by remember { mutableStateOf(true) }
+                        val bandLabels = listOf("60Hz", "230Hz", "910Hz", "3.6kHz", "14kHz")
+
+                        SheetHeader(
+                            icon = Icons.Outlined.GraphicEq,
+                            title = if (isArabic) "المعادل والمؤثرات الصوتية" else "Equalizer & audio effects",
+                            subtitle = if (isArabic) "تطبق التغييرات مباشرة على مشغل الصوت" else "Applied live to the audio playback engine"
+                        )
+
+                        SettingsSectionCard(cardBg = cardBg, dividerColor = dividerColor) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                listOf(
-                                    (if (isArabic) "متوازن" else "Flat") to listOf(0f, 0f, 0f, 0f, 0f),
-                                    (if (isArabic) "جهير" else "Bass") to listOf(0.8f, 0.5f, 0f, 0.1f, 0.2f),
-                                    (if (isArabic) "بوب" else "Pop") to listOf(-0.1f, 0.4f, 0.7f, 0.4f, -0.1f),
-                                    (if (isArabic) "سينما" else "Cinema") to listOf(0.5f, 0.2f, 0.3f, 0.6f, 0.7f)
-                                ).forEach { (label, preset) ->
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = if (aura.isDark) Color(0xFF28282D) else aura.surfaceSubtle,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .defaultMinSize(minHeight = 40.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                preset.forEachIndexed { idx, v -> bands[idx] = v }
-                                                listenManager.updateAudioEffects(bands.toList(), bassPercent, spatialEnabled)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listOf(
+                                        (if (isArabic) "متوازن" else "Flat") to listOf(0f, 0f, 0f, 0f, 0f),
+                                        (if (isArabic) "جهير" else "Bass") to listOf(0.8f, 0.5f, 0f, 0.1f, 0.2f),
+                                        (if (isArabic) "بوب" else "Pop") to listOf(-0.1f, 0.4f, 0.7f, 0.4f, -0.1f),
+                                        (if (isArabic) "سينما" else "Cinema") to listOf(0.5f, 0.2f, 0.3f, 0.6f, 0.7f)
+                                    ).forEach { (label, preset) ->
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = chipBg,
+                                            border = if (glassConfig.enabled) BorderStroke(0.8.dp, dividerColor) else null,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 40.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    preset.forEachIndexed { idx, v -> bands[idx] = v }
+                                                    listenManager.updateAudioEffects(bands.toList(), bassPercent, spatialEnabled)
+                                                }
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        color = aura.textPrimary,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    ),
+                                                    maxLines = 1
+                                                )
                                             }
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
-                                            Text(
-                                                text = label,
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    color = aura.textPrimary,
-                                                    fontWeight = FontWeight.SemiBold
-                                                ),
-                                                maxLines = 1
-                                            )
                                         }
                                     }
                                 }
-                            }
 
                             bands.forEachIndexed { index, value ->
                                 Column {
@@ -362,11 +446,7 @@ internal fun SettingsDetailSheetHost(
                         title = if (isArabic) "سرعة التشغيل الافتراضية" else "Default playback speed",
                         subtitle = if (isArabic) "تُطبق عند بدء أي فيديو أو مقطع صوتي" else "Applied automatically when starting playback"
                     )
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = cardBg,
-                        border = BorderStroke(0.7.dp, dividerColor)
-                    ) {
+                    SettingsSectionCard(cardBg = cardBg, dividerColor = dividerColor) {
                         Column {
                             val speeds = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
                             speeds.forEachIndexed { idx, spd ->
@@ -378,7 +458,7 @@ internal fun SettingsDetailSheetHost(
                                         .clickable {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             onDefaultSpeedChange(spd)
-                                            onDismiss()
+                                            onBack()
                                         }
                                         .padding(horizontal = 16.dp, vertical = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -430,11 +510,7 @@ internal fun SettingsDetailSheetHost(
                         }
                     )
 
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = cardBg,
-                        border = BorderStroke(0.7.dp, dividerColor)
-                    ) {
+                    SettingsSectionCard(cardBg = cardBg, dividerColor = dividerColor) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (offlineTracks.isEmpty()) {
                                 Text(
@@ -452,7 +528,7 @@ internal fun SettingsDetailSheetHost(
                                                 val pIdx = playlist.indexOfFirst { it.id == track.id }
                                                 if (pIdx >= 0) {
                                                     listenManager.playTrack(pIdx, isArabic)
-                                                    onDismiss()
+                                                    onBack()
                                                     onNavigateToListen()
                                                 }
                                             }
@@ -494,7 +570,6 @@ internal fun SettingsDetailSheetHost(
 
                 ActiveSettingsSheet.PLAYBACK -> {
                     val sleepMinutes by listenManager.sleepTimerMinutes.collectAsState()
-                    val isCapsuleMiniPlayer by listenManager.isCapsuleMiniPlayerEnabled.collectAsState()
                     val isCrossfadeEnabled by listenManager.isCrossfadeEnabled.collectAsState()
                     val crossfadeSeconds by listenManager.crossfadeDurationSeconds.collectAsState()
                     SheetHeader(
@@ -503,11 +578,7 @@ internal fun SettingsDetailSheetHost(
                         subtitle = if (isArabic) "التلاشي المتداخل والاستئناف والنافذة العائمة ومؤقت النوم" else "Crossfade, auto-resume, PiP pop-up player & sleep timer"
                     )
 
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = cardBg,
-                        border = BorderStroke(0.7.dp, dividerColor)
-                    ) {
+                    SettingsSectionCard(cardBg = cardBg, dividerColor = dividerColor) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                             SheetSwitchRow(
                                 icon = Icons.Outlined.GraphicEq,
@@ -531,19 +602,6 @@ internal fun SettingsDetailSheetHost(
                                     onDurationChange = { listenManager.setCrossfadeDurationSeconds(it) }
                                 )
                             }
-                            HorizontalDivider(thickness = 0.6.dp, color = dividerColor)
-                            SheetSwitchRow(
-                                icon = Icons.Outlined.MusicNote,
-                                title = if (isArabic) "شريط المشغل المصغر العائم" else "Floating mini-player bar",
-                                subtitle = if (isArabic) "استبدال القرص العائم بشريط تحكم أنيق أسفل الشاشة" else "Use a sleek control bar instead of the floating disc",
-                                checked = isCapsuleMiniPlayer,
-                                rowModifier = Modifier.testTag("capsule_mini_player_row"),
-                                switchModifier = Modifier.testTag("capsule_mini_player_switch"),
-                                onCheckedChange = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    listenManager.setCapsuleMiniPlayerEnabled(it)
-                                }
-                            )
                             HorizontalDivider(thickness = 0.6.dp, color = dividerColor)
                             SheetSwitchRow(
                                 icon = Icons.Outlined.PlayCircle,
@@ -582,7 +640,7 @@ internal fun SettingsDetailSheetHost(
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onBackgroundPlayChange(it)
                                     } else {
-                                        onDismiss()
+                                        onBack()
                                         onOpenPremiumDialog()
                                     }
                                 }
@@ -652,11 +710,7 @@ internal fun SettingsDetailSheetHost(
                             else -> if (isArabic) "محمية برمز PIN (الافتراضي: 1234)" else "Protected by PIN (Default: 1234)"
                         }
                     )
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = cardBg,
-                        border = BorderStroke(0.7.dp, dividerColor)
-                    ) {
+                    SettingsSectionCard(cardBg = cardBg, dividerColor = dividerColor) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                             SheetActionRow(
                                 icon = if (isVaultUnlocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
@@ -671,7 +725,7 @@ internal fun SettingsDetailSheetHost(
                                     "Premium"
                                 },
                                 onClick = {
-                                    onDismiss()
+                                    onBack()
                                     if (!isPremiumActivated) {
                                         onOpenPremiumDialog()
                                     } else if (isVaultUnlocked) {
@@ -688,7 +742,7 @@ internal fun SettingsDetailSheetHost(
                                     title = if (isArabic) "تغيير رمز PIN للخزنة" else "Change vault PIN",
                                     trailing = if (isArabic) "تعديل" else "Edit",
                                     onClick = {
-                                        onDismiss()
+                                        onBack()
                                         onOpenChangeVaultPin()
                                     }
                                 )
@@ -705,11 +759,7 @@ internal fun SettingsDetailSheetHost(
                         subtitle = if (isArabic) "الثيم النشط: ${activeStoreTheme.displayName}" else "Active theme: ${activeStoreTheme.displayName}"
                     )
 
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = cardBg,
-                        border = BorderStroke(0.7.dp, dividerColor)
-                    ) {
+                    SettingsSectionCard(cardBg = cardBg, dividerColor = dividerColor) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -730,7 +780,7 @@ internal fun SettingsDetailSheetHost(
                                     val selected = currentThemeMode == mode
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        color = if (selected) Color(0xFF30D158).copy(alpha = 0.18f) else (if (aura.isDark) Color(0xFF28282D) else aura.surfaceSubtle),
+                                        color = if (selected) Color(0xFF30D158).copy(alpha = 0.18f) else chipBg,
                                         border = BorderStroke(
                                             1.dp,
                                             if (selected) Color(0xFF30D158) else dividerColor
@@ -773,20 +823,6 @@ internal fun SettingsDetailSheetHost(
                                 onCheckedChange = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onOledBlackChange(it)
-                                }
-                            )
-
-                            HorizontalDivider(thickness = 0.6.dp, color = dividerColor)
-
-                            val isCapsuleMini by listenManager.isCapsuleMiniPlayerEnabled.collectAsState()
-                            SheetSwitchRow(
-                                icon = Icons.Outlined.MusicNote,
-                                title = if (isArabic) "شريط المشغل المصغر العائم" else "Floating mini-player bar",
-                                subtitle = if (isArabic) "استبدال القرص العائم بشريط تحكم أنيق" else "Sleek control capsule above navigation bar",
-                                checked = isCapsuleMini,
-                                onCheckedChange = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    listenManager.setCapsuleMiniPlayerEnabled(it)
                                 }
                             )
 
@@ -861,7 +897,7 @@ internal fun SettingsDetailSheetHost(
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                     onSelectedCustomThemeIndexChange(idx)
                                                 } else {
-                                                    onDismiss()
+                                                    onBack()
                                                     onOpenPremiumDialog()
                                                 }
                                             }
@@ -876,37 +912,16 @@ internal fun SettingsDetailSheetHost(
                                 title = if (isArabic) "فتح محرك الثيمات الكامل" else "Open Multi-Theme Engine",
                                 trailing = activeStoreTheme.displayName,
                                 onClick = {
-                                    onDismiss()
+                                    onBack()
                                     onOpenMultiThemeEngine()
                                 }
                             )
                         }
                     }
 
-                    // Liquid Glass Lab (AGSL) Card inside Appearance
+                    // Streamlined Liquid Glass Lab (AGSL) Card inside Appearance
                     val liveGlassConfig by streakViewModel.liquidGlassConfig.collectAsState()
-                    val glassCardRadius = if (liveGlassConfig.enabled) liveGlassConfig.cornerRadiusDp.coerceIn(14f, 28f) else 18f
-                    Surface(
-                        shape = RoundedCornerShape(glassCardRadius.dp),
-                        color = if (liveGlassConfig.enabled) Color.Transparent else cardBg,
-                        border = if (liveGlassConfig.enabled) null else BorderStroke(
-                            0.9.dp,
-                            if (liveGlassConfig.enabled) aura.accentCyan.copy(alpha = 0.65f) else dividerColor
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(
-                                if (liveGlassConfig.enabled) {
-                                    Modifier.liquidGlassSurface(
-                                        config = liveGlassConfig,
-                                        cornerRadiusDp = glassCardRadius,
-                                        useBackdropCapture = false
-                                    )
-                                } else {
-                                    Modifier
-                                }
-                            )
-                    ) {
+                    SettingsSectionCard(cardBg = cardBg, dividerColor = dividerColor) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -959,25 +974,12 @@ internal fun SettingsDetailSheetHost(
 
                             SheetActionRow(
                                 icon = Icons.Outlined.AutoAwesome,
-                                title = if (isArabic) "فتح مختبر الزجاج السائل (معاينة حية)" else "Open Liquid Glass Lab",
-                                trailing = if (isArabic) "AGSL" else "Launch",
+                                title = if (isArabic) "فتح استوديو Liquid Glass Lab" else "Open Liquid Glass Lab",
+                                trailing = if (isArabic) "ضبط" else "Studio",
                                 rowModifier = Modifier.testTag("appearance_open_liquid_glass_lab"),
                                 onClick = {
-                                    onDismiss()
+                                    onBack()
                                     onOpenLiquidGlassLab()
-                                }
-                            )
-
-                            HorizontalDivider(thickness = 0.6.dp, color = dividerColor)
-
-                            SheetActionRow(
-                                icon = Icons.Outlined.Palette,
-                                title = if (isArabic) "ضوابط البصريات والشادر" else "Optics & Shader Controls",
-                                trailing = if (isArabic) "ضبط" else "Tune",
-                                rowModifier = Modifier.testTag("appearance_open_optics_controls"),
-                                onClick = {
-                                    onDismiss()
-                                    onOpenOpticsControls()
                                 }
                             )
                         }
@@ -994,11 +996,7 @@ internal fun SettingsDetailSheetHost(
                         subtitle = if (isArabic) "ملء الشاشة وحماية العين والمشاركة المحلية" else "Full screen, eye comfort & local sharing"
                     )
 
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = cardBg,
-                        border = BorderStroke(0.7.dp, dividerColor)
-                    ) {
+                    SettingsSectionCard(cardBg = cardBg, dividerColor = dividerColor) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                             SheetSwitchRow(
                                 icon = Icons.Outlined.Fullscreen,
@@ -1027,7 +1025,7 @@ internal fun SettingsDetailSheetHost(
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onEyeProtectionChange(it)
                                     } else {
-                                        onDismiss()
+                                        onBack()
                                         onOpenPremiumDialog()
                                     }
                                 }
@@ -1083,11 +1081,7 @@ internal fun SettingsDetailSheetHost(
                             "$deviceCount device audio files • ${tracks.size} total tracks"
                         }
                     )
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = cardBg,
-                        border = BorderStroke(0.7.dp, dividerColor)
-                    ) {
+                    SettingsSectionCard(cardBg = cardBg, dividerColor = dividerColor) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                             SheetActionRow(
                                 icon = Icons.Outlined.Refresh,
@@ -1105,7 +1099,7 @@ internal fun SettingsDetailSheetHost(
                                 title = if (isArabic) "الانتقال إلى مشغل الموسيقى" else "Open music library",
                                 trailing = "${tracks.size}",
                                 onClick = {
-                                    onDismiss()
+                                    onBack()
                                     onNavigateToListen()
                                 }
                             )
@@ -1113,11 +1107,7 @@ internal fun SettingsDetailSheetHost(
                     }
 
                     // Duration Filter & Folder Exclusions Card
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = cardBg,
-                        border = BorderStroke(0.7.dp, dividerColor)
-                    ) {
+                    SettingsSectionCard(cardBg = cardBg, dividerColor = dividerColor) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1142,7 +1132,7 @@ internal fun SettingsDetailSheetHost(
                                     val selected = minDurationSec == sec
                                     Surface(
                                         shape = RoundedCornerShape(10.dp),
-                                        color = if (selected) Color(0xFF30D158).copy(alpha = 0.20f) else (if (aura.isDark) Color(0xFF28282D) else aura.surfaceSubtle),
+                                        color = if (selected) Color(0xFF30D158).copy(alpha = 0.20f) else chipBg,
                                         border = BorderStroke(
                                             1.dp,
                                             if (selected) Color(0xFF30D158) else dividerColor
@@ -1192,7 +1182,7 @@ internal fun SettingsDetailSheetHost(
                                     val isExcluded = excludedFolders.any { it.equals(folder, ignoreCase = true) }
                                     Surface(
                                         shape = RoundedCornerShape(50),
-                                        color = if (isExcluded) aura.accentDanger.copy(alpha = 0.18f) else (if (aura.isDark) Color(0xFF28282D) else aura.surfaceSubtle),
+                                        color = if (isExcluded) aura.accentDanger.copy(alpha = 0.18f) else chipBg,
                                         border = BorderStroke(
                                             1.dp,
                                             if (isExcluded) aura.accentDanger.copy(alpha = 0.7f) else dividerColor
@@ -1234,11 +1224,7 @@ internal fun SettingsDetailSheetHost(
                         title = if (isArabic) "التخزين والذاكرة المؤقتة" else "Storage",
                         subtitle = if (isArabic) "إدارة الصور المصغرة وسجل المشاهدة" else "Manage thumbnail cache and local history"
                     )
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = cardBg,
-                        border = BorderStroke(0.7.dp, dividerColor)
-                    ) {
+                    SettingsSectionCard(cardBg = cardBg, dividerColor = dividerColor) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                             SheetActionRow(
                                 icon = Icons.Outlined.CleaningServices,
@@ -1273,18 +1259,14 @@ internal fun SettingsDetailSheetHost(
                         title = if (isArabic) "النسخ الاحتياطي والاستعادة" else "Backup and Restore",
                         subtitle = if (isArabic) "حفظ واسترجاع إعداداتك وتفضيلاتك بصيغة JSON" else "Export or import your preferences as a JSON file"
                     )
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = cardBg,
-                        border = BorderStroke(0.7.dp, dividerColor)
-                    ) {
+                    SettingsSectionCard(cardBg = cardBg, dividerColor = dividerColor) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                             SheetActionRow(
                                 icon = Icons.Outlined.UploadFile,
                                 title = if (isArabic) "تصدير نسخة احتياطية (JSON)" else "Export backup (JSON)",
                                 trailing = if (isArabic) "تصدير" else "Export",
                                 onClick = {
-                                    onDismiss()
+                                    onBack()
                                     onExportBackup()
                                 }
                             )
@@ -1294,7 +1276,7 @@ internal fun SettingsDetailSheetHost(
                                 title = if (isArabic) "استعادة نسخة احتياطية (JSON)" else "Restore from backup (JSON)",
                                 trailing = if (isArabic) "استيراد" else "Import",
                                 onClick = {
-                                    onDismiss()
+                                    onBack()
                                     onRestoreBackup()
                                 }
                             )
@@ -1308,11 +1290,7 @@ internal fun SettingsDetailSheetHost(
                         title = if (isArabic) "التحديثات وخيارات أخرى" else "Miscellaneous",
                         subtitle = "Aura Pulse v${BuildConfig.VERSION_NAME}"
                     )
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = cardBg,
-                        border = BorderStroke(0.7.dp, dividerColor)
-                    ) {
+                    SettingsSectionCard(cardBg = cardBg, dividerColor = dividerColor) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                             SheetActionRow(
                                 icon = Icons.Outlined.SystemUpdate,
@@ -1323,7 +1301,7 @@ internal fun SettingsDetailSheetHost(
                                 },
                                 trailing = "v${BuildConfig.VERSION_NAME}",
                                 onClick = {
-                                    onDismiss()
+                                    onBack()
                                     onCheckForUpdates()
                                 }
                             )
@@ -1333,7 +1311,7 @@ internal fun SettingsDetailSheetHost(
                                 title = if (isArabic) "إحصائيات الاستماع والمشاهدة" else "Listening & watch analytics",
                                 trailing = if (isArabic) "فتح" else "Open",
                                 onClick = {
-                                    onDismiss()
+                                    onBack()
                                     onOpenStatistics()
                                 }
                             )
@@ -1343,7 +1321,7 @@ internal fun SettingsDetailSheetHost(
                                 title = if (isArabic) "خارطة المستويات والمكافآت" else "XP roadmap & milestones",
                                 trailing = if (isArabic) "فتح" else "Open",
                                 onClick = {
-                                    onDismiss()
+                                    onBack()
                                     onOpenRoadmap()
                                 }
                             )
@@ -1357,11 +1335,7 @@ internal fun SettingsDetailSheetHost(
                         title = if (isArabic) "لغة التطبيق" else "Language",
                         subtitle = if (isArabic) "اختر لغة الواجهة المفضلة" else "Choose your preferred interface language"
                     )
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = cardBg,
-                        border = BorderStroke(0.7.dp, dividerColor)
-                    ) {
+                    SettingsSectionCard(cardBg = cardBg, dividerColor = dividerColor) {
                         Column {
                             listOf(
                                 AppLanguage.ARABIC to "العربية",
@@ -1375,7 +1349,7 @@ internal fun SettingsDetailSheetHost(
                                         .clickable {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             onLanguageChange(lang)
-                                            onDismiss()
+                                            onBack()
                                         }
                                         .padding(horizontal = 16.dp, vertical = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1405,7 +1379,28 @@ internal fun SettingsDetailSheetHost(
                     }
                 }
             }
+            }
         }
+    }
+}
+
+@Composable
+private fun SettingsSectionCard(
+    cardBg: Color,
+    dividerColor: Color,
+    content: @Composable () -> Unit
+) {
+    val glassConfig = LocalLiquidGlassConfig.current
+    GlassSurface(
+        defaultRadiusDp = 18f,
+        minGlassRadiusDp = 14f,
+        maxGlassRadiusDp = 30f,
+        fallbackColor = cardBg,
+        fallbackBorder = BorderStroke(0.7.dp, dividerColor),
+        useAgslBackdrop = true,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        content()
     }
 }
 
@@ -1416,6 +1411,7 @@ private fun SheetHeader(
     subtitle: String
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth()
@@ -1424,7 +1420,16 @@ private fun SheetHeader(
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(if (aura.isDark) Color(0xFF232328) else aura.surfaceSubtle),
+                .liquidGlassSurface(
+                    config = glassConfig,
+                    isCircle = true,
+                    useBackdropCapture = false
+                )
+                .then(
+                    if (!glassConfig.enabled) {
+                        Modifier.background(if (aura.isDark) Color(0xFF232328) else aura.surfaceSubtle)
+                    } else Modifier
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(icon, null, tint = aura.textPrimary, modifier = Modifier.size(20.dp))
@@ -1563,106 +1568,211 @@ internal fun SettingsPremiumDialog(
     onDismiss: () -> Unit
 ) {
     val aura = MaterialTheme.aura
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = if (aura.isDark) Color(0xFF18181B) else aura.dialogBg,
-        icon = {
-            Icon(
-                imageVector = Icons.Outlined.AutoAwesome,
-                contentDescription = null,
-                tint = aura.accentGold,
-                modifier = Modifier.size(32.dp)
-            )
-        },
-        title = {
-            Text(
-                text = "Aura Pulse Premium",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    color = aura.accentGold
-                )
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+    val glassConfig = LocalLiquidGlassConfig.current
+    if (glassConfig.enabled) {
+        Dialog(onDismissRequest = onDismiss) {
+            LiquidGlassBackdropSurface(
+                config = glassConfig,
+                cornerRadiusDp = glassConfig.cornerRadiusDp.coerceIn(18f, 32f),
+                accentColor = aura.accentGold,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = if (isPremiumActivated) {
-                        if (isArabic) {
-                            "عضوية Aura Pulse Premium مفعّلة! جميع الثيمات والإعدادات المتقدمة مفتوحة الآن."
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AutoAwesome,
+                        contentDescription = null,
+                        tint = aura.accentGold,
+                        modifier = Modifier.size(34.dp)
+                    )
+                    Text(
+                        text = "Aura Pulse Premium",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = aura.accentGold
+                        )
+                    )
+                    Text(
+                        text = if (isPremiumActivated) {
+                            if (isArabic) {
+                                "عضوية Aura Pulse Premium مفعّلة! جميع الثيمات والإعدادات المتقدمة مفتوحة الآن."
+                            } else {
+                                "Aura Pulse Premium is active! All themes and advanced controls are unlocked."
+                            }
                         } else {
-                            "Aura Pulse Premium is active! All themes and advanced controls are unlocked."
-                        }
-                    } else {
-                        if (isArabic) {
-                            "أدخل رمز التفعيل الخاص بـ Aura Pulse Premium لفتح جميع المزايا المتقدمة."
-                        } else {
-                            "Enter your Aura Pulse Premium redeem code to unlock all themes and advanced controls."
-                        }
-                    },
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        color = aura.textPrimary,
-                        textAlign = TextAlign.Center
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (!isPremiumActivated) {
-                    OutlinedTextField(
-                        value = premiumCodeInput,
-                        onValueChange = {
-                            onPremiumCodeChange(it)
-                            onClearError()
-                        },
-                        singleLine = true,
-                        placeholder = {
-                            Text(if (isArabic) "أدخل كود التفعيل..." else "Enter redeem code...")
-                        },
-                        isError = premiumCodeError != null,
-                        supportingText = {
-                            premiumCodeError?.let { err ->
-                                Text(err, color = aura.accentDanger)
+                            if (isArabic) {
+                                "أدخل رمز التفعيل الخاص بـ Aura Pulse Premium لفتح جميع المزايا المتقدمة."
+                            } else {
+                                "Enter your Aura Pulse Premium redeem code to unlock all themes and advanced controls."
                             }
                         },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = aura.accentGold,
-                            unfocusedBorderColor = aura.borderSubtle,
-                            focusedTextColor = aura.textPrimary,
-                            unfocusedTextColor = aura.textPrimary
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            color = aura.textPrimary,
+                            textAlign = TextAlign.Center
                         ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_premium_redeem_input")
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (!isPremiumActivated) {
+                        OutlinedTextField(
+                            value = premiumCodeInput,
+                            onValueChange = {
+                                onPremiumCodeChange(it)
+                                onClearError()
+                            },
+                            singleLine = true,
+                            placeholder = {
+                                Text(if (isArabic) "أدخل كود التفعيل..." else "Enter redeem code...")
+                            },
+                            isError = premiumCodeError != null,
+                            supportingText = {
+                                premiumCodeError?.let { err ->
+                                    Text(err, color = aura.accentDanger)
+                                }
+                            },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = aura.accentGold,
+                                unfocusedBorderColor = aura.borderSubtle,
+                                focusedTextColor = aura.textPrimary,
+                                unfocusedTextColor = aura.textPrimary
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_premium_redeem_input")
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = onDismiss) {
+                            Text(
+                                text = if (isArabic) "إغلاق" else "Close",
+                                color = aura.textSecondary
+                            )
+                        }
+                        TextButton(
+                            onClick = onConfirm,
+                            modifier = Modifier.testTag("settings_premium_confirm_button")
+                        ) {
+                            Text(
+                                text = if (isPremiumActivated) {
+                                    if (isArabic) "إيقاف التفعيل" else "Deactivate"
+                                } else {
+                                    if (isArabic) "تفعيل" else "Activate"
+                                },
+                                color = if (isPremiumActivated) aura.accentFlame else aura.accentGold,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            containerColor = if (aura.isDark) Color(0xFF18181B) else aura.dialogBg,
+            icon = {
+                Icon(
+                    imageVector = Icons.Outlined.AutoAwesome,
+                    contentDescription = null,
+                    tint = aura.accentGold,
+                    modifier = Modifier.size(32.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = "Aura Pulse Premium",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = aura.accentGold
+                    )
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = if (isPremiumActivated) {
+                            if (isArabic) {
+                                "عضوية Aura Pulse Premium مفعّلة! جميع الثيمات والإعدادات المتقدمة مفتوحة الآن."
+                            } else {
+                                "Aura Pulse Premium is active! All themes and advanced controls are unlocked."
+                            }
+                        } else {
+                            if (isArabic) {
+                                "أدخل رمز التفعيل الخاص بـ Aura Pulse Premium لفتح جميع المزايا المتقدمة."
+                            } else {
+                                "Enter your Aura Pulse Premium redeem code to unlock all themes and advanced controls."
+                            }
+                        },
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            color = aura.textPrimary,
+                            textAlign = TextAlign.Center
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (!isPremiumActivated) {
+                        OutlinedTextField(
+                            value = premiumCodeInput,
+                            onValueChange = {
+                                onPremiumCodeChange(it)
+                                onClearError()
+                            },
+                            singleLine = true,
+                            placeholder = {
+                                Text(if (isArabic) "أدخل كود التفعيل..." else "Enter redeem code...")
+                            },
+                            isError = premiumCodeError != null,
+                            supportingText = {
+                                premiumCodeError?.let { err ->
+                                    Text(err, color = aura.accentDanger)
+                                }
+                            },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = aura.accentGold,
+                                unfocusedBorderColor = aura.borderSubtle,
+                                focusedTextColor = aura.textPrimary,
+                                unfocusedTextColor = aura.textPrimary
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_premium_redeem_input")
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = onConfirm,
+                    modifier = Modifier.testTag("settings_premium_confirm_button")
+                ) {
+                    Text(
+                        text = if (isPremiumActivated) {
+                            if (isArabic) "إيقاف التفعيل" else "Deactivate"
+                        } else {
+                            if (isArabic) "تفعيل" else "Activate"
+                        },
+                        color = if (isPremiumActivated) aura.accentFlame else aura.accentGold,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = if (isArabic) "إغلاق" else "Close",
+                        color = aura.textSecondary
                     )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                modifier = Modifier.testTag("settings_premium_confirm_button")
-            ) {
-                Text(
-                    text = if (isPremiumActivated) {
-                        if (isArabic) "إيقاف التفعيل" else "Deactivate"
-                    } else {
-                        if (isArabic) "تفعيل" else "Activate"
-                    },
-                    color = if (isPremiumActivated) aura.accentFlame else aura.accentGold,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(
-                    text = if (isArabic) "إغلاق" else "Close",
-                    color = aura.textSecondary
-                )
-            }
-        }
-    )
+        )
+    }
 }
 
 @Composable
@@ -1677,83 +1787,167 @@ internal fun SettingsVaultPinDialog(
     onDismiss: () -> Unit
 ) {
     val aura = MaterialTheme.aura
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = if (aura.isDark) Color(0xFF18181B) else aura.dialogBg,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Lock, null, tint = aura.textPrimary, modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = if (isChangeMode) {
-                        if (isArabic) "تعيين رمز PIN جديد للخزنة" else "Set new vault PIN"
-                    } else {
-                        if (isArabic) "رمز PIN للخزنة السرية" else "Secret vault PIN"
-                    },
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = aura.textPrimary)
-                )
-            }
-        },
-        text = {
-            Column {
-                Text(
-                    text = if (isChangeMode) {
-                        if (isArabic) "اختر رمزاً جديداً من 4 أرقام لحماية الخزنة السرية." else "Choose a new 4-digit PIN for your vault."
-                    } else {
-                        when {
-                            hasCustomVaultPin -> if (isArabic) "أدخل رمز PIN المكون من 4 أرقام" else "Enter your 4-digit vault PIN"
-                            isArabic -> "أدخل رمز PIN من 4 أرقام (الافتراضي: 1234)"
-                            else -> "Enter your 4-digit PIN (Default: 1234)"
+    val glassConfig = LocalLiquidGlassConfig.current
+    if (glassConfig.enabled) {
+        Dialog(onDismissRequest = onDismiss) {
+            LiquidGlassBackdropSurface(
+                config = glassConfig,
+                cornerRadiusDp = glassConfig.cornerRadiusDp.coerceIn(18f, 32f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Lock, null, tint = aura.textPrimary, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (isChangeMode) {
+                                if (isArabic) "تعيين رمز PIN جديد للخزنة" else "Set new vault PIN"
+                            } else {
+                                if (isArabic) "رمز PIN للخزنة السرية" else "Secret vault PIN"
+                            },
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = aura.textPrimary)
+                        )
+                    }
+                    Text(
+                        text = if (isChangeMode) {
+                            if (isArabic) "اختر رمزاً جديداً من 4 أرقام لحماية الخزنة السرية." else "Choose a new 4-digit PIN for your vault."
+                        } else {
+                            when {
+                                hasCustomVaultPin -> if (isArabic) "أدخل رمز PIN المكون من 4 أرقام" else "Enter your 4-digit vault PIN"
+                                isArabic -> "أدخل رمز PIN من 4 أرقام (الافتراضي: 1234)"
+                                else -> "Enter your 4-digit PIN (Default: 1234)"
+                            }
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(color = aura.textSecondary, fontSize = 12.sp)
+                    )
+                    OutlinedTextField(
+                        value = pinInput,
+                        onValueChange = {
+                            if (it.length <= 4 && it.all { ch -> ch.isDigit() }) {
+                                onPinChange(it)
+                            }
+                        },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        placeholder = { Text("****") },
+                        isError = pinError != null,
+                        supportingText = {
+                            pinError?.let { err ->
+                                Text(err, color = aura.accentDanger)
+                            }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = aura.accentCyan,
+                            unfocusedBorderColor = aura.borderSubtle,
+                            focusedTextColor = aura.textPrimary,
+                            unfocusedTextColor = aura.textPrimary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = onDismiss) {
+                            Text(text = if (isArabic) "إلغاء" else "Cancel", color = aura.textSecondary)
                         }
-                    },
-                    style = MaterialTheme.typography.bodySmall.copy(color = aura.textSecondary, fontSize = 12.sp)
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                OutlinedTextField(
-                    value = pinInput,
-                    onValueChange = {
-                        if (it.length <= 4 && it.all { ch -> ch.isDigit() }) {
-                            onPinChange(it)
+                        TextButton(onClick = onConfirm) {
+                            Text(
+                                text = if (isChangeMode) {
+                                    if (isArabic) "حفظ" else "Save"
+                                } else {
+                                    if (isArabic) "فتح" else "Unlock"
+                                },
+                                color = Color(0xFF30D158),
+                                fontWeight = FontWeight.Bold
+                            )
                         }
-                    },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    placeholder = { Text("****") },
-                    isError = pinError != null,
-                    supportingText = {
-                        pinError?.let { err ->
-                            Text(err, color = aura.accentDanger)
-                        }
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = aura.accentCyan,
-                        unfocusedBorderColor = aura.borderSubtle,
-                        focusedTextColor = aura.textPrimary,
-                        unfocusedTextColor = aura.textPrimary
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(
-                    text = if (isChangeMode) {
-                        if (isArabic) "حفظ" else "Save"
-                    } else {
-                        if (isArabic) "فتح" else "Unlock"
-                    },
-                    color = Color(0xFF30D158),
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = if (isArabic) "إلغاء" else "Cancel", color = aura.textSecondary)
+                    }
+                }
             }
         }
-    )
+    } else {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            containerColor = if (aura.isDark) Color(0xFF18181B) else aura.dialogBg,
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Lock, null, tint = aura.textPrimary, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isChangeMode) {
+                            if (isArabic) "تعيين رمز PIN جديد للخزنة" else "Set new vault PIN"
+                        } else {
+                            if (isArabic) "رمز PIN للخزنة السرية" else "Secret vault PIN"
+                        },
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = aura.textPrimary)
+                    )
+                }
+            },
+            text = {
+                Column {
+                    Text(
+                        text = if (isChangeMode) {
+                            if (isArabic) "اختر رمزاً جديداً من 4 أرقام لحماية الخزنة السرية." else "Choose a new 4-digit PIN for your vault."
+                        } else {
+                            when {
+                                hasCustomVaultPin -> if (isArabic) "أدخل رمز PIN المكون من 4 أرقام" else "Enter your 4-digit vault PIN"
+                                isArabic -> "أدخل رمز PIN من 4 أرقام (الافتراضي: 1234)"
+                                else -> "Enter your 4-digit PIN (Default: 1234)"
+                            }
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(color = aura.textSecondary, fontSize = 12.sp)
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    OutlinedTextField(
+                        value = pinInput,
+                        onValueChange = {
+                            if (it.length <= 4 && it.all { ch -> ch.isDigit() }) {
+                                onPinChange(it)
+                            }
+                        },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        placeholder = { Text("****") },
+                        isError = pinError != null,
+                        supportingText = {
+                            pinError?.let { err ->
+                                Text(err, color = aura.accentDanger)
+                            }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = aura.accentCyan,
+                            unfocusedBorderColor = aura.borderSubtle,
+                            focusedTextColor = aura.textPrimary,
+                            unfocusedTextColor = aura.textPrimary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onConfirm) {
+                    Text(
+                        text = if (isChangeMode) {
+                            if (isArabic) "حفظ" else "Save"
+                        } else {
+                            if (isArabic) "فتح" else "Unlock"
+                        },
+                        color = Color(0xFF30D158),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss) {
+                    Text(text = if (isArabic) "إلغاء" else "Cancel", color = aura.textSecondary)
+                }
+            }
+        )
+    }
 }
 
 @Composable

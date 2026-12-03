@@ -57,8 +57,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
 import com.example.ui.theme.liquidGlassSurface
 import com.example.ui.viewmodel.StreakViewModel
 
@@ -128,8 +130,11 @@ fun StatisticsScreen(
                         },
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(CircleShape)
-                            .background(aura.iconButtonBg)
+                            .glassContainer(
+                                isCircle = true,
+                                fallbackBg = aura.iconButtonBg,
+                                useBackdropCapture = true
+                            )
                             .testTag("statistics_back_button")
                     ) {
                         Icon(
@@ -159,10 +164,14 @@ fun StatisticsScreen(
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = aura.accentCyanSoft,
-                    border = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.5f))
+                Box(
+                    modifier = Modifier.glassContainer(
+                        defaultRadiusDp = 14f,
+                        fallbackBg = aura.accentCyanSoft,
+                        fallbackBorder = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.5f)),
+                        accentColor = aura.accentCyan,
+                        useBackdropCapture = true
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -236,12 +245,13 @@ fun StatisticsScreen(
 
                 // Today's Flame Goal Progress Card
                 item(key = "stats_daily_goal") {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, aura.accentFlame.copy(alpha = 0.35f), RoundedCornerShape(20.dp)),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = aura.surfaceCard)
+                    GlassSurface(
+                        defaultRadiusDp = 20f,
+                        fallbackColor = aura.surfaceCard,
+                        fallbackBorder = BorderStroke(1.dp, aura.accentFlame.copy(alpha = 0.35f)),
+                        useAgslBackdrop = true,
+                        accentColor = aura.accentFlame,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(18.dp)) {
                             Row(
@@ -286,16 +296,15 @@ fun StatisticsScreen(
 
                 // Top Media Folders Breakdown Card
                 item(key = "stats_top_folders") {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(
-                                1.dp,
-                                Brush.horizontalGradient(listOf(aura.accentCyan.copy(alpha = 0.35f), aura.accentViolet.copy(alpha = 0.35f))),
-                                RoundedCornerShape(22.dp)
-                            ),
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = aura.surfaceElevated)
+                    GlassSurface(
+                        defaultRadiusDp = 22f,
+                        fallbackColor = aura.surfaceElevated,
+                        fallbackBorder = BorderStroke(
+                            1.dp,
+                            Brush.horizontalGradient(listOf(aura.accentCyan.copy(alpha = 0.35f), aura.accentViolet.copy(alpha = 0.35f)))
+                        ),
+                        accentColor = aura.accentViolet,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.padding(18.dp),

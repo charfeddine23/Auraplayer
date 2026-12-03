@@ -50,7 +50,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
 import com.example.ui.theme.stableStatusBarsPadding
 
 @Composable
@@ -83,6 +86,7 @@ fun VaultScreen(
             .background(aura.background)
             .testTag("vault_screen")
     ) {
+        AuraAtmosphericLayer()
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -121,8 +125,11 @@ fun VaultScreen(
                     },
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(CircleShape)
-                        .background(aura.iconButtonBg)
+                        .glassContainer(
+                            isCircle = true,
+                            fallbackBg = aura.iconButtonBg,
+                            useBackdropCapture = true
+                        )
                         .testTag("vault_back_button")
                 ) {
                     Icon(
@@ -150,10 +157,12 @@ fun VaultScreen(
                     .padding(horizontal = 24.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Surface(
-                    shape = RoundedCornerShape(28.dp),
-                    color = aura.surfaceCard,
-                    border = BorderStroke(
+                GlassSurface(
+                    defaultRadiusDp = 28f,
+                    minGlassRadiusDp = 16f,
+                    maxGlassRadiusDp = 40f,
+                    fallbackColor = aura.surfaceCard,
+                    fallbackBorder = BorderStroke(
                         1.4.dp,
                         Brush.horizontalGradient(
                             listOf(
@@ -162,6 +171,8 @@ fun VaultScreen(
                             )
                         )
                     ),
+                    useAgslBackdrop = true,
+                    accentColor = aura.accentCyan,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(

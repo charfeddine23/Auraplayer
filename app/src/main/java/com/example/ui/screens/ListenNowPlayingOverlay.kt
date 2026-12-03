@@ -172,7 +172,10 @@ import com.example.media.SyncedLyricLine
 import com.example.media.TrackLyricsResult
 import com.example.media.TrackLyricsUiState
 import com.example.ui.theme.aura
+import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.glassContainer
 import com.example.ui.theme.stableStatusBarsPadding
+import androidx.compose.foundation.BorderStroke
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -1321,9 +1324,11 @@ internal fun ListenNowPlayingOverlay(
                             Row(
                                 modifier = Modifier
                                     .height(44.dp)
-                                    .clip(pillShape)
-                                    .background(Color.White.copy(alpha = 0.14f))
-                                    .border(0.7.dp, Color.White.copy(alpha = 0.16f), pillShape),
+                                    .glassContainer(
+                                        defaultRadiusDp = 22f,
+                                        fallbackBg = Color.White.copy(alpha = 0.14f),
+                                        fallbackBorder = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.16f))
+                                    ),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 // 1. Shuffle
@@ -1634,25 +1639,15 @@ private fun FloatingPlayerMoreOptionsMenu(
             )
     ) {
         val cardShape = RoundedCornerShape(28.dp)
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .stableStatusBarsPadding()
-                .navigationBarsPadding()
-                .padding(top = 50.dp, end = 16.dp, bottom = 18.dp)
-                .width(256.dp)
-                .widthIn(min = 238.dp, max = 272.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                )
-                .shadow(
-                    elevation = 24.dp,
-                    shape = cardShape,
-                    ambientColor = Color.Black,
-                    spotColor = palette.deepShadowTint
-                )
+        val glassConfig = LocalLiquidGlassConfig.current
+        val menuSurfaceModifier = if (glassConfig.enabled) {
+            Modifier.glassContainer(
+                defaultRadiusDp = 28f,
+                tintColor = palette.topMesh,
+                accentColor = palette.vibrantPrimary
+            )
+        } else {
+            Modifier
                 .clip(cardShape)
                 .background(
                     brush = Brush.verticalGradient(
@@ -1692,6 +1687,27 @@ private fun FloatingPlayerMoreOptionsMenu(
                     ),
                     shape = cardShape
                 )
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .stableStatusBarsPadding()
+                .navigationBarsPadding()
+                .padding(top = 50.dp, end = 16.dp, bottom = 18.dp)
+                .width(256.dp)
+                .widthIn(min = 238.dp, max = 272.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+                .shadow(
+                    elevation = 24.dp,
+                    shape = cardShape,
+                    ambientColor = Color.Black,
+                    spotColor = palette.deepShadowTint
+                )
+                .then(menuSurfaceModifier)
                 .testTag("listen_floating_more_menu")
         ) {
             Column(
@@ -2689,8 +2705,10 @@ private fun InlineQueueStage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 6.dp, bottom = 2.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = 0.12f))
+                    .glassContainer(
+                        defaultRadiusDp = 12f,
+                        fallbackBg = Color.White.copy(alpha = 0.12f)
+                    )
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -3283,11 +3301,13 @@ private fun InlineSyncedLyricsStage(
                             )
                         )
                         Spacer(modifier = Modifier.height(14.dp))
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.20f),
+                        Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(50))
+                                .glassContainer(
+                                    defaultRadiusDp = 24f,
+                                    isCircle = true,
+                                    fallbackBg = Color.White.copy(alpha = 0.20f)
+                                )
                                 .clickable(onClick = onOpenLyricsSearch)
                         ) {
                             Row(
@@ -3560,8 +3580,10 @@ private fun FrostedActionCircle(
         Box(
             modifier = Modifier
                 .size(34.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.16f)),
+                .glassContainer(
+                    isCircle = true,
+                    fallbackBg = Color.White.copy(alpha = 0.16f)
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -3615,11 +3637,21 @@ private fun BottomDockModeButton(
             .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {
+        val glassConfig = LocalLiquidGlassConfig.current
         Box(
             modifier = Modifier
                 .size(42.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (isActive) Color.White.copy(alpha = 0.86f) else Color.Transparent),
+                .then(
+                    if (isActive || glassConfig.enabled) {
+                        Modifier.glassContainer(
+                            defaultRadiusDp = 12f,
+                            fallbackBg = if (isActive) Color.White.copy(alpha = 0.86f) else Color.Transparent,
+                            tintColor = if (isActive) Color.White else null
+                        )
+                    } else {
+                        Modifier.clip(RoundedCornerShape(12.dp))
+                    }
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(

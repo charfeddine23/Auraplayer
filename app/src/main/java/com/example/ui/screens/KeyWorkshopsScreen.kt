@@ -69,7 +69,12 @@ import com.example.ui.components.ForgeHammerExplanationDialog
 import com.example.ui.components.ForgeRecipeCard
 import com.example.ui.components.formatForgeCountdown
 import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.GlassSurface
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
+import com.example.ui.theme.liquidGlassSurface
+import com.example.ui.theme.resolvedCornerDp
 import com.example.ui.theme.stableStatusBarsPadding
 import com.example.ui.viewmodel.StreakViewModel
 
@@ -187,9 +192,12 @@ fun KeyWorkshopsScreen(
                         },
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(CircleShape)
-                            .background(aura.iconButtonBg)
-                            .border(1.dp, aura.borderSubtle, CircleShape)
+                            .glassContainer(
+                                isCircle = true,
+                                fallbackBg = aura.iconButtonBg,
+                                fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                                useBackdropCapture = true
+                            )
                             .testTag("key_workshops_back_button")
                     ) {
                         Icon(
@@ -243,10 +251,14 @@ fun KeyWorkshopsScreen(
                     activeWorkshopsCount > 0 -> aura.accentFlame
                     else -> aura.accentGold
                 }
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = headerPillColor.copy(alpha = 0.14f),
-                    border = BorderStroke(1.1.dp, headerPillColor.copy(alpha = 0.65f))
+                Box(
+                    modifier = Modifier.glassContainer(
+                        defaultRadiusDp = 14f,
+                        fallbackBg = headerPillColor.copy(alpha = 0.14f),
+                        fallbackBorder = BorderStroke(1.1.dp, headerPillColor.copy(alpha = 0.65f)),
+                        accentColor = headerPillColor,
+                        useBackdropCapture = true
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -342,31 +354,45 @@ private fun KeyWorkshopsTelemetryHeader(
     isArabic: Boolean
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
     val totalWorkshops = ForgeKeyTier.entries.size
+    val cardRadius = glassConfig.resolvedCornerDp(22f)
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(
-                Brush.verticalGradient(
-                    colors = if (aura.isDark) {
-                        listOf(Color(0xFF211A10), Color(0xFF121623), Color(0xFF0A0D16))
-                    } else {
-                        listOf(Color(0xFFFEF9E7), Color(0xFFFFFCF5), Color(0xFFF6F9FE))
-                    }
-                )
-            )
-            .border(
-                width = 1.3.dp,
-                brush = Brush.horizontalGradient(
-                    listOf(
-                        aura.accentGold.copy(alpha = if (activeWorkshopsCount > 0) furnacePulse else 0.65f),
-                        aura.accentFlame.copy(alpha = 0.78f),
-                        aura.accentGold.copy(alpha = if (activeWorkshopsCount > 0) furnacePulse else 0.65f)
+            .then(
+                if (glassConfig.enabled) {
+                    Modifier.liquidGlassSurface(
+                        config = glassConfig,
+                        cornerRadiusDp = cardRadius,
+                        accentColor = aura.accentGold,
+                        useBackdropCapture = false
                     )
-                ),
-                shape = RoundedCornerShape(22.dp)
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = if (aura.isDark) {
+                                    listOf(Color(0xFF211A10), Color(0xFF121623), Color(0xFF0A0D16))
+                                } else {
+                                    listOf(Color(0xFFFEF9E7), Color(0xFFFFFCF5), Color(0xFFF6F9FE))
+                                }
+                            )
+                        )
+                        .border(
+                            width = 1.3.dp,
+                            brush = Brush.horizontalGradient(
+                                listOf(
+                                    aura.accentGold.copy(alpha = if (activeWorkshopsCount > 0) furnacePulse else 0.65f),
+                                    aura.accentFlame.copy(alpha = 0.78f),
+                                    aura.accentGold.copy(alpha = if (activeWorkshopsCount > 0) furnacePulse else 0.65f)
+                                )
+                            ),
+                            shape = RoundedCornerShape(22.dp)
+                        )
+                }
             )
     ) {
         Column(
@@ -534,17 +560,21 @@ private fun WorkshopMiniTelemetryBadge(
         else -> if (isArabic) "خامل" else "Standby"
     }
 
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = if (isWorking || isReady) accent.copy(alpha = 0.12f) else aura.surfaceSubtle,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isWorking) accent.copy(alpha = 0.55f * furnacePulse) else if (isReady) accent else aura.borderSubtle
+    Box(
+        modifier = modifier.glassContainer(
+            defaultRadiusDp = 12f,
+            fallbackBg = if (isWorking || isReady) accent.copy(alpha = 0.12f) else aura.surfaceSubtle,
+            fallbackBorder = BorderStroke(
+                width = 1.dp,
+                color = if (isWorking) accent.copy(alpha = 0.55f * furnacePulse) else if (isReady) accent else aura.borderSubtle
+            ),
+            accentColor = accent
         )
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -595,14 +625,18 @@ private fun WorkshopMaterialChip(
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(11.dp),
-        color = if (aura.isDark) Color(0xAA0A0E17) else aura.surfaceElevated,
-        border = BorderStroke(0.9.dp, accent.copy(alpha = 0.42f))
+    Box(
+        modifier = modifier.glassContainer(
+            defaultRadiusDp = 11f,
+            fallbackBg = if (aura.isDark) Color(0xAA0A0E17) else aura.surfaceElevated,
+            fallbackBorder = BorderStroke(0.9.dp, accent.copy(alpha = 0.42f)),
+            accentColor = accent
+        )
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

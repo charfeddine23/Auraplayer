@@ -138,6 +138,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.glassContainer
+import com.example.ui.theme.resolvedCornerDp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
@@ -1066,10 +1069,15 @@ private fun ShortTopOverlayBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = Color(0xFFFF2D55).copy(alpha = 0.18f),
-                    border = BorderStroke(1.dp, Color(0xFFFF2D55).copy(alpha = 0.55f))
+                Box(
+                    modifier = Modifier.glassContainer(
+                        isCircle = true,
+                        fallbackBg = Color(0xFFFF2D55).copy(alpha = 0.18f),
+                        fallbackBorder = BorderStroke(1.dp, Color(0xFFFF2D55).copy(alpha = 0.55f)),
+                        tintColor = Color(0xFFFF2D55),
+                        accentColor = Color(0xFFFF2D55),
+                        useBackdropCapture = false
+                    )
                 ) {
                     Icon(
                         imageVector = Icons.Filled.PlayCircle,
@@ -1098,9 +1106,13 @@ private fun ShortTopOverlayBar(
                                 )
                             )
                         )
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.16f)
+                        Box(
+                            modifier = Modifier.glassContainer(
+                                isCircle = true,
+                                fallbackBg = Color.White.copy(alpha = 0.16f),
+                                tintColor = Color(0xFF0A0E17),
+                                useBackdropCapture = false
+                            )
                         ) {
                             Text(
                                 text = "$totalCount",
@@ -1163,6 +1175,7 @@ private fun ShortTopOverlayBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val glassEnabled = LocalLiquidGlassConfig.current.enabled
             ShortFeedFilter.entries.forEach { filter ->
                 val selected = activeFilter == filter
                 val count = when (filter) {
@@ -1170,14 +1183,19 @@ private fun ShortTopOverlayBar(
                     ShortFeedFilter.SAVED -> savedCount
                     ShortFeedFilter.LIKED -> likedCount
                 }
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (selected) Color.White else Color.Black.copy(alpha = 0.42f),
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (selected) Color.White else Color.White.copy(alpha = 0.24f)
-                    ),
+                Box(
                     modifier = Modifier
+                        .glassContainer(
+                            isCircle = true,
+                            fallbackBg = if (selected) Color.White else Color.Black.copy(alpha = 0.42f),
+                            fallbackBorder = BorderStroke(
+                                width = 1.dp,
+                                color = if (selected) Color.White else Color.White.copy(alpha = 0.24f)
+                            ),
+                            tintColor = if (selected && glassEnabled) Color(0xFF00F2FE) else if (!selected) Color(0xFF070A12) else null,
+                            accentColor = if (selected) Color(0xFF00F2FE) else Color.White.copy(alpha = 0.55f),
+                            useBackdropCapture = false
+                        )
                         .clip(RoundedCornerShape(50))
                         .clickable(enabled = interactionsEnabled) { onSelectFilter(filter) }
                         .testTag("short_filter_${filter.name.lowercase()}")
@@ -1187,16 +1205,20 @@ private fun ShortTopOverlayBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
+                        val contentColor = when {
+                            selected && !glassEnabled -> Color.Black
+                            else -> Color.White
+                        }
                         Text(
                             text = if (isArabic) filter.titleAr else filter.titleEn,
-                            color = if (selected) Color.Black else Color.White,
+                            color = contentColor,
                             fontSize = 12.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                         )
                         if (count > 0) {
                             Text(
                                 text = "$count",
-                                color = if (selected) Color.Black.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.72f),
+                                color = contentColor.copy(alpha = 0.78f),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -1218,11 +1240,17 @@ private fun TopGlassCircleIconButton(
     containerColor: Color = Color.Black.copy(alpha = 0.44f),
     borderColor: Color = Color.White.copy(alpha = 0.20f)
 ) {
-    Surface(
-        shape = CircleShape,
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = modifier.size(38.dp)
+    Box(
+        modifier = modifier
+            .size(38.dp)
+            .glassContainer(
+                isCircle = true,
+                fallbackBg = containerColor,
+                fallbackBorder = BorderStroke(1.dp, borderColor),
+                tintColor = Color(0xFF070A12),
+                accentColor = tint,
+                useBackdropCapture = false
+            )
     ) {
         IconButton(
             onClick = onClick,
@@ -1426,10 +1454,14 @@ private fun ShortReelPage(
                 .align(if (seekFlashIsForward) Alignment.CenterEnd else Alignment.CenterStart)
                 .padding(horizontal = 28.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = Color.Black.copy(alpha = 0.65f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f))
+            Box(
+                modifier = Modifier.glassContainer(
+                    isCircle = true,
+                    fallbackBg = Color.Black.copy(alpha = 0.65f),
+                    fallbackBorder = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                    tintColor = Color(0xFF070A12),
+                    useBackdropCapture = false
+                )
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
@@ -1472,11 +1504,15 @@ private fun ShortReelPage(
                 .stableStatusBarsPadding()
                 .padding(top = 114.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = Color.Black.copy(alpha = 0.72f),
-                border = BorderStroke(1.dp, Color(0xFF00F2FE).copy(alpha = 0.65f)),
-                shadowElevation = 6.dp
+            Box(
+                modifier = Modifier.glassContainer(
+                    isCircle = true,
+                    fallbackBg = Color.Black.copy(alpha = 0.72f),
+                    fallbackBorder = BorderStroke(1.dp, Color(0xFF00F2FE).copy(alpha = 0.65f)),
+                    tintColor = Color(0xFF070A12),
+                    accentColor = Color(0xFF00F2FE),
+                    useBackdropCapture = false
+                )
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -1506,20 +1542,24 @@ private fun ShortReelPage(
             exit = fadeOut(tween(220)) + scaleOut(targetScale = 0.86f),
             modifier = Modifier.align(Alignment.Center)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = Color.Black.copy(alpha = 0.56f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
-                modifier = Modifier.size(72.dp)
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .glassContainer(
+                        isCircle = true,
+                        fallbackBg = Color.Black.copy(alpha = 0.56f),
+                        fallbackBorder = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                        tintColor = Color(0xFF070A12),
+                        useBackdropCapture = false
+                    ),
+                contentAlignment = Alignment.Center
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (playPauseIsPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                        contentDescription = if (playPauseIsPaused) "Play" else "Pause",
-                        tint = Color.White,
-                        modifier = Modifier.size(38.dp)
-                    )
-                }
+                Icon(
+                    imageVector = if (playPauseIsPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                    contentDescription = if (playPauseIsPaused) "Play" else "Pause",
+                    tint = Color.White,
+                    modifier = Modifier.size(38.dp)
+                )
             }
         }
 
@@ -1678,10 +1718,15 @@ private fun ShortReelPage(
                                 ) { expandedTitle = !expandedTitle }
                             )
 
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = Color.Black.copy(alpha = 0.40f),
-                                border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.16f))
+                            Box(
+                                modifier = Modifier.glassContainer(
+                                    isCircle = true,
+                                    fallbackBg = Color.Black.copy(alpha = 0.40f),
+                                    fallbackBorder = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.16f)),
+                                    tintColor = Color(0xFF070A12),
+                                    accentColor = if (isPlaying) Color(0xFF00F2FE) else null,
+                                    useBackdropCapture = false
+                                )
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1792,9 +1837,13 @@ private fun ShortReelPage(
 
 @Composable
 private fun ReelTagPill(text: String) {
-    Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = Color.White.copy(alpha = 0.16f)
+    Box(
+        modifier = Modifier.glassContainer(
+            defaultRadiusDp = 6f,
+            fallbackBg = Color.White.copy(alpha = 0.16f),
+            tintColor = Color(0xFF0A0E17),
+            useBackdropCapture = false
+        )
     ) {
         Text(
             text = text,
@@ -1850,12 +1899,16 @@ private fun ReelsActionButton(
             modifier = Modifier
                 .size(46.dp)
                 .scale(scaleAnim.value)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.34f))
-                .border(
-                    width = 0.8.dp,
-                    color = if (isActive) tint.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.18f),
-                    shape = CircleShape
+                .glassContainer(
+                    isCircle = true,
+                    fallbackBg = Color.Black.copy(alpha = 0.34f),
+                    fallbackBorder = BorderStroke(
+                        width = 0.8.dp,
+                        color = if (isActive) tint.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.18f)
+                    ),
+                    tintColor = Color(0xFF070A12),
+                    accentColor = tint,
+                    useBackdropCapture = false
                 ),
             contentAlignment = Alignment.Center
         ) {
@@ -1904,13 +1957,18 @@ private fun ReelsRotatingAudioDisc(
         0f
     }
 
+    val discRadius = LocalLiquidGlassConfig.current.resolvedCornerDp(10f, 8f, 18f)
     Box(
         modifier = Modifier
             .size(36.dp)
             .graphicsLayer { rotationZ = angle }
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF1A1D28))
-            .border(1.5.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(10.dp)),
+            .glassContainer(
+                defaultRadiusDp = discRadius,
+                fallbackBg = Color(0xFF1A1D28),
+                fallbackBorder = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.85f)),
+                tintColor = Color(0xFF141824),
+                useBackdropCapture = false
+            ),
         contentAlignment = Alignment.Center
     ) {
         if (thumbBitmap != null) {
@@ -1964,11 +2022,16 @@ private fun ReelsProgressScrubber(
         val previewDurationMs = if (isDragging) durationProvider() else 0L
         if (isDragging && previewDurationMs > 0L) {
             val previewMs = (previewDurationMs * dragFraction).toLong()
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = Color.Black.copy(alpha = 0.78f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
-                modifier = Modifier.padding(bottom = 8.dp)
+            Box(
+                modifier = Modifier
+                    .padding(bottom = 8.dp)
+                    .glassContainer(
+                        isCircle = true,
+                        fallbackBg = Color.Black.copy(alpha = 0.78f),
+                        fallbackBorder = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                        tintColor = Color(0xFF070A12),
+                        useBackdropCapture = false
+                    )
             ) {
                 Text(
                     text = "${LocalMediaScanner.formatDuration(previewMs)} / ${LocalMediaScanner.formatDuration(previewDurationMs)}",
@@ -2074,20 +2137,25 @@ private fun ShortPermissionEmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Surface(
-            shape = CircleShape,
-            color = Color(0xFFFF2D55).copy(alpha = 0.16f),
-            border = BorderStroke(1.dp, Color(0xFFFF2D55).copy(alpha = 0.45f)),
-            modifier = Modifier.size(84.dp)
+        Box(
+            modifier = Modifier
+                .size(84.dp)
+                .glassContainer(
+                    isCircle = true,
+                    fallbackBg = Color(0xFFFF2D55).copy(alpha = 0.16f),
+                    fallbackBorder = BorderStroke(1.dp, Color(0xFFFF2D55).copy(alpha = 0.45f)),
+                    tintColor = Color(0xFFFF2D55),
+                    accentColor = Color(0xFFFF2D55),
+                    useBackdropCapture = false
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Filled.LockOpen,
-                    contentDescription = null,
-                    tint = Color(0xFFFF2D55),
-                    modifier = Modifier.size(38.dp)
-                )
-            }
+            Icon(
+                imageVector = Icons.Filled.LockOpen,
+                contentDescription = null,
+                tint = Color(0xFFFF2D55),
+                modifier = Modifier.size(38.dp)
+            )
         }
         Spacer(modifier = Modifier.height(20.dp))
         Text(
@@ -2172,24 +2240,28 @@ private fun ShortNoVideosEmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Surface(
-            shape = CircleShape,
-            color = Color.White.copy(alpha = 0.08f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
-            modifier = Modifier.size(84.dp)
+        Box(
+            modifier = Modifier
+                .size(84.dp)
+                .glassContainer(
+                    isCircle = true,
+                    fallbackBg = Color.White.copy(alpha = 0.08f),
+                    fallbackBorder = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                    tintColor = Color(0xFF0A0E17),
+                    useBackdropCapture = false
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = when (activeFilter) {
-                        ShortFeedFilter.SAVED -> Icons.Filled.BookmarkBorder
-                        ShortFeedFilter.LIKED -> Icons.Filled.FavoriteBorder
-                        ShortFeedFilter.ALL -> Icons.Filled.Timer
-                    },
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.9f),
-                    modifier = Modifier.size(38.dp)
-                )
-            }
+            Icon(
+                imageVector = when (activeFilter) {
+                    ShortFeedFilter.SAVED -> Icons.Filled.BookmarkBorder
+                    ShortFeedFilter.LIKED -> Icons.Filled.FavoriteBorder
+                    ShortFeedFilter.ALL -> Icons.Filled.Timer
+                },
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.9f),
+                modifier = Modifier.size(38.dp)
+            )
         }
         Spacer(modifier = Modifier.height(20.dp))
         Text(

@@ -63,8 +63,12 @@ import com.example.data.local.HomeMimicConfig
 import com.example.data.model.MediaItem
 import com.example.data.model.RoadmapXpState
 import com.example.ui.theme.CairoFontFamily
+import com.example.ui.theme.GlassModalBottomSheet
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
+import com.example.ui.theme.resolvedCornerDp
 import com.example.ui.viewmodel.StreakUiState
 import java.util.Locale
 
@@ -87,17 +91,18 @@ fun MediaDetailsBottomSheet(
     val duration = if (isArabic && !mediaItem.seasonsOrDurationArabic.isNullOrBlank()) mediaItem.seasonsOrDurationArabic else mediaItem.seasonsOrDuration
     val genres = if (isArabic && !mediaItem.genresTextArabic.isNullOrBlank()) mediaItem.genresTextArabic else mediaItem.genresText
 
-    ModalBottomSheet(
+    val glassConfig = LocalLiquidGlassConfig.current
+
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = aura.dialogBg,
-        dragHandle = null,
+        accentColor = aura.accentCyan,
         modifier = Modifier.testTag("media_details_bottom_sheet")
     ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .padding(bottom = 24.dp)
         ) {
             item {
@@ -364,11 +369,16 @@ fun MediaDetailsBottomSheet(
                 }
 
                 items(mediaItem.episodes, key = { it.episodeNumber }) { ep ->
-                    Surface(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 18.dp, vertical = 5.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .glassContainer(
+                                defaultRadiusDp = 14f,
+                                fallbackBg = aura.surfaceCard,
+                                fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                                accentColor = aura.accentCyan
+                            )
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onDismiss()
@@ -378,10 +388,7 @@ fun MediaDetailsBottomSheet(
                                         titleArabic = "${mediaItem.titleArabic ?: mediaItem.title} • ${ep.title}"
                                     )
                                 )
-                            },
-                        shape = RoundedCornerShape(14.dp),
-                        color = aura.surfaceCard,
-                        border = BorderStroke(1.dp, aura.borderSubtle)
+                            }
                     ) {
                         Row(
                             modifier = Modifier
@@ -468,17 +475,17 @@ fun PulseAuraMimicSheet(
     val haptic = LocalHapticFeedback.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = aura.dialogBg,
+        accentColor = aura.accentFlame,
         modifier = Modifier.testTag("pulse_aura_mimic_sheet")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -558,11 +565,15 @@ fun PulseAuraMimicSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp),
-                    color = aura.surfaceCard,
-                    border = BorderStroke(1.dp, aura.borderSubtle)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .glassContainer(
+                            defaultRadiusDp = 16f,
+                            fallbackBg = aura.surfaceCard,
+                            fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                            accentColor = aura.accentFlame
+                        )
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
@@ -592,11 +603,15 @@ fun PulseAuraMimicSheet(
                     }
                 }
 
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp),
-                    color = aura.surfaceCard,
-                    border = BorderStroke(1.dp, aura.borderSubtle)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .glassContainer(
+                            defaultRadiusDp = 16f,
+                            fallbackBg = aura.surfaceCard,
+                            fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                            accentColor = aura.accentCyan
+                        )
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
@@ -626,11 +641,15 @@ fun PulseAuraMimicSheet(
                     }
                 }
 
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(16.dp),
-                    color = aura.surfaceCard,
-                    border = BorderStroke(1.dp, aura.borderSubtle)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .glassContainer(
+                            defaultRadiusDp = 16f,
+                            fallbackBg = aura.surfaceCard,
+                            fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                            accentColor = aura.accentGold
+                        )
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
@@ -668,11 +687,15 @@ fun PulseAuraMimicSheet(
             val watchSec = uiState.dailyWatchSeconds % 60
             val listenMin = uiState.dailyListenSeconds / 60
             val listenSec = uiState.dailyListenSeconds % 60
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = aura.surfaceCard,
-                border = BorderStroke(1.dp, aura.borderSubtle)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glassContainer(
+                        defaultRadiusDp = 16f,
+                        fallbackBg = aura.surfaceCard,
+                        fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                        accentColor = aura.accentCyan
+                    )
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),

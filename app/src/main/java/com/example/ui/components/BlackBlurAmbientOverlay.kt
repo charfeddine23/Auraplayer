@@ -52,6 +52,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +78,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import com.example.data.local.AmbientBlackBlurMode
+import com.example.ui.theme.LiquidGlassBackdropSurface
+import com.example.ui.theme.LocalLiquidGlassBackdrop
+import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.glassContainer
+import com.example.ui.theme.resolvedCornerDp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -929,26 +935,16 @@ fun BlackBlurAmbientPickerDialog(
         exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.96f, animationSpec = tween(180)),
         modifier = modifier
     ) {
+        val glassConfig = LocalLiquidGlassConfig.current
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0x88000000))
+                .background(if (glassConfig.enabled) Color(0x66000000) else Color(0x88000000))
                 .clickable(onClick = onDismiss)
                 .padding(horizontal = 20.dp, vertical = 24.dp),
             contentAlignment = Alignment.Center
         ) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = Color(0xF508080B),
-                border = BorderStroke(1.dp, Color(0x28FFFFFF)),
-                shadowElevation = 24.dp,
-                modifier = Modifier
-                    .widthIn(max = 420.dp)
-                    .heightIn(max = 540.dp)
-                    .fillMaxWidth()
-                    .clickable(enabled = false) {}
-                    .testTag("black_blur_ambient_picker_overlay")
-            ) {
+            val pickerBody: @Composable () -> Unit = {
                 Column(
                     modifier = Modifier
                         .padding(18.dp)
@@ -966,9 +962,13 @@ fun BlackBlurAmbientPickerDialog(
                             Box(
                                 modifier = Modifier
                                     .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF141418))
-                                    .border(1.dp, Color(0x2AFFFFFF), CircleShape),
+                                    .glassContainer(
+                                        isCircle = true,
+                                        fallbackBg = Color(0xFF141418),
+                                        fallbackBorder = BorderStroke(1.dp, Color(0x2AFFFFFF)),
+                                        tintColor = Color(0xFF141418),
+                                        useBackdropCapture = false
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -1031,13 +1031,17 @@ fun BlackBlurAmbientPickerDialog(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     AnimatedVisibility(visible = lockNotice != null) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFF101217),
-                            border = BorderStroke(1.dp, Color(0x44CBD5E1)),
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(bottom = 10.dp)
+                                .glassContainer(
+                                    defaultRadiusDp = 12f,
+                                    fallbackBg = Color(0xFF101217),
+                                    fallbackBorder = BorderStroke(1.dp, Color(0x44CBD5E1)),
+                                    tintColor = Color(0xFF101217),
+                                    useBackdropCapture = false
+                                )
                         ) {
                             Text(
                                 text = lockNotice.orEmpty(),
@@ -1056,20 +1060,26 @@ fun BlackBlurAmbientPickerDialog(
                         AmbientBlackBlurMode.entries.forEach { mode ->
                             val isUnlocked = mode.isUnlockedByDefault || (mode in unlockedModes)
                             val isSelected = isEnabled && selectedMode == mode
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = when {
-                                    isSelected -> Color(0xFF141419)
-                                    !isUnlocked -> Color(0xFF08080A)
-                                    else -> Color(0xFF0B0B0E)
-                                },
-                                border = BorderStroke(
-                                    width = if (isSelected) 1.2.dp else 0.8.dp,
-                                    color = if (isSelected) Color(0xAAE2E8F0) else Color(0x1EFFFFFF)
-                                ),
+                            val optionShape = RoundedCornerShape(resolvedCornerDp(14f).dp)
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .glassContainer(
+                                        defaultRadiusDp = 14f,
+                                        fallbackBg = when {
+                                            isSelected -> Color(0xFF141419)
+                                            !isUnlocked -> Color(0xFF08080A)
+                                            else -> Color(0xFF0B0B0E)
+                                        },
+                                        fallbackBorder = BorderStroke(
+                                            width = if (isSelected) 1.2.dp else 0.8.dp,
+                                            color = if (isSelected) Color(0xAAE2E8F0) else Color(0x1EFFFFFF)
+                                        ),
+                                        tintColor = if (isSelected) Color(0xFF181A22) else Color(0xFF0B0B0E),
+                                        accentColor = if (isSelected) Color(0xFFE2E8F0) else null,
+                                        useBackdropCapture = false
+                                    )
+                                    .clip(optionShape)
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         if (isUnlocked) {
@@ -1137,10 +1147,14 @@ fun BlackBlurAmbientPickerDialog(
                                             )
                                         }
                                     } else if (!isUnlocked) {
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = Color(0x16CBD5E1),
-                                            border = BorderStroke(0.7.dp, Color(0x33CBD5E1))
+                                        Box(
+                                            modifier = Modifier.glassContainer(
+                                                defaultRadiusDp = 8f,
+                                                fallbackBg = Color(0x16CBD5E1),
+                                                fallbackBorder = BorderStroke(0.7.dp, Color(0x33CBD5E1)),
+                                                tintColor = Color(0x28CBD5E1),
+                                                useBackdropCapture = false
+                                            )
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
@@ -1177,6 +1191,41 @@ fun BlackBlurAmbientPickerDialog(
                             }
                         }
                     }
+                }
+            }
+
+            if (glassConfig.enabled) {
+                CompositionLocalProvider(LocalLiquidGlassBackdrop provides null) {
+                    LiquidGlassBackdropSurface(
+                        config = glassConfig,
+                        cornerRadiusDp = glassConfig.cornerRadiusDp.coerceIn(18f, 34f),
+                        tintColor = Color(0xFF08080B),
+                        accentColor = Color(0xFFE2E8F0),
+                        useBackdropCapture = true,
+                        modifier = Modifier
+                            .widthIn(max = 420.dp)
+                            .heightIn(max = 540.dp)
+                            .fillMaxWidth()
+                            .clickable(enabled = false) {}
+                            .testTag("black_blur_ambient_picker_overlay")
+                    ) {
+                        pickerBody()
+                    }
+                }
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color(0xF508080B),
+                    border = BorderStroke(1.dp, Color(0x28FFFFFF)),
+                    shadowElevation = 24.dp,
+                    modifier = Modifier
+                        .widthIn(max = 420.dp)
+                        .heightIn(max = 540.dp)
+                        .fillMaxWidth()
+                        .clickable(enabled = false) {}
+                        .testTag("black_blur_ambient_picker_overlay")
+                ) {
+                    pickerBody()
                 }
             }
         }
@@ -1269,11 +1318,16 @@ fun AmbientBlackBlurSettingsSection(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 AnimatedVisibility(visible = lockNotice != null) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFF101217),
-                        border = BorderStroke(0.9.dp, Color(0x44CBD5E1)),
-                        modifier = Modifier.fillMaxWidth()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassContainer(
+                                defaultRadiusDp = 10f,
+                                fallbackBg = Color(0xFF101217),
+                                fallbackBorder = BorderStroke(0.9.dp, Color(0x44CBD5E1)),
+                                tintColor = Color(0xFF101217),
+                                useBackdropCapture = false
+                            )
                     ) {
                         Text(
                             text = lockNotice.orEmpty(),
@@ -1290,20 +1344,26 @@ fun AmbientBlackBlurSettingsSection(
                 AmbientBlackBlurMode.entries.forEach { mode ->
                     val isUnlocked = mode.isUnlockedByDefault || (mode in unlockedModes)
                     val isSelected = selectedMode == mode
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = when {
-                            isSelected -> Color(0xFF141419)
-                            !isUnlocked -> Color(0xFF070709)
-                            else -> Color(0xFF0A0A0D)
-                        },
-                        border = BorderStroke(
-                            width = if (isSelected) 1.dp else 0.7.dp,
-                            color = if (isSelected) Color(0x99E2E8F0) else Color(0x1EFFFFFF)
-                        ),
+                    val rowShape = RoundedCornerShape(resolvedCornerDp(12f).dp)
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .glassContainer(
+                                defaultRadiusDp = 12f,
+                                fallbackBg = when {
+                                    isSelected -> Color(0xFF141419)
+                                    !isUnlocked -> Color(0xFF070709)
+                                    else -> Color(0xFF0A0A0D)
+                                },
+                                fallbackBorder = BorderStroke(
+                                    width = if (isSelected) 1.dp else 0.7.dp,
+                                    color = if (isSelected) Color(0x99E2E8F0) else Color(0x1EFFFFFF)
+                                ),
+                                tintColor = if (isSelected) Color(0xFF181A22) else Color(0xFF0A0A0D),
+                                accentColor = if (isSelected) Color(0xFFE2E8F0) else null,
+                                useBackdropCapture = false
+                            )
+                            .clip(rowShape)
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 if (isUnlocked) {

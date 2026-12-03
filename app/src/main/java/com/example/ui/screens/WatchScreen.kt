@@ -195,7 +195,9 @@ import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.PulseCyan
 import com.example.ui.theme.TextDark
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
 import com.example.ui.theme.liquidGlassSurface
+import com.example.ui.theme.resolvedCornerDp
 import com.example.ui.viewmodel.PlayerAmbientViewModel
 import com.example.ui.viewmodel.StreakViewModel
 import com.example.ui.viewmodel.WatchViewModel
@@ -936,10 +938,11 @@ fun WatchScreen(
     val bottomFadeHeightDp = (bottomBarPadding + 42.dp).coerceAtLeast(108.dp)
     val topFadeHeightDp = statusBarTopDp + 72.dp
 
+    val rootGlassEnabled = LocalLiquidGlassConfig.current.enabled
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(aura.background)
+            .background(if (rootGlassEnabled) Color.Transparent else aura.background)
             .testTag("watch_screen_part2")
     ) {
         // Liquid Glass M5 Ambient Glow flowing seamlessly from top edge behind transparent status bar
@@ -1762,6 +1765,8 @@ fun WatchScreen(
             }
 
             // Bottom Fade-to-Blur atmospheric veil replacing the bottom bar while scrolling
+            val fadeGlassScale = if (rootGlassEnabled) 0.42f else 1f
+            // Soft bottom fade-to-blur veil when bottom bar hides
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1779,9 +1784,9 @@ fun WatchScreen(
                             Brush.verticalGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    aura.surfaceElevated.copy(alpha = 0.30f),
-                                    aura.background.copy(alpha = 0.70f),
-                                    aura.background.copy(alpha = 0.94f)
+                                    aura.surfaceElevated.copy(alpha = 0.30f * fadeGlassScale),
+                                    aura.background.copy(alpha = 0.70f * fadeGlassScale),
+                                    aura.background.copy(alpha = 0.94f * fadeGlassScale)
                                 )
                             )
                         )
@@ -1794,10 +1799,10 @@ fun WatchScreen(
                             Brush.verticalGradient(
                                 colorStops = arrayOf(
                                     0.0f to Color.Transparent,
-                                    0.28f to aura.background.copy(alpha = 0.22f),
-                                    0.58f to aura.background.copy(alpha = 0.62f),
-                                    0.82f to aura.background.copy(alpha = 0.88f),
-                                    1.0f to aura.background.copy(alpha = 0.98f)
+                                    0.28f to aura.background.copy(alpha = 0.22f * fadeGlassScale),
+                                    0.58f to aura.background.copy(alpha = 0.62f * fadeGlassScale),
+                                    0.82f to aura.background.copy(alpha = 0.88f * fadeGlassScale),
+                                    1.0f to aura.background.copy(alpha = 0.98f * fadeGlassScale)
                                 )
                             )
                         )
@@ -1820,9 +1825,9 @@ fun WatchScreen(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    aura.background.copy(alpha = 0.92f),
-                                    aura.background.copy(alpha = 0.66f),
-                                    aura.surfaceElevated.copy(alpha = 0.28f),
+                                    aura.background.copy(alpha = 0.92f * fadeGlassScale),
+                                    aura.background.copy(alpha = 0.66f * fadeGlassScale),
+                                    aura.surfaceElevated.copy(alpha = 0.28f * fadeGlassScale),
                                     Color.Transparent
                                 )
                             )
@@ -1835,10 +1840,10 @@ fun WatchScreen(
                         .background(
                             Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0.0f to aura.background.copy(alpha = 0.96f),
-                                    0.20f to aura.background.copy(alpha = 0.84f),
-                                    0.46f to aura.background.copy(alpha = 0.56f),
-                                    0.74f to aura.background.copy(alpha = 0.20f),
+                                    0.0f to aura.background.copy(alpha = 0.96f * fadeGlassScale),
+                                    0.20f to aura.background.copy(alpha = 0.84f * fadeGlassScale),
+                                    0.46f to aura.background.copy(alpha = 0.56f * fadeGlassScale),
+                                    0.74f to aura.background.copy(alpha = 0.20f * fadeGlassScale),
                                     1.0f to Color.Transparent
                                 )
                             )
@@ -1884,9 +1889,9 @@ fun WatchScreen(
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to aura.background.copy(alpha = 0.78f),
-                                0.65f to aura.background.copy(alpha = 0.68f),
-                                0.90f to aura.background.copy(alpha = 0.34f),
+                                0.0f to aura.background.copy(alpha = 0.78f * fadeGlassScale),
+                                0.65f to aura.background.copy(alpha = 0.68f * fadeGlassScale),
+                                0.90f to aura.background.copy(alpha = 0.34f * fadeGlassScale),
                                 1.0f to Color.Transparent
                             )
                         )
@@ -1920,8 +1925,12 @@ fun WatchScreen(
                                 onClick = { activeFolderId = null },
                                 modifier = Modifier
                                     .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(aura.iconButtonBg)
+                                    .glassContainer(
+                                        isCircle = true,
+                                        fallbackBg = aura.iconButtonBg,
+                                        fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                                        useBackdropCapture = true
+                                    )
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -2000,9 +2009,12 @@ fun WatchScreen(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(CircleShape)
-                            .background(aura.iconButtonBg)
-                            .border(1.dp, aura.borderSubtle, CircleShape),
+                            .glassContainer(
+                                isCircle = true,
+                                fallbackBg = aura.iconButtonBg,
+                                fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                                useBackdropCapture = true
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -2017,15 +2029,19 @@ fun WatchScreen(
 
             // Permission Request Banner (if permission is not yet granted)
             if (!hasStoragePermission) {
-                Card(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .border(1.dp, aura.accentCyan.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-                        .testTag("storage_permission_banner"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = aura.accentCyanSoft)
+                        .glassContainer(
+                            defaultRadiusDp = 16f,
+                            fallbackBg = aura.accentCyanSoft,
+                            fallbackBorder = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.5f)),
+                            tintColor = aura.accentCyanSoft,
+                            accentColor = aura.accentCyan,
+                            useBackdropCapture = false
+                        )
+                        .testTag("storage_permission_banner")
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2113,17 +2129,23 @@ fun WatchScreen(
             ) {
                 // 1. Folder Chip (no double-tap layout switching)
                 val isFolderSelected = selectedCategory == WatchCategory.FOLDERS && activeFolderId == null
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isFolderSelected) aura.accentCyanSoft else aura.unselectedChipBg,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isFolderSelected) aura.accentCyan else aura.borderSubtle
-                    ),
+                val chipRadiusDp = resolvedCornerDp(12f)
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(12.dp))
+                        .glassContainer(
+                            defaultRadiusDp = 12f,
+                            fallbackBg = if (isFolderSelected) aura.accentCyanSoft else aura.unselectedChipBg,
+                            fallbackBorder = BorderStroke(
+                                1.dp,
+                                if (isFolderSelected) aura.accentCyan else aura.borderSubtle
+                            ),
+                            tintColor = if (isFolderSelected) aura.accentCyanSoft else null,
+                            accentColor = if (isFolderSelected) aura.accentCyan else null,
+                            useBackdropCapture = true
+                        )
+                        .clip(RoundedCornerShape(chipRadiusDp.dp))
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             selectedCategory = WatchCategory.FOLDERS
@@ -2161,17 +2183,22 @@ fun WatchScreen(
 
                 // 2. Files Chip
                 val isFilesSelected = selectedCategory == WatchCategory.FILES && activeFolderId == null
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isFilesSelected) aura.accentCyanSoft else aura.unselectedChipBg,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isFilesSelected) aura.accentCyan else aura.borderSubtle
-                    ),
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(12.dp))
+                        .glassContainer(
+                            defaultRadiusDp = 12f,
+                            fallbackBg = if (isFilesSelected) aura.accentCyanSoft else aura.unselectedChipBg,
+                            fallbackBorder = BorderStroke(
+                                1.dp,
+                                if (isFilesSelected) aura.accentCyan else aura.borderSubtle
+                            ),
+                            tintColor = if (isFilesSelected) aura.accentCyanSoft else null,
+                            accentColor = if (isFilesSelected) aura.accentCyan else null,
+                            useBackdropCapture = true
+                        )
+                        .clip(RoundedCornerShape(chipRadiusDp.dp))
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             selectedCategory = WatchCategory.FILES
@@ -2210,17 +2237,22 @@ fun WatchScreen(
                 // 3. Dynamic File Display Cycler (List -> Grid -> Magazine -> Gallery View) - Applies to both Folders & Files
                 val isDisplayActive = true
                 val chipSmoothEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isDisplayActive) aura.accentCyanSoft else aura.unselectedChipBg,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isDisplayActive) aura.accentCyan else aura.borderSubtle
-                    ),
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(12.dp))
+                        .glassContainer(
+                            defaultRadiusDp = 12f,
+                            fallbackBg = if (isDisplayActive) aura.accentCyanSoft else aura.unselectedChipBg,
+                            fallbackBorder = BorderStroke(
+                                1.dp,
+                                if (isDisplayActive) aura.accentCyan else aura.borderSubtle
+                            ),
+                            tintColor = if (isDisplayActive) aura.accentCyanSoft else null,
+                            accentColor = if (isDisplayActive) aura.accentCyan else null,
+                            useBackdropCapture = true
+                        )
+                        .clip(RoundedCornerShape(chipRadiusDp.dp))
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             val allModes = WatchFileDisplayMode.entries
@@ -2483,10 +2515,23 @@ fun WatchScreen(
                         }
 
                         else -> {
+                            val searchGlassEnabled = LocalLiquidGlassConfig.current.enabled
+                            val searchShape = RoundedCornerShape(resolvedCornerDp(12f).dp)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 24.dp, vertical = 4.dp)
+                                    .then(
+                                        if (searchGlassEnabled) {
+                                            Modifier.glassContainer(
+                                                defaultRadiusDp = 12f,
+                                                accentColor = aura.accentCyan,
+                                                useBackdropCapture = true
+                                            )
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
                             ) {
                                 OutlinedTextField(
                                     value = searchQuery,
@@ -2510,12 +2555,12 @@ fun WatchScreen(
                                         )
                                     },
                                     singleLine = true,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = searchShape,
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedBorderColor = aura.accentCyan,
-                                        unfocusedBorderColor = aura.borderSubtle,
-                                        focusedContainerColor = aura.surfaceCard,
-                                        unfocusedContainerColor = aura.surfaceSubtle,
+                                        unfocusedBorderColor = if (searchGlassEnabled) Color.Transparent else aura.borderSubtle,
+                                        focusedContainerColor = if (searchGlassEnabled) Color.Transparent else aura.surfaceCard,
+                                        unfocusedContainerColor = if (searchGlassEnabled) Color.Transparent else aura.surfaceSubtle,
                                         focusedTextColor = aura.textPrimary,
                                         unfocusedTextColor = aura.textPrimary
                                     )
@@ -2848,11 +2893,15 @@ fun WatchScreen(
                 .navigationBarsPadding()
                 .padding(bottom = 20.dp, start = 24.dp, end = 24.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = Color(0xE60B101D),
-                border = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.55f)),
-                shadowElevation = 8.dp
+            Box(
+                modifier = Modifier.glassContainer(
+                    isCircle = true,
+                    fallbackBg = Color(0xE60B101D),
+                    fallbackBorder = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.55f)),
+                    tintColor = Color(0xFF0B101D),
+                    accentColor = aura.accentCyan,
+                    useBackdropCapture = true
+                )
             ) {
                 Text(
                     text = mediaOpFeedback ?: "",
@@ -2970,9 +3019,14 @@ fun FolderGridCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = aura.accentCyanSoft
+                    Box(
+                        modifier = Modifier.glassContainer(
+                            defaultRadiusDp = 6f,
+                            fallbackBg = aura.accentCyanSoft,
+                            tintColor = aura.accentCyanSoft,
+                            accentColor = aura.accentCyan,
+                            useBackdropCapture = false
+                        )
                     ) {
                         Text(
                             text = "${folder.count} Videos",
@@ -3017,28 +3071,42 @@ private fun FolderMagazineCard(
     val leadVideo = folder.videos.firstOrNull()
     val issueTag = issueNumber.toString().padStart(2, '0')
 
+    val glassConfig = LocalLiquidGlassConfig.current
+    val cardRadius = resolvedCornerDp(22f)
+    val cardShape = RoundedCornerShape(cardRadius.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1.68f)
-            .clip(RoundedCornerShape(22.dp))
-            .background(aura.surfaceCard)
-            .border(
-                BorderStroke(
-                    if (isSelected) 2.2.dp else 1.1.dp,
-                    if (isSelected) {
-                        Brush.linearGradient(listOf(aura.accentCyan, aura.accentCyan))
-                    } else {
-                        Brush.linearGradient(
-                            listOf(
-                                aura.accentGold.copy(alpha = 0.65f),
-                                aura.accentCyan.copy(alpha = 0.55f),
-                                aura.accentViolet.copy(alpha = 0.45f)
-                            )
+            .clip(cardShape)
+            .then(
+                if (glassConfig.enabled) {
+                    Modifier.glassContainer(
+                        defaultRadiusDp = 22f,
+                        accentColor = if (isSelected) aura.accentCyan else aura.accentGold,
+                        useBackdropCapture = false
+                    )
+                } else {
+                    Modifier
+                        .background(aura.surfaceCard)
+                        .border(
+                            BorderStroke(
+                                if (isSelected) 2.2.dp else 1.1.dp,
+                                if (isSelected) {
+                                    Brush.linearGradient(listOf(aura.accentCyan, aura.accentCyan))
+                                } else {
+                                    Brush.linearGradient(
+                                        listOf(
+                                            aura.accentGold.copy(alpha = 0.65f),
+                                            aura.accentCyan.copy(alpha = 0.55f),
+                                            aura.accentViolet.copy(alpha = 0.45f)
+                                        )
+                                    )
+                                }
+                            ),
+                            cardShape
                         )
-                    }
-                ),
-                RoundedCornerShape(22.dp)
+                }
             )
             .combinedClickable(
                 onClick = onClick,
@@ -3082,10 +3150,15 @@ private fun FolderMagazineCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color(0x990B101B),
-                    border = BorderStroke(0.9.dp, aura.accentGold.copy(alpha = 0.65f))
+                Box(
+                    modifier = Modifier.glassContainer(
+                        isCircle = true,
+                        fallbackBg = Color(0x990B101B),
+                        fallbackBorder = BorderStroke(0.9.dp, aura.accentGold.copy(alpha = 0.65f)),
+                        tintColor = Color(0x990B101B),
+                        accentColor = aura.accentGold,
+                        useBackdropCapture = false
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -3114,10 +3187,14 @@ private fun FolderMagazineCard(
                 }
             }
 
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = Color(0xA60B101B),
-                border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.2f))
+            Box(
+                modifier = Modifier.glassContainer(
+                    defaultRadiusDp = 8f,
+                    fallbackBg = Color(0xA60B101B),
+                    fallbackBorder = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.2f)),
+                    tintColor = Color(0xA60B101B),
+                    useBackdropCapture = false
+                )
             ) {
                 Text(
                     text = if (isArabic) "${folder.count} فيديو" else "${folder.count} Clips",
@@ -3172,9 +3249,14 @@ private fun FolderMagazineCard(
                     )
                 )
 
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = aura.accentCyan
+                Box(
+                    modifier = Modifier.glassContainer(
+                        isCircle = true,
+                        fallbackBg = aura.accentCyan,
+                        tintColor = aura.accentCyan.copy(alpha = 0.7f),
+                        accentColor = aura.accentCyan,
+                        useBackdropCapture = false
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -3218,17 +3300,29 @@ private fun FolderGalleryTileCard(
     val aura = MaterialTheme.aura
     val leadVideo = folder.videos.firstOrNull()
 
+    val tileShape = RoundedCornerShape(resolvedCornerDp(6f).dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(0.88f)
-            .clip(RoundedCornerShape(6.dp))
-            .background(aura.surfaceCard)
+            .clip(tileShape)
             .then(
-                if (isSelected) {
-                    Modifier.border(2.dp, aura.accentCyan, RoundedCornerShape(6.dp))
+                if (LocalLiquidGlassConfig.current.enabled) {
+                    Modifier.glassContainer(
+                        defaultRadiusDp = 6f,
+                        accentColor = if (isSelected) aura.accentCyan else null,
+                        useBackdropCapture = false
+                    )
                 } else {
                     Modifier
+                        .background(aura.surfaceCard)
+                        .then(
+                            if (isSelected) {
+                                Modifier.border(2.dp, aura.accentCyan, tileShape)
+                            } else {
+                                Modifier
+                            }
+                        )
                 }
             )
             .combinedClickable(
@@ -3255,12 +3349,16 @@ private fun FolderGalleryTileCard(
         }
 
         // Top-end folder count pill
-        Surface(
-            shape = RoundedCornerShape(6.dp),
-            color = Color(0xAA060A12),
+        Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(5.dp)
+                .glassContainer(
+                    defaultRadiusDp = 6f,
+                    fallbackBg = Color(0xAA060A12),
+                    tintColor = Color(0xAA060A12),
+                    useBackdropCapture = false
+                )
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
@@ -3500,9 +3598,14 @@ fun FolderItemCard(
                         PinnedBadgePill(compact = true)
                         Spacer(modifier = Modifier.width(6.dp))
                     }
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = aura.accentCyanSoft
+                    Box(
+                        modifier = Modifier.glassContainer(
+                            defaultRadiusDp = 6f,
+                            fallbackBg = aura.accentCyanSoft,
+                            tintColor = aura.accentCyanSoft,
+                            accentColor = aura.accentCyan,
+                            useBackdropCapture = false
+                        )
                     ) {
                         Text(
                             text = "${folder.count} Videos",
@@ -3536,34 +3639,47 @@ private fun NewVideoBadgePill(
     compact: Boolean = false
 ) {
     val aura = MaterialTheme.aura
-    Surface(
-        shape = RoundedCornerShape(if (compact) 4.dp else 6.dp),
-        color = Color.Transparent,
-        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.45f)),
-        modifier = modifier.testTag("video_new_badge")
-    ) {
-        Box(
-            modifier = Modifier
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(aura.accentCyan, Color(0xFF00B4FF))
+    val glassEnabled = LocalLiquidGlassConfig.current.enabled
+    Box(
+        modifier = modifier
+            .then(
+                if (glassEnabled) {
+                    Modifier.glassContainer(
+                        defaultRadiusDp = if (compact) 4f else 6f,
+                        tintColor = aura.accentCyan.copy(alpha = 0.7f),
+                        accentColor = aura.accentCyan,
+                        useBackdropCapture = false
                     )
-                )
-                .padding(
-                    horizontal = if (compact) 5.dp else 7.dp,
-                    vertical = if (compact) 1.5.dp else 2.5.dp
-                )
-        ) {
-            Text(
-                text = "NEW",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    color = TextDark,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 0.7.sp,
-                    fontSize = if (compact) 7.5.sp else 9.sp
-                )
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(if (compact) 4.dp else 6.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(aura.accentCyan, Color(0xFF00B4FF))
+                            )
+                        )
+                        .border(
+                            0.8.dp,
+                            Color.White.copy(alpha = 0.45f),
+                            RoundedCornerShape(if (compact) 4.dp else 6.dp)
+                        )
+                }
             )
-        }
+            .testTag("video_new_badge")
+    ) {
+        Text(
+            text = "NEW",
+            modifier = Modifier.padding(
+                horizontal = if (compact) 5.dp else 7.dp,
+                vertical = if (compact) 1.5.dp else 2.5.dp
+            ),
+            style = MaterialTheme.typography.labelSmall.copy(
+                color = TextDark,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.7.sp,
+                fontSize = if (compact) 7.5.sp else 9.sp
+            )
+        )
     }
 }
 
@@ -3685,12 +3801,16 @@ fun FileListItemCard(
                     )
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = Color(0xCC000000),
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(4.dp)
+                        .glassContainer(
+                            defaultRadiusDp = 4f,
+                            fallbackBg = Color(0xCC000000),
+                            tintColor = Color(0xCC000000),
+                            useBackdropCapture = false
+                        )
                 ) {
                     Text(
                         text = video.durationText,
@@ -3749,9 +3869,14 @@ fun FileListItemCard(
                         Spacer(modifier = Modifier.width(6.dp))
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = aura.accentCyanSoft
+                    Box(
+                        modifier = Modifier.glassContainer(
+                            defaultRadiusDp = 4f,
+                            fallbackBg = aura.accentCyanSoft,
+                            tintColor = aura.accentCyanSoft,
+                            accentColor = aura.accentCyan,
+                            useBackdropCapture = false
+                        )
                     ) {
                         Text(
                             text = video.resolutionText,
@@ -3941,12 +4066,16 @@ fun MagazineGridItemCard(
                     )
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(4.dp),
-                    color = Color(0xCC000000),
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(6.dp)
+                        .glassContainer(
+                            defaultRadiusDp = 4f,
+                            fallbackBg = Color(0xCC000000),
+                            tintColor = Color(0xCC000000),
+                            useBackdropCapture = false
+                        )
                 ) {
                     Text(
                         text = video.durationText,
@@ -3998,9 +4127,14 @@ fun MagazineGridItemCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = aura.accentCyanSoft
+                    Box(
+                        modifier = Modifier.glassContainer(
+                            defaultRadiusDp = 4f,
+                            fallbackBg = aura.accentCyanSoft,
+                            tintColor = aura.accentCyanSoft,
+                            accentColor = aura.accentCyan,
+                            useBackdropCapture = false
+                        )
                     ) {
                         Text(
                             text = video.resolutionText,
@@ -4165,28 +4299,40 @@ private fun MagazineEditorialHeroCard(
         EpisodeParser.parseForVideo(video)
     }
 
+    val heroShape = RoundedCornerShape(resolvedCornerDp(24f).dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1.48f)
-            .clip(RoundedCornerShape(24.dp))
-            .background(aura.surfaceCard)
-            .border(
-                BorderStroke(
-                    if (isSelected) 2.2.dp else 1.2.dp,
-                    if (isSelected) {
-                        Brush.linearGradient(listOf(aura.accentCyan, aura.accentCyan))
-                    } else {
-                        Brush.linearGradient(
-                            listOf(
-                                aura.accentGold.copy(alpha = 0.7f),
-                                aura.accentCyan.copy(alpha = 0.55f),
-                                aura.accentViolet.copy(alpha = 0.45f)
-                            )
+            .clip(heroShape)
+            .then(
+                if (LocalLiquidGlassConfig.current.enabled) {
+                    Modifier.glassContainer(
+                        defaultRadiusDp = 24f,
+                        accentColor = if (isSelected) aura.accentCyan else aura.accentGold,
+                        useBackdropCapture = false
+                    )
+                } else {
+                    Modifier
+                        .background(aura.surfaceCard)
+                        .border(
+                            BorderStroke(
+                                if (isSelected) 2.2.dp else 1.2.dp,
+                                if (isSelected) {
+                                    Brush.linearGradient(listOf(aura.accentCyan, aura.accentCyan))
+                                } else {
+                                    Brush.linearGradient(
+                                        listOf(
+                                            aura.accentGold.copy(alpha = 0.7f),
+                                            aura.accentCyan.copy(alpha = 0.55f),
+                                            aura.accentViolet.copy(alpha = 0.45f)
+                                        )
+                                    )
+                                }
+                            ),
+                            heroShape
                         )
-                    }
-                ),
-                RoundedCornerShape(24.dp)
+                }
             )
             .combinedClickable(
                 onClick = onPlay,
@@ -4224,10 +4370,15 @@ private fun MagazineEditorialHeroCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color(0x990B101B),
-                    border = BorderStroke(0.9.dp, aura.accentGold.copy(alpha = 0.65f))
+                Box(
+                    modifier = Modifier.glassContainer(
+                        isCircle = true,
+                        fallbackBg = Color(0x990B101B),
+                        fallbackBorder = BorderStroke(0.9.dp, aura.accentGold.copy(alpha = 0.65f)),
+                        tintColor = Color(0x990B101B),
+                        accentColor = aura.accentGold,
+                        useBackdropCapture = false
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -4263,10 +4414,14 @@ private fun MagazineEditorialHeroCard(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color(0xA60B101B),
-                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.2f))
+                Box(
+                    modifier = Modifier.glassContainer(
+                        defaultRadiusDp = 8f,
+                        fallbackBg = Color(0xA60B101B),
+                        fallbackBorder = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.2f)),
+                        tintColor = Color(0xA60B101B),
+                        useBackdropCapture = false
+                    )
                 ) {
                     Text(
                         text = "${video.resolutionText} • ${video.durationText}",
@@ -4334,9 +4489,14 @@ private fun MagazineEditorialHeroCard(
                     )
                 )
 
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = aura.accentCyan
+                Box(
+                    modifier = Modifier.glassContainer(
+                        isCircle = true,
+                        fallbackBg = aura.accentCyan,
+                        tintColor = aura.accentCyan.copy(alpha = 0.7f),
+                        accentColor = aura.accentCyan,
+                        useBackdropCapture = false
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -4405,20 +4565,32 @@ private fun MagazinePortraitCoverCard(
         EpisodeParser.parseForVideo(video)
     }
 
+    val portraitShape = RoundedCornerShape(resolvedCornerDp(20f).dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(0.78f)
-            .clip(RoundedCornerShape(20.dp))
-            .background(aura.surfaceCard)
-            .border(
-                width = if (isSelected) 2.dp else 1.dp,
-                color = when {
-                    isSelected -> aura.accentCyan
-                    isPinned -> aura.accentGold.copy(alpha = 0.65f)
-                    else -> aura.borderSubtle
-                },
-                shape = RoundedCornerShape(20.dp)
+            .clip(portraitShape)
+            .then(
+                if (LocalLiquidGlassConfig.current.enabled) {
+                    Modifier.glassContainer(
+                        defaultRadiusDp = 20f,
+                        accentColor = if (isSelected) aura.accentCyan else null,
+                        useBackdropCapture = false
+                    )
+                } else {
+                    Modifier
+                        .background(aura.surfaceCard)
+                        .border(
+                            width = if (isSelected) 2.dp else 1.dp,
+                            color = when {
+                                isSelected -> aura.accentCyan
+                                isPinned -> aura.accentGold.copy(alpha = 0.65f)
+                                else -> aura.borderSubtle
+                            },
+                            shape = portraitShape
+                        )
+                }
             )
             .combinedClickable(
                 onClick = onPlay,
@@ -4455,10 +4627,14 @@ private fun MagazinePortraitCoverCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = Color(0xA6080E1A),
-                    border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.25f))
+                Box(
+                    modifier = Modifier.glassContainer(
+                        defaultRadiusDp = 6f,
+                        fallbackBg = Color(0xA6080E1A),
+                        fallbackBorder = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.25f)),
+                        tintColor = Color(0xA6080E1A),
+                        useBackdropCapture = false
+                    )
                 ) {
                     Text(
                         text = "#$issueTag",
@@ -4582,26 +4758,31 @@ private fun MagazineSpotlightCard(
         EpisodeParser.parseForVideo(video)
     }
 
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = aura.surfaceCard,
-        border = BorderStroke(
-            if (isSelected) 2.dp else 1.dp,
-            if (isSelected) {
-                Brush.horizontalGradient(listOf(aura.accentCyan, aura.accentCyan))
-            } else {
-                Brush.horizontalGradient(
-                    listOf(
-                        if (isPinned) aura.accentGold.copy(alpha = 0.72f) else aura.accentViolet.copy(alpha = 0.55f),
-                        aura.borderSubtle
-                    )
-                )
-            }
-        ),
+    val spotlightShape = RoundedCornerShape(resolvedCornerDp(20f).dp)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(126.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .glassContainer(
+                defaultRadiusDp = 20f,
+                fallbackBg = aura.surfaceCard,
+                fallbackBorder = BorderStroke(
+                    if (isSelected) 2.dp else 1.dp,
+                    if (isSelected) {
+                        Brush.horizontalGradient(listOf(aura.accentCyan, aura.accentCyan))
+                    } else {
+                        Brush.horizontalGradient(
+                            listOf(
+                                if (isPinned) aura.accentGold.copy(alpha = 0.72f) else aura.accentViolet.copy(alpha = 0.55f),
+                                aura.borderSubtle
+                            )
+                        )
+                    }
+                ),
+                accentColor = if (isSelected) aura.accentCyan else aura.accentViolet,
+                useBackdropCapture = false
+            )
+            .clip(spotlightShape)
             .combinedClickable(
                 onClick = onPlay,
                 onLongClick = onLongPress
@@ -4650,12 +4831,16 @@ private fun MagazineSpotlightCard(
                             .padding(8.dp)
                     )
                 }
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = Color(0xB3000000),
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(8.dp)
+                        .glassContainer(
+                            defaultRadiusDp = 6f,
+                            fallbackBg = Color(0xB3000000),
+                            tintColor = Color(0xB3000000),
+                            useBackdropCapture = false
+                        )
                 ) {
                     Text(
                         text = video.durationText,
@@ -4707,9 +4892,14 @@ private fun MagazineSpotlightCard(
                             fontSize = 9.5.sp
                         )
                     )
-                    Surface(
-                        shape = RoundedCornerShape(5.dp),
-                        color = aura.accentCyanSoft
+                    Box(
+                        modifier = Modifier.glassContainer(
+                            defaultRadiusDp = 5f,
+                            fallbackBg = aura.accentCyanSoft,
+                            tintColor = aura.accentCyanSoft,
+                            accentColor = aura.accentCyan,
+                            useBackdropCapture = false
+                        )
                     ) {
                         Text(
                             text = video.resolutionText,

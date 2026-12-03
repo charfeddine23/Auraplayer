@@ -77,6 +77,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -118,11 +119,15 @@ import com.example.data.model.StoreAvatarItem
 import com.example.data.model.StoreItemRarity
 import com.example.data.preferences.StreakPreferencesRepository
 import com.example.ui.theme.AuraPalette
+import com.example.ui.theme.GlassSurface
+import com.example.ui.theme.LocalLiquidGlassBackdrop
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.StoreTheme
 import com.example.ui.theme.StoreThemeCategory
 import com.example.ui.theme.aura
 import com.example.ui.theme.auraCardBorderBrush
 import com.example.ui.theme.auraPaletteFor
+import com.example.ui.theme.glassContainer
 import com.example.ui.viewmodel.ThemeTrialState
 import kotlin.math.PI
 import kotlin.math.abs
@@ -270,15 +275,17 @@ fun StoreThemeShopPage(
             .testTag("store_themes_shop_screen")
     ) {
         // Top Navigation Bar (adapts dynamically to Hub vs Themes vs Avatar/Seekbare/Mimic)
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = aura.surfaceElevated,
-            border = BorderStroke(
+        GlassSurface(
+            defaultRadiusDp = 16f,
+            useAgslBackdrop = true,
+            fallbackColor = aura.surfaceElevated,
+            fallbackBorder = BorderStroke(
                 1.dp,
                 Brush.horizontalGradient(
                     listOf(aura.accentGold.copy(alpha = 0.55f), aura.accentCyan.copy(alpha = 0.55f))
                 )
             ),
+            accentColor = aura.accentGold,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 6.dp, bottom = 10.dp)
@@ -369,10 +376,14 @@ fun StoreThemeShopPage(
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = aura.accentGoldBg,
-                    border = BorderStroke(1.dp, aura.accentGold.copy(alpha = 0.45f))
+                Box(
+                    modifier = Modifier.glassContainer(
+                        defaultRadiusDp = 10f,
+                        fallbackBg = aura.accentGoldBg,
+                        fallbackBorder = BorderStroke(1.dp, aura.accentGold.copy(alpha = 0.45f)),
+                        tintColor = aura.accentGold,
+                        accentColor = aura.accentGold
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
@@ -472,7 +483,7 @@ fun StoreThemeShopPage(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(aura.background)
+                    .background(if (LocalLiquidGlassConfig.current.enabled) Color.Transparent else aura.background)
             ) {
                 when (dest) {
                 ShopCategoryDestination.HUB -> {
@@ -647,15 +658,16 @@ fun StoreThemeShopPage(
                     ) {
             // Top Keys & Shields Balance Card
             item(key = "shop_keys_balance") {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = aura.surfaceCard,
-                    border = BorderStroke(
+                GlassSurface(
+                    defaultRadiusDp = 20f,
+                    fallbackColor = aura.surfaceCard,
+                    fallbackBorder = BorderStroke(
                         1.2.dp,
                         Brush.linearGradient(
                             listOf(aura.accentGold.copy(alpha = 0.55f), aura.accentCyan.copy(alpha = 0.45f))
                         )
                     ),
+                    accentColor = aura.accentGold,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("shop_keys_balance_card")
@@ -754,13 +766,15 @@ fun StoreThemeShopPage(
             // Live 1-Minute Trial Countdown Banner (shown when trial is running)
             if (activeThemeTrial != null) {
                 item(key = "active_trial_banner") {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = aura.accentFlameSoft,
-                        border = BorderStroke(
+                    GlassSurface(
+                        defaultRadiusDp = 16f,
+                        fallbackColor = aura.accentFlameSoft,
+                        fallbackBorder = BorderStroke(
                             1.2.dp,
                             Brush.horizontalGradient(listOf(aura.accentFlame, aura.accentGold))
                         ),
+                        tintColor = aura.accentFlameSoft,
+                        accentColor = aura.accentFlame,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("active_theme_trial_banner")
@@ -834,10 +848,11 @@ fun StoreThemeShopPage(
 
             // Currently Applied Theme Banner + Reset
             item(key = "active_theme_banner") {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = aura.surfaceElevated,
-                    border = BorderStroke(1.dp, auraCardBorderBrush(aura)),
+                GlassSurface(
+                    defaultRadiusDp = 16f,
+                    fallbackColor = aura.surfaceElevated,
+                    fallbackBorder = BorderStroke(1.dp, auraCardBorderBrush(aura)),
+                    accentColor = aura.accentCyan,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("active_store_theme_banner")
@@ -977,10 +992,11 @@ fun StoreThemeShopPage(
 
             if (displayedThemes.isEmpty()) {
                 item(key = "all_themes_owned_state") {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = aura.surfaceCard,
-                        border = BorderStroke(1.2.dp, aura.accentEmerald.copy(alpha = 0.55f)),
+                    GlassSurface(
+                        defaultRadiusDp = 22f,
+                        fallbackColor = aura.surfaceCard,
+                        fallbackBorder = BorderStroke(1.2.dp, aura.accentEmerald.copy(alpha = 0.55f)),
+                        accentColor = aura.accentEmerald,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -1224,19 +1240,21 @@ fun StoreThemeShopPage(
             onDismissRequest = { inspectedTheme = null },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = aura.dialogBg,
-                border = BorderStroke(
-                    1.4.dp,
-                    Brush.linearGradient(listOf(previewPalette.accentCyan, previewPalette.accentViolet))
-                ),
-                shadowElevation = 18.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .testTag("store_theme_preview_dialog")
-            ) {
+            CompositionLocalProvider(LocalLiquidGlassBackdrop provides null) {
+                GlassSurface(
+                    defaultRadiusDp = 26f,
+                    useAgslBackdrop = true,
+                    fallbackColor = aura.dialogBg,
+                    fallbackBorder = BorderStroke(
+                        1.4.dp,
+                        Brush.linearGradient(listOf(previewPalette.accentCyan, previewPalette.accentViolet))
+                    ),
+                    accentColor = previewPalette.accentCyan,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .testTag("store_theme_preview_dialog")
+                ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1343,11 +1361,15 @@ fun StoreThemeShopPage(
                     )
 
                     // Theme Description / Explanation Card
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = aura.surfaceSubtle,
-                        border = BorderStroke(0.9.dp, aura.borderSubtle),
-                        modifier = Modifier.fillMaxWidth()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassContainer(
+                                defaultRadiusDp = 14f,
+                                fallbackBg = aura.surfaceSubtle,
+                                fallbackBorder = BorderStroke(0.9.dp, aura.borderSubtle),
+                                accentColor = previewPalette.accentCyan
+                            )
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1403,11 +1425,16 @@ fun StoreThemeShopPage(
                             ForgeKeyTier.GOLD -> if (isArabic) "ذهبي" else "Gold"
                             ForgeKeyTier.DIAMOND -> if (isArabic) "ماسي" else "Diamond"
                         }
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = tierAccent.copy(alpha = 0.10f),
-                            border = BorderStroke(0.9.dp, tierAccent.copy(alpha = 0.45f)),
-                            modifier = Modifier.fillMaxWidth()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .glassContainer(
+                                    defaultRadiusDp = 12f,
+                                    fallbackBg = tierAccent.copy(alpha = 0.10f),
+                                    fallbackBorder = BorderStroke(0.9.dp, tierAccent.copy(alpha = 0.45f)),
+                                    tintColor = tierAccent.copy(alpha = 0.14f),
+                                    accentColor = tierAccent
+                                )
                         ) {
                             Column(
                                 modifier = Modifier
@@ -1566,6 +1593,7 @@ fun StoreThemeShopPage(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -1603,10 +1631,11 @@ private fun StoreThemeShowcaseCard(
         label = "theme_card_border"
     )
 
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = aura.surfaceCard,
-        border = BorderStroke(
+    GlassSurface(
+        defaultRadiusDp = 20f,
+        useAgslBackdrop = true,
+        fallbackColor = aura.surfaceCard,
+        fallbackBorder = BorderStroke(
             width = if (isApplied || isOnTrial) 1.8.dp else 1.dp,
             brush = if (isApplied || isOnTrial) {
                 Brush.linearGradient(
@@ -1617,9 +1646,8 @@ private fun StoreThemeShowcaseCard(
                 Brush.linearGradient(listOf(cardBorderColor, aura.borderMuted))
             }
         ),
-        shadowElevation = if (isApplied) 8.dp else 2.dp,
+        accentColor = if (isOnTrial) aura.accentFlame else previewAura.accentCyan,
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
             .clickable { onInspect() }
             .testTag("store_theme_card_${theme.id}")
     ) {
@@ -2176,15 +2204,18 @@ private fun StoreCategoryChip(
     onClick: () -> Unit
 ) {
     val aura = MaterialTheme.aura
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) aura.accentCyanSoft else aura.unselectedChipBg,
-        border = BorderStroke(
-            width = if (isSelected) 1.2.dp else 0.9.dp,
-            color = if (isSelected) aura.accentCyan else aura.borderSubtle
-        ),
+    Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
+            .glassContainer(
+                defaultRadiusDp = 12f,
+                fallbackBg = if (isSelected) aura.accentCyanSoft else aura.unselectedChipBg,
+                fallbackBorder = BorderStroke(
+                    width = if (isSelected) 1.2.dp else 0.9.dp,
+                    color = if (isSelected) aura.accentCyan else aura.borderSubtle
+                ),
+                tintColor = if (isSelected) aura.accentCyan else null,
+                accentColor = if (isSelected) aura.accentCyan else null
+            )
             .clickable { onClick() }
     ) {
         Text(
@@ -2208,14 +2239,18 @@ private fun StoreKeyBalanceChip(
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = aura.surfaceElevated,
-        border = BorderStroke(0.9.dp, accent.copy(alpha = 0.45f))
+    Box(
+        modifier = modifier.glassContainer(
+            defaultRadiusDp = 12f,
+            fallbackBg = aura.surfaceElevated,
+            fallbackBorder = BorderStroke(0.9.dp, accent.copy(alpha = 0.45f)),
+            accentColor = accent
+        )
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 3.dp, vertical = 7.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 3.dp, vertical = 7.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Icon(
@@ -2279,15 +2314,16 @@ private fun ShopBalanceSummaryCard(
     isArabic: Boolean
 ) {
     val aura = MaterialTheme.aura
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = aura.surfaceCard,
-        border = BorderStroke(
+    GlassSurface(
+        defaultRadiusDp = 20f,
+        fallbackColor = aura.surfaceCard,
+        fallbackBorder = BorderStroke(
             1.2.dp,
             Brush.linearGradient(
                 listOf(aura.accentGold.copy(alpha = 0.55f), aura.accentCyan.copy(alpha = 0.45f))
             )
         ),
+        accentColor = aura.accentGold,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("shop_keys_balance_card")
@@ -2389,13 +2425,15 @@ private fun ActiveTrialBannerCard(
     isArabic: Boolean
 ) {
     val aura = MaterialTheme.aura
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = aura.accentFlameSoft,
-        border = BorderStroke(
+    GlassSurface(
+        defaultRadiusDp = 16f,
+        fallbackColor = aura.accentFlameSoft,
+        fallbackBorder = BorderStroke(
             1.2.dp,
             Brush.horizontalGradient(listOf(aura.accentFlame, aura.accentGold))
         ),
+        tintColor = aura.accentFlameSoft,
+        accentColor = aura.accentFlame,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("active_theme_trial_banner")
@@ -2481,18 +2519,18 @@ private fun ShopCategoryEffectTile(
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = aura.surfaceCard,
-        border = BorderStroke(
+    GlassSurface(
+        defaultRadiusDp = 22f,
+        useAgslBackdrop = true,
+        fallbackColor = aura.surfaceCard,
+        fallbackBorder = BorderStroke(
             1.3.dp,
             Brush.linearGradient(
                 listOf(accentPrimary.copy(alpha = 0.72f), accentSecondary.copy(alpha = 0.55f))
             )
         ),
-        shadowElevation = 6.dp,
+        accentColor = accentPrimary,
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
             .clickable { onClick() }
     ) {
         Column(
@@ -2883,14 +2921,15 @@ private fun AvatarStoreSection(
                 ForgeKeyTier.DIAMOND -> if (isArabic) "ماسي" else "Diamond"
             }
 
-            Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = aura.surfaceCard,
-                border = BorderStroke(
+            GlassSurface(
+                defaultRadiusDp = 26f,
+                useAgslBackdrop = true,
+                fallbackColor = aura.surfaceCard,
+                fallbackBorder = BorderStroke(
                     width = 1.5.dp,
                     brush = Brush.linearGradient(listOf(primary, secondary))
                 ),
-                shadowElevation = 10.dp,
+                accentColor = primary,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("avatar_spotlight_preview_card")
@@ -3005,9 +3044,12 @@ private fun AvatarStoreSection(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(aura.surfaceSubtle)
-                            .border(0.9.dp, aura.borderSubtle, RoundedCornerShape(14.dp))
+                            .glassContainer(
+                                defaultRadiusDp = 14f,
+                                fallbackBg = aura.surfaceSubtle,
+                                fallbackBorder = BorderStroke(0.9.dp, aura.borderSubtle),
+                                accentColor = primary
+                            )
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -3129,10 +3171,10 @@ private fun AvatarStoreSection(
                 ForgeKeyTier.DIAMOND -> if (isArabic) "ماسي" else "Diamond"
             }
 
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = aura.surfaceCard,
-                border = BorderStroke(
+            GlassSurface(
+                defaultRadiusDp = 24f,
+                fallbackColor = aura.surfaceCard,
+                fallbackBorder = BorderStroke(
                     width = when {
                         isEquipped -> 1.8.dp
                         isSelectedPreview -> 1.5.dp
@@ -3143,7 +3185,7 @@ private fun AvatarStoreSection(
                         else listOf(primary.copy(alpha = 0.65f), secondary.copy(alpha = 0.45f))
                     )
                 ),
-                shadowElevation = if (isEquipped || isSelectedPreview) 10.dp else 4.dp,
+                accentColor = if (isEquipped) aura.accentEmerald else primary,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { previewAvatar = avatar }
@@ -3442,17 +3484,17 @@ private fun SeekbarStoreSection(
 
         // 1. Waveform Audio Seekbar
         item(key = "waveform_seekbar_item_card") {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = aura.surfaceCard,
-                border = BorderStroke(
+            GlassSurface(
+                defaultRadiusDp = 24f,
+                fallbackColor = aura.surfaceCard,
+                fallbackBorder = BorderStroke(
                     width = if (isWaveformActive) 1.6.dp else 1.2.dp,
                     brush = Brush.linearGradient(
                         if (isWaveformActive) listOf(aura.accentEmerald, aura.accentCyan)
                         else listOf(aura.accentCyan.copy(alpha = 0.65f), aura.accentGold.copy(alpha = 0.45f))
                     )
                 ),
-                shadowElevation = if (isWaveformActive) 10.dp else 4.dp,
+                accentColor = if (isWaveformActive) aura.accentEmerald else aura.accentCyan,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shop_waveform_seekbar_card")
@@ -3581,11 +3623,15 @@ private fun SeekbarStoreSection(
                         }
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = aura.surfaceSubtle,
-                        border = BorderStroke(0.8.dp, aura.borderSubtle),
-                        modifier = Modifier.fillMaxWidth()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassContainer(
+                                defaultRadiusDp = 14f,
+                                fallbackBg = aura.surfaceSubtle,
+                                fallbackBorder = BorderStroke(0.8.dp, aura.borderSubtle),
+                                accentColor = aura.accentCyan
+                            )
                     ) {
                         Text(
                             text = if (isArabic) {
@@ -3641,17 +3687,17 @@ private fun SeekbarStoreSection(
             val laserMagenta = Color(0xFFFF4FD8)
             val starGold = Color(0xFFFFD700)
 
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = aura.surfaceCard,
-                border = BorderStroke(
+            GlassSurface(
+                defaultRadiusDp = 24f,
+                fallbackColor = aura.surfaceCard,
+                fallbackBorder = BorderStroke(
                     width = if (isStarActive) 1.7.dp else 1.2.dp,
                     brush = Brush.linearGradient(
                         if (isStarActive) listOf(aura.accentEmerald, laserCyan, laserMagenta)
                         else listOf(laserCyan.copy(alpha = 0.72f), laserMagenta.copy(alpha = 0.62f), starGold.copy(alpha = 0.55f))
                     )
                 ),
-                shadowElevation = if (isStarActive) 12.dp else 5.dp,
+                accentColor = if (isStarActive) aura.accentEmerald else laserCyan,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shop_shooting_star_seekbar_card")
@@ -3908,11 +3954,15 @@ private fun SeekbarStoreSection(
                         }
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = aura.surfaceSubtle,
-                        border = BorderStroke(0.8.dp, aura.borderSubtle),
-                        modifier = Modifier.fillMaxWidth()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassContainer(
+                                defaultRadiusDp = 14f,
+                                fallbackBg = aura.surfaceSubtle,
+                                fallbackBorder = BorderStroke(0.8.dp, aura.borderSubtle),
+                                accentColor = laserCyan
+                            )
                     ) {
                         Text(
                             text = if (isArabic) {
@@ -3973,17 +4023,17 @@ private fun SeekbarStoreSection(
             val previewTonguePath = remember { Path() }
             val previewScalePath = remember { Path() }
 
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = aura.surfaceCard,
-                border = BorderStroke(
+            GlassSurface(
+                defaultRadiusDp = 24f,
+                fallbackColor = aura.surfaceCard,
+                fallbackBorder = BorderStroke(
                     width = if (isSnakeActive) 1.7.dp else 1.2.dp,
                     brush = Brush.linearGradient(
                         if (isSnakeActive) listOf(aura.accentEmerald, venomGreen, rageCrimson)
                         else listOf(venomGreen.copy(alpha = 0.72f), rageEmber.copy(alpha = 0.60f), rageCrimson.copy(alpha = 0.65f))
                     )
                 ),
-                shadowElevation = if (isSnakeActive) 12.dp else 5.dp,
+                accentColor = if (isSnakeActive) aura.accentEmerald else venomGreen,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shop_angry_snake_seekbar_card")
@@ -4221,11 +4271,15 @@ private fun SeekbarStoreSection(
                         }
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = aura.surfaceSubtle,
-                        border = BorderStroke(0.8.dp, aura.borderSubtle),
-                        modifier = Modifier.fillMaxWidth()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassContainer(
+                                defaultRadiusDp = 14f,
+                                fallbackBg = aura.surfaceSubtle,
+                                fallbackBorder = BorderStroke(0.8.dp, aura.borderSubtle),
+                                accentColor = venomGreen
+                            )
                     ) {
                         Text(
                             text = if (isArabic) {
@@ -4310,17 +4364,17 @@ private fun LiquidGlassSeekbarStoreCard(
         ForgeKeyTier.DIAMOND -> if (isArabic) "ماسي" else "Diamond"
     }
 
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = aura.surfaceCard,
-        border = BorderStroke(
+    GlassSurface(
+        defaultRadiusDp = 24f,
+        fallbackColor = aura.surfaceCard,
+        fallbackBorder = BorderStroke(
             width = if (isActive) 1.7.dp else 1.2.dp,
             brush = Brush.linearGradient(
                 if (isActive) listOf(aura.accentEmerald, primary)
                 else listOf(primary.copy(alpha = 0.65f), secondary.copy(alpha = 0.50f))
             )
         ),
-        shadowElevation = if (isActive) 10.dp else 4.dp,
+        accentColor = if (isActive) aura.accentEmerald else primary,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("shop_${style.id}_seekbar_card")
@@ -4530,11 +4584,16 @@ private fun SeekbarPriceOrFreeRow(
 ) {
     val aura = MaterialTheme.aura
     if (!isPurchased && !isPremiumActivated) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = tierColor.copy(alpha = 0.10f),
-            border = BorderStroke(0.9.dp, tierColor.copy(alpha = 0.45f)),
-            modifier = Modifier.fillMaxWidth()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .glassContainer(
+                    defaultRadiusDp = 12f,
+                    fallbackBg = tierColor.copy(alpha = 0.10f),
+                    fallbackBorder = BorderStroke(0.9.dp, tierColor.copy(alpha = 0.45f)),
+                    tintColor = tierColor.copy(alpha = 0.12f),
+                    accentColor = tierColor
+                )
         ) {
             Column(
                 modifier = Modifier
@@ -4585,11 +4644,16 @@ private fun SeekbarPriceOrFreeRow(
             }
         }
     } else if (isPremiumActivated && !isPurchased) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = aura.accentGoldBg,
-            border = BorderStroke(0.9.dp, aura.accentGold.copy(alpha = 0.55f)),
-            modifier = Modifier.fillMaxWidth()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .glassContainer(
+                    defaultRadiusDp = 12f,
+                    fallbackBg = aura.accentGoldBg,
+                    fallbackBorder = BorderStroke(0.9.dp, aura.accentGold.copy(alpha = 0.55f)),
+                    tintColor = aura.accentGoldBg,
+                    accentColor = aura.accentGold
+                )
         ) {
             Row(
                 modifier = Modifier
@@ -4761,10 +4825,11 @@ private fun MimicStoreSection(
                     add(HomeMimicItem.DNA_CHROMOSOME)
                 }
             }
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = aura.surfaceCard,
-                border = BorderStroke(
+            GlassSurface(
+                defaultRadiusDp = 22f,
+                useAgslBackdrop = true,
+                fallbackColor = aura.surfaceCard,
+                fallbackBorder = BorderStroke(
                     1.1.dp,
                     Brush.horizontalGradient(
                         listOf(
@@ -4773,6 +4838,7 @@ private fun MimicStoreSection(
                         )
                     )
                 ),
+                accentColor = Color(equippedHomeMimic.primaryAccentHex),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("mimic_quick_switcher_card")
@@ -4814,15 +4880,18 @@ private fun MimicStoreSection(
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isHomeMimicVisible) aura.accentEmeraldSoft else aura.surfaceSubtle,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isHomeMimicVisible) aura.accentEmerald.copy(alpha = 0.65f) else aura.borderSubtle
-                            ),
+                        Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .glassContainer(
+                                    defaultRadiusDp = 10f,
+                                    fallbackBg = if (isHomeMimicVisible) aura.accentEmeraldSoft else aura.surfaceSubtle,
+                                    fallbackBorder = BorderStroke(
+                                        1.dp,
+                                        if (isHomeMimicVisible) aura.accentEmerald.copy(alpha = 0.65f) else aura.borderSubtle
+                                    ),
+                                    tintColor = if (isHomeMimicVisible) aura.accentEmerald else null,
+                                    accentColor = if (isHomeMimicVisible) aura.accentEmerald else null
+                                )
                                 .clickable { onToggleHomeMimicVisible(!isHomeMimicVisible) }
                                 .testTag("mimic_visibility_toggle")
                         ) {
@@ -4982,17 +5051,17 @@ private fun MimicStoreSection(
                 ForgeKeyTier.DIAMOND -> if (isArabic) "ماسي" else "Diamond"
             }
 
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = aura.surfaceCard,
-                border = BorderStroke(
+            GlassSurface(
+                defaultRadiusDp = 24f,
+                fallbackColor = aura.surfaceCard,
+                fallbackBorder = BorderStroke(
                     width = if (isEquipped) 1.7.dp else 1.15.dp,
                     brush = Brush.linearGradient(
                         if (isEquipped) listOf(primaryColor, secondaryColor)
                         else listOf(primaryColor.copy(alpha = 0.45f), secondaryColor.copy(alpha = 0.35f))
                     )
                 ),
-                shadowElevation = if (isEquipped) 12.dp else 4.dp,
+                accentColor = primaryColor,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shop_mimic_card_${mimic.id}")
@@ -5203,17 +5272,17 @@ private fun MimicStoreSection(
                 else -> Color(0xFFFF8F00)
             }
 
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = aura.surfaceCard,
-                border = BorderStroke(
+            GlassSurface(
+                defaultRadiusDp = 24f,
+                fallbackColor = aura.surfaceCard,
+                fallbackBorder = BorderStroke(
                     width = if (isFlameEnabled) 1.6.dp else 1.1.dp,
                     brush = Brush.linearGradient(
                         if (isFlameEnabled) listOf(aura.accentFlame, aura.accentGold)
                         else listOf(aura.borderSubtle, aura.textTertiary.copy(alpha = 0.4f))
                     )
                 ),
-                shadowElevation = if (isFlameEnabled) 10.dp else 3.dp,
+                accentColor = aura.accentFlame,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shop_mimic_flame_card")
@@ -5424,17 +5493,17 @@ private fun MimicStoreSection(
             val dnaCyan = Color(0xFF00F2FE)
             val dnaViolet = Color(0xFFA855F7)
 
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = aura.surfaceCard,
-                border = BorderStroke(
+            GlassSurface(
+                defaultRadiusDp = 24f,
+                fallbackColor = aura.surfaceCard,
+                fallbackBorder = BorderStroke(
                     width = if (isDnaEnabled) 1.7.dp else 1.2.dp,
                     brush = Brush.linearGradient(
                         if (isDnaEnabled) listOf(aura.accentEmerald, dnaCyan, dnaViolet)
                         else listOf(dnaCyan.copy(alpha = 0.7f), dnaViolet.copy(alpha = 0.65f), aura.accentGold.copy(alpha = 0.55f))
                     )
                 ),
-                shadowElevation = if (isDnaEnabled) 12.dp else 5.dp,
+                accentColor = if (isDnaEnabled) aura.accentEmerald else dnaCyan,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shop_mimic_dna_card")
@@ -5581,11 +5650,15 @@ private fun MimicStoreSection(
                         )
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = aura.surfaceSubtle,
-                        border = BorderStroke(0.8.dp, aura.borderSubtle),
-                        modifier = Modifier.fillMaxWidth()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassContainer(
+                                defaultRadiusDp = 14f,
+                                fallbackBg = aura.surfaceSubtle,
+                                fallbackBorder = BorderStroke(0.8.dp, aura.borderSubtle),
+                                accentColor = dnaCyan
+                            )
                     ) {
                         Text(
                             text = if (isArabic) {
@@ -5720,13 +5793,14 @@ private fun AmbientVideoFillStoreSection(
 
         // Master Status Banner
         item(key = "ambient_store_master_card") {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = aura.surfaceCard,
-                border = BorderStroke(
+            GlassSurface(
+                defaultRadiusDp = 20f,
+                fallbackColor = aura.surfaceCard,
+                fallbackBorder = BorderStroke(
                     1.2.dp,
                     if (isGlowEnabled) aura.accentGold.copy(alpha = 0.65f) else aura.borderSubtle
                 ),
+                accentColor = if (isGlowEnabled) aura.accentGold else null,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -5840,17 +5914,17 @@ private fun AmbientVideoFillStoreSection(
                 "Buy & Activate (${mode.shieldsCost} 🛡️ + ${mode.costAmount} $tierNameEn)"
             }
 
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = aura.surfaceCard,
-                border = BorderStroke(
+            GlassSurface(
+                defaultRadiusDp = 24f,
+                fallbackColor = aura.surfaceCard,
+                fallbackBorder = BorderStroke(
                     width = if (isActiveMode) 1.6.dp else 1.1.dp,
                     brush = Brush.linearGradient(
                         if (isActiveMode) listOf(aura.accentEmerald, aura.accentGold)
                         else listOf(tierColor.copy(alpha = 0.55f), aura.borderSubtle)
                     )
                 ),
-                shadowElevation = if (isActiveMode) 10.dp else 4.dp,
+                accentColor = if (isActiveMode) aura.accentEmerald else tierColor,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shop_ambient_mode_card_${mode.name}")

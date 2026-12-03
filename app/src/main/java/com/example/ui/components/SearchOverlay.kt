@@ -61,9 +61,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.BorderStroke
 import com.example.data.model.MediaItem
 import com.example.data.model.MediaRepository
+import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
+import com.example.ui.theme.resolvedCornerDp
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -100,10 +105,12 @@ fun SearchOverlay(
         }
     }
 
+    val glassConfig = LocalLiquidGlassConfig.current
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(aura.background)
+            .background(if (glassConfig.enabled) Color.Transparent else aura.background)
             .drawBehind {
                 drawRect(
                     brush = Brush.verticalGradient(
@@ -119,6 +126,9 @@ fun SearchOverlay(
             }
             .testTag("search_overlay_screen")
     ) {
+        if (glassConfig.enabled) {
+            AuraAtmosphericLayer()
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -136,7 +146,14 @@ fun SearchOverlay(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onClose()
                     },
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier
+                        .size(44.dp)
+                        .glassContainer(
+                            isCircle = true,
+                            fallbackBg = aura.iconButtonBg,
+                            fallbackBorder = BorderStroke(0.9.dp, aura.borderSubtle),
+                            useBackdropCapture = true
+                        )
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -144,7 +161,9 @@ fun SearchOverlay(
                         tint = aura.textPrimary
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
 
+                val searchRadius = glassConfig.resolvedCornerDp(24f, 14f, 32f)
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -173,12 +192,12 @@ fun SearchOverlay(
                             }
                         }
                     },
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(searchRadius.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = aura.surfaceCard,
-                        unfocusedContainerColor = aura.surfaceSubtle,
-                        focusedBorderColor = aura.accentCyan,
-                        unfocusedBorderColor = aura.borderSubtle,
+                        focusedContainerColor = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
+                        unfocusedContainerColor = if (glassConfig.enabled) Color.Transparent else aura.surfaceSubtle,
+                        focusedBorderColor = if (glassConfig.enabled) Color.Transparent else aura.accentCyan,
+                        unfocusedBorderColor = if (glassConfig.enabled) Color.Transparent else aura.borderSubtle,
                         focusedTextColor = aura.textPrimary,
                         unfocusedTextColor = aura.textPrimary
                     ),
@@ -186,6 +205,17 @@ fun SearchOverlay(
                     modifier = Modifier
                         .weight(1f)
                         .height(52.dp)
+                        .then(
+                            if (glassConfig.enabled) {
+                                Modifier.glassContainer(
+                                    defaultRadiusDp = searchRadius,
+                                    accentColor = aura.accentCyan,
+                                    useBackdropCapture = true
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
                         .testTag("search_text_input")
                 )
             }
@@ -219,12 +249,15 @@ fun SearchOverlay(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         trendingKeywords.forEach { keyword ->
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = aura.surfaceCard,
-                                border = androidx.compose.foundation.BorderStroke(1.dp, aura.borderSubtle),
+                            val chipRadius = glassConfig.resolvedCornerDp(16f, 10f, 24f)
+                            Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .glassContainer(
+                                        defaultRadiusDp = chipRadius,
+                                        fallbackBg = aura.surfaceCard,
+                                        fallbackBorder = BorderStroke(1.dp, aura.borderSubtle)
+                                    )
+                                    .clip(RoundedCornerShape(chipRadius.dp))
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         query = keyword
@@ -297,19 +330,25 @@ private fun MediaCard(
         mediaItem.title
     }
 
+    val glassConfig = LocalLiquidGlassConfig.current
+    val cardRadius = glassConfig.resolvedCornerDp(14f, 10f, 26f)
+
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(cardRadius.dp))
             .clickable(onClick = onClick)
             .testTag("search_media_card_${mediaItem.id}")
     ) {
-        Card(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.68f)
-                .border(1.dp, aura.borderSubtle, RoundedCornerShape(14.dp)),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = aura.surfaceCard)
+                .glassContainer(
+                    defaultRadiusDp = cardRadius,
+                    fallbackBg = aura.surfaceCard,
+                    fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                    accentColor = if (mediaItem.isLive) Color(0xFFFF4D6D) else aura.accentCyan
+                )
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Image(
@@ -333,12 +372,16 @@ private fun MediaCard(
                         )
                 )
 
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = Color(0xB3070A12),
+                Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp)
+                        .glassContainer(
+                            defaultRadiusDp = 6f,
+                            fallbackBg = Color(0xB3070A12),
+                            tintColor = Color(0xFF070A12),
+                            accentColor = if (mediaItem.isLive) Color(0xFFFF4D6D) else aura.accentCyan
+                        )
                 ) {
                     Text(
                         text = if (mediaItem.isLive) "LIVE" else mediaItem.qualityTag.substringBefore(" "),

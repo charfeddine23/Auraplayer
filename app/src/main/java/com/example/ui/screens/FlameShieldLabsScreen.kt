@@ -83,7 +83,11 @@ import com.example.data.model.FlameShieldCraftOption
 import com.example.data.model.FlameShieldForgeSlotState
 import com.example.data.model.ForgeUiState
 import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
+import com.example.ui.theme.liquidGlassSurface
+import com.example.ui.theme.resolvedCornerDp
 import com.example.ui.theme.stableStatusBarsPadding
 import com.example.ui.viewmodel.StreakViewModel
 import kotlinx.coroutines.delay
@@ -216,9 +220,12 @@ fun FlameShieldLabsScreen(
                         },
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(CircleShape)
-                            .background(aura.iconButtonBg)
-                            .border(1.dp, aura.borderSubtle, CircleShape)
+                            .glassContainer(
+                                isCircle = true,
+                                fallbackBg = aura.iconButtonBg,
+                                fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                                useBackdropCapture = true
+                            )
                             .testTag("flame_labs_back_button")
                     ) {
                         Icon(
@@ -267,12 +274,16 @@ fun FlameShieldLabsScreen(
                 }
 
                 // Active Labs Summary Chip + Vault Count
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (activeLabsCount > 0) aura.accentFlameSoft else aura.surfaceCard,
-                    border = BorderStroke(
-                        1.1.dp,
-                        if (activeLabsCount > 0) aura.accentFlame.copy(alpha = 0.7f) else aura.accentGold.copy(alpha = 0.5f)
+                Box(
+                    modifier = Modifier.glassContainer(
+                        defaultRadiusDp = 14f,
+                        fallbackBg = if (activeLabsCount > 0) aura.accentFlameSoft else aura.surfaceCard,
+                        fallbackBorder = BorderStroke(
+                            1.1.dp,
+                            if (activeLabsCount > 0) aura.accentFlame.copy(alpha = 0.7f) else aura.accentGold.copy(alpha = 0.5f)
+                        ),
+                        accentColor = if (activeLabsCount > 0) aura.accentFlame else aura.accentGold,
+                        useBackdropCapture = true
                     )
                 ) {
                     Row(
@@ -373,32 +384,46 @@ private fun FlameLabsTelemetryHeader(
     isArabic: Boolean
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
     val slot0 = forgeState.getFlameShieldSlot(0)
     val slot1 = forgeState.getFlameShieldSlot(1)
+    val cardRadius = glassConfig.resolvedCornerDp(22f)
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(
-                Brush.verticalGradient(
-                    colors = if (aura.isDark) {
-                        listOf(Color(0xFF1F110E), Color(0xFF121522), Color(0xFF0A0D16))
-                    } else {
-                        listOf(Color(0xFFFFF5EC), Color(0xFFFFFBF7), Color(0xFFF6F9FE))
-                    }
-                )
-            )
-            .border(
-                width = 1.3.dp,
-                brush = Brush.horizontalGradient(
-                    listOf(
-                        aura.accentFlame.copy(alpha = if (activeLabsCount > 0) ambientPulse else 0.55f),
-                        aura.accentGold.copy(alpha = 0.78f),
-                        aura.accentFlame.copy(alpha = if (activeLabsCount > 0) ambientPulse else 0.55f)
+            .then(
+                if (glassConfig.enabled) {
+                    Modifier.liquidGlassSurface(
+                        config = glassConfig,
+                        cornerRadiusDp = cardRadius,
+                        accentColor = aura.accentFlame,
+                        useBackdropCapture = false
                     )
-                ),
-                shape = RoundedCornerShape(22.dp)
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = if (aura.isDark) {
+                                    listOf(Color(0xFF1F110E), Color(0xFF121522), Color(0xFF0A0D16))
+                                } else {
+                                    listOf(Color(0xFFFFF5EC), Color(0xFFFFFBF7), Color(0xFFF6F9FE))
+                                }
+                            )
+                        )
+                        .border(
+                            width = 1.3.dp,
+                            brush = Brush.horizontalGradient(
+                                listOf(
+                                    aura.accentFlame.copy(alpha = if (activeLabsCount > 0) ambientPulse else 0.55f),
+                                    aura.accentGold.copy(alpha = 0.78f),
+                                    aura.accentFlame.copy(alpha = if (activeLabsCount > 0) ambientPulse else 0.55f)
+                                )
+                            ),
+                            shape = RoundedCornerShape(22.dp)
+                        )
+                }
             )
     ) {
         Column(
@@ -547,17 +572,21 @@ private fun LabMiniTelemetryBadge(
         else -> if (isArabic) "جاهز للإشعال" else "Standby"
     }
 
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = if (isWorking || isReady) accent.copy(alpha = 0.12f) else aura.surfaceSubtle,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isWorking) accent.copy(alpha = 0.55f * ambientPulse) else if (isReady) accent else aura.borderSubtle
+    Box(
+        modifier = modifier.glassContainer(
+            defaultRadiusDp = 12f,
+            fallbackBg = if (isWorking || isReady) accent.copy(alpha = 0.12f) else aura.surfaceSubtle,
+            fallbackBorder = BorderStroke(
+                width = 1.dp,
+                color = if (isWorking) accent.copy(alpha = 0.55f * ambientPulse) else if (isReady) accent else aura.borderSubtle
+            ),
+            accentColor = accent
         )
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -603,14 +632,18 @@ private fun LabMaterialChip(
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(11.dp),
-        color = if (aura.isDark) Color(0xAA0A0E17) else aura.surfaceElevated,
-        border = BorderStroke(0.9.dp, accent.copy(alpha = 0.42f))
+    Box(
+        modifier = modifier.glassContainer(
+            defaultRadiusDp = 11f,
+            fallbackBg = if (aura.isDark) Color(0xAA0A0E17) else aura.surfaceElevated,
+            fallbackBorder = BorderStroke(0.9.dp, accent.copy(alpha = 0.42f)),
+            accentColor = accent
+        )
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -676,45 +709,63 @@ private fun FlameShieldLabCard(
     val goldAccent = aura.accentGold
     val emeraldAccent = aura.accentEmerald
 
+    val glassConfig = LocalLiquidGlassConfig.current
+    val labCardRadius = glassConfig.resolvedCornerDp(26f, 14f, 34f)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
-            .background(
-                Brush.verticalGradient(
-                    colors = if (aura.isDark) {
-                        when {
-                            isReady -> listOf(Color(0xFF0E261E), Color(0xFF101722), Color(0xFF070A12))
-                            isForging -> listOf(Color(0xFF2B100A), Color(0xFF170E18), Color(0xFF080A12))
-                            else -> listOf(Color(0xFF17131B), Color(0xFF10131E), Color(0xFF080B12))
-                        }
-                    } else {
-                        when {
-                            isReady -> listOf(Color(0xFFECFDF5), Color(0xFFF6FEF9), Color(0xFFFFFFFF))
-                            isForging -> listOf(Color(0xFFFFF1E6), Color(0xFFFFF8F1), Color(0xFFFFFFFF))
-                            else -> listOf(Color(0xFFF8FAFC), Color(0xFFFFFFFF), Color(0xFFF3F6FB))
-                        }
-                    }
-                )
-            )
-            .border(
-                width = if (isForging || isReady) 2.dp else 1.2.dp,
-                brush = Brush.linearGradient(
-                    when {
-                        isReady -> listOf(emeraldAccent, goldAccent, emeraldAccent)
-                        isForging -> listOf(
-                            Color(0xFFFF3D00).copy(alpha = ambientPulse),
-                            goldAccent,
-                            Color(0xFFFF9100).copy(alpha = ambientPulse)
+            .then(
+                if (glassConfig.enabled) {
+                    Modifier.liquidGlassSurface(
+                        config = glassConfig,
+                        cornerRadiusDp = labCardRadius,
+                        accentColor = when {
+                            isReady -> emeraldAccent
+                            isForging -> flamePrimary
+                            else -> goldAccent
+                        },
+                        useBackdropCapture = false
+                    )
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = if (aura.isDark) {
+                                    when {
+                                        isReady -> listOf(Color(0xFF0E261E), Color(0xFF101722), Color(0xFF070A12))
+                                        isForging -> listOf(Color(0xFF2B100A), Color(0xFF170E18), Color(0xFF080A12))
+                                        else -> listOf(Color(0xFF17131B), Color(0xFF10131E), Color(0xFF080B12))
+                                    }
+                                } else {
+                                    when {
+                                        isReady -> listOf(Color(0xFFECFDF5), Color(0xFFF6FEF9), Color(0xFFFFFFFF))
+                                        isForging -> listOf(Color(0xFFFFF1E6), Color(0xFFFFF8F1), Color(0xFFFFFFFF))
+                                        else -> listOf(Color(0xFFF8FAFC), Color(0xFFFFFFFF), Color(0xFFF3F6FB))
+                                    }
+                                }
+                            )
                         )
-                        else -> listOf(
-                            goldAccent.copy(alpha = 0.42f),
-                            aura.borderSubtle,
-                            flamePrimary.copy(alpha = 0.35f)
+                        .border(
+                            width = if (isForging || isReady) 2.dp else 1.2.dp,
+                            brush = Brush.linearGradient(
+                                when {
+                                    isReady -> listOf(emeraldAccent, goldAccent, emeraldAccent)
+                                    isForging -> listOf(
+                                        Color(0xFFFF3D00).copy(alpha = ambientPulse),
+                                        goldAccent,
+                                        Color(0xFFFF9100).copy(alpha = ambientPulse)
+                                    )
+                                    else -> listOf(
+                                        goldAccent.copy(alpha = 0.42f),
+                                        aura.borderSubtle,
+                                        flamePrimary.copy(alpha = 0.35f)
+                                    )
+                                }
+                            ),
+                            shape = RoundedCornerShape(26.dp)
                         )
-                    }
-                ),
-                shape = RoundedCornerShape(26.dp)
+                }
             )
             .testTag("flame_shield_lab_card_$slotIndex")
     ) {
@@ -856,15 +907,18 @@ private fun FlameShieldLabCard(
                 } ?: if (isArabic) "وصفة درع الشعلة" else "Flame Shield Recipe"
                 val progressPercent = (progressFraction * 100f).toInt().coerceIn(0, 100)
 
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (aura.isDark) Color(0xCC090D16) else aura.surfaceElevated,
-                    border = BorderStroke(
-                        1.1.dp,
-                        (if (isReady) emeraldAccent else goldAccent).copy(alpha = 0.45f)
-                    ),
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .glassContainer(
+                            defaultRadiusDp = 18f,
+                            fallbackBg = if (aura.isDark) Color(0xCC090D16) else aura.surfaceElevated,
+                            fallbackBorder = BorderStroke(
+                                1.1.dp,
+                                (if (isReady) emeraldAccent else goldAccent).copy(alpha = 0.45f)
+                            ),
+                            accentColor = if (isReady) emeraldAccent else goldAccent
+                        )
                         .testTag("flame_lab_timer_panel_$slotIndex")
                 ) {
                     Column(
@@ -1061,24 +1115,26 @@ private fun FlameShieldLabCard(
                                     FlameShieldCraftOption.DIAMOND_1 -> "${forgeState.diamondKeys} / 1"
                                 }
 
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = when {
-                                        isSelected -> optionAccent.copy(alpha = 0.17f)
-                                        affordable -> aura.surfaceElevated
-                                        else -> aura.surfaceSubtle
-                                    },
-                                    border = BorderStroke(
-                                        width = if (isSelected) 1.5.dp else 1.dp,
-                                        color = when {
-                                            isSelected -> optionAccent
-                                            affordable -> optionAccent.copy(alpha = 0.45f)
-                                            else -> aura.borderSubtle
-                                        }
-                                    ),
+                                Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .glassContainer(
+                                            defaultRadiusDp = 14f,
+                                            fallbackBg = when {
+                                                isSelected -> optionAccent.copy(alpha = 0.17f)
+                                                affordable -> aura.surfaceElevated
+                                                else -> aura.surfaceSubtle
+                                            },
+                                            fallbackBorder = BorderStroke(
+                                                width = if (isSelected) 1.5.dp else 1.dp,
+                                                color = when {
+                                                    isSelected -> optionAccent
+                                                    affordable -> optionAccent.copy(alpha = 0.45f)
+                                                    else -> aura.borderSubtle
+                                                }
+                                            ),
+                                            accentColor = optionAccent
+                                        )
                                         .clickable {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             selectedOption = option

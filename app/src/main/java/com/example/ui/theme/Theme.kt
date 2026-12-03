@@ -191,10 +191,25 @@ fun MyApplicationTheme(
 
     val baseAuraPalette = auraPaletteFor(storeTheme, isDark)
     val auraPalette = applyLiquidGlassToPalette(baseAuraPalette, liquidGlassConfig)
-    val colorScheme = if (storeTheme == StoreTheme.DEFAULT) {
+    val baseScheme = if (storeTheme == StoreTheme.DEFAULT) {
         if (isDark) VideoPulseColorScheme else LightPulseColorScheme
     } else {
         materialColorSchemeFor(storeTheme, isDark, auraPalette)
+    }
+    val colorScheme = if (liquidGlassConfig.enabled) {
+        baseScheme.copy(
+            surface = auraPalette.surfaceCard,
+            surfaceVariant = auraPalette.surfaceElevated,
+            surfaceContainerLowest = auraPalette.surfaceSubtle,
+            surfaceContainerLow = auraPalette.surfaceSubtle,
+            surfaceContainer = auraPalette.surfaceCard,
+            surfaceContainerHigh = auraPalette.dialogBg,
+            surfaceContainerHighest = auraPalette.surfaceElevated,
+            outline = auraPalette.borderSubtle,
+            outlineVariant = auraPalette.borderMuted
+        )
+    } else {
+        baseScheme
     }
 
     CompositionLocalProvider(

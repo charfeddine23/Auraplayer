@@ -63,9 +63,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.runtime.CompositionLocalProvider
 import com.example.data.model.VaultProgressionRegistry
 import com.example.data.util.SecurityUtils
+import com.example.ui.theme.LiquidGlassBackdropSurface
+import com.example.ui.theme.LocalLiquidGlassBackdrop
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
+import com.example.ui.theme.resolvedCornerDp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -179,21 +185,25 @@ fun AccountRankLuxuryBadge(
         else -> Icons.Default.Verified
     }
 
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = primaryColor.copy(alpha = 0.14f + 0.06f * rarityTier),
-        border = BorderStroke(
-            width = if (rarityTier >= 2) 1.3.dp else 1.dp,
-            brush = Brush.horizontalGradient(
-                colors = if (rarityTier >= 2) {
-                    listOf(primaryColor, Color.White.copy(alpha = 0.85f * glowPulse + 0.15f), secondaryColor)
-                } else {
-                    listOf(primaryColor, secondaryColor.copy(alpha = 0.65f))
-                }
-            )
-        ),
-        shadowElevation = if (rarityTier >= 2) 6.dp else 1.dp,
+    Box(
         modifier = modifier
+            .glassContainer(
+                isCircle = true,
+                fallbackBg = primaryColor.copy(alpha = 0.14f + 0.06f * rarityTier),
+                fallbackBorder = BorderStroke(
+                    width = if (rarityTier >= 2) 1.3.dp else 1.dp,
+                    brush = Brush.horizontalGradient(
+                        colors = if (rarityTier >= 2) {
+                            listOf(primaryColor, Color.White.copy(alpha = 0.85f * glowPulse + 0.15f), secondaryColor)
+                        } else {
+                            listOf(primaryColor, secondaryColor.copy(alpha = 0.65f))
+                        }
+                    )
+                ),
+                tintColor = primaryColor,
+                accentColor = primaryColor,
+                useBackdropCapture = true
+            )
             .clip(RoundedCornerShape(50))
             .drawBehind {
                 if (rarityTier >= 1) {
@@ -275,29 +285,15 @@ fun AccountRankAndRedeemDialog(
         ((streakDays - currentRank.minDays).toFloat() / span.toFloat()).coerceIn(0f, 1f)
     } else 1f
 
+    val glassConfig = LocalLiquidGlassConfig.current
+    val dialogAccent = if (isPremiumActivated) Color(0xFFFFD700) else currentRank.primaryColor
+    val dialogRadius = glassConfig.resolvedCornerDp(26f, 16f, 36f)
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = aura.dialogBg,
-            border = BorderStroke(
-                1.2.dp,
-                Brush.linearGradient(
-                    listOf(
-                        if (isPremiumActivated) Color(0xFFFFD700) else currentRank.primaryColor,
-                        currentRank.secondaryColor,
-                        aura.accentCyan
-                    )
-                )
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 560.dp)
-                .padding(horizontal = 20.dp)
-                .testTag("account_rank_redeem_dialog")
-        ) {
+        val dialogContent: @Composable () -> Unit = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -377,11 +373,15 @@ fun AccountRankAndRedeemDialog(
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = aura.surfaceSubtle,
-                    border = BorderStroke(0.9.dp, currentRank.primaryColor.copy(alpha = 0.42f)),
-                    modifier = Modifier.fillMaxWidth()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glassContainer(
+                            defaultRadiusDp = 16f,
+                            fallbackBg = aura.surfaceSubtle,
+                            fallbackBorder = BorderStroke(0.9.dp, currentRank.primaryColor.copy(alpha = 0.42f)),
+                            accentColor = currentRank.primaryColor
+                        )
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -441,14 +441,19 @@ fun AccountRankAndRedeemDialog(
                     MemberStreakRank.entries.forEach { rank ->
                         val isCurrent = rank == currentRank
                         val isUnlocked = streakDays >= rank.minDays
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isCurrent) rank.primaryColor.copy(alpha = 0.14f) else aura.surfaceCard,
-                            border = BorderStroke(
-                                width = if (isCurrent) 1.2.dp else 0.8.dp,
-                                color = if (isCurrent) rank.primaryColor else aura.borderSubtle
-                            ),
-                            modifier = Modifier.fillMaxWidth()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .glassContainer(
+                                    defaultRadiusDp = 14f,
+                                    fallbackBg = if (isCurrent) rank.primaryColor.copy(alpha = 0.14f) else aura.surfaceCard,
+                                    fallbackBorder = BorderStroke(
+                                        width = if (isCurrent) 1.2.dp else 0.8.dp,
+                                        color = if (isCurrent) rank.primaryColor else aura.borderSubtle
+                                    ),
+                                    tintColor = if (isCurrent) rank.primaryColor else null,
+                                    accentColor = rank.primaryColor
+                                )
                         ) {
                             Row(
                                 modifier = Modifier
@@ -512,20 +517,25 @@ fun AccountRankAndRedeemDialog(
 
                 HorizontalDivider(color = aura.borderMuted)
 
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (isPremiumActivated) aura.accentGoldBg else aura.surfaceSubtle,
-                    border = BorderStroke(
-                        1.1.dp,
-                        Brush.horizontalGradient(
-                            if (isPremiumActivated) {
-                                listOf(Color(0xFFFFD700), aura.accentEmerald)
-                            } else {
-                                listOf(Color(0xFFFFD700).copy(alpha = 0.65f), aura.accentCyan.copy(alpha = 0.55f))
-                            }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glassContainer(
+                            defaultRadiusDp = 18f,
+                            fallbackBg = if (isPremiumActivated) aura.accentGoldBg else aura.surfaceSubtle,
+                            fallbackBorder = BorderStroke(
+                                1.1.dp,
+                                Brush.horizontalGradient(
+                                    if (isPremiumActivated) {
+                                        listOf(Color(0xFFFFD700), aura.accentEmerald)
+                                    } else {
+                                        listOf(Color(0xFFFFD700).copy(alpha = 0.65f), aura.accentCyan.copy(alpha = 0.55f))
+                                    }
+                                )
+                            ),
+                            tintColor = if (isPremiumActivated) Color(0xFFFFD700) else null,
+                            accentColor = Color(0xFFFFD700)
                         )
-                    ),
-                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier
@@ -592,10 +602,14 @@ fun AccountRankAndRedeemDialog(
                             }
 
                             if (isPremiumActivated) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = aura.accentEmeraldSoft,
-                                    border = BorderStroke(1.dp, aura.accentEmerald)
+                                Box(
+                                    modifier = Modifier.glassContainer(
+                                        defaultRadiusDp = 8f,
+                                        fallbackBg = aura.accentEmeraldSoft,
+                                        fallbackBorder = BorderStroke(1.dp, aura.accentEmerald),
+                                        tintColor = aura.accentEmerald,
+                                        accentColor = aura.accentEmerald
+                                    )
                                 ) {
                                     Text(
                                         text = if (isArabic) "مفعّل ✓" else "Active ✓",
@@ -721,6 +735,41 @@ fun AccountRankAndRedeemDialog(
                         }
                     }
                 }
+            }
+        }
+        val dialogContainerModifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 560.dp)
+            .padding(horizontal = 20.dp)
+            .testTag("account_rank_redeem_dialog")
+        if (glassConfig.enabled) {
+            CompositionLocalProvider(LocalLiquidGlassBackdrop provides null) {
+                LiquidGlassBackdropSurface(
+                    config = glassConfig,
+                    cornerRadiusDp = dialogRadius,
+                    accentColor = dialogAccent,
+                    modifier = dialogContainerModifier
+                ) {
+                    dialogContent()
+                }
+            }
+        } else {
+            Surface(
+                shape = RoundedCornerShape(26.dp),
+                color = aura.dialogBg,
+                border = BorderStroke(
+                    1.2.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            dialogAccent,
+                            currentRank.secondaryColor,
+                            aura.accentCyan
+                        )
+                    )
+                ),
+                modifier = dialogContainerModifier
+            ) {
+                dialogContent()
             }
         }
     }

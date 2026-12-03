@@ -56,11 +56,13 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.components.ThemeLiveMiniPreview
 import com.example.ui.components.themeIconFor
 import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.StoreTheme
 import com.example.ui.theme.aura
 import com.example.ui.theme.auraCardBorderBrush
 import com.example.ui.theme.auraPaletteFor
+import com.example.ui.theme.glassContainer
 import com.example.ui.theme.liquidGlassSurface
 import com.example.ui.theme.stableStatusBarsPadding
 import com.example.ui.viewmodel.StreakViewModel
@@ -125,8 +127,11 @@ fun MultiThemeEngineScreen(
                         },
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(CircleShape)
-                            .background(aura.iconButtonBg)
+                            .glassContainer(
+                                isCircle = true,
+                                fallbackBg = aura.iconButtonBg,
+                                useBackdropCapture = true
+                            )
                             .testTag("multi_theme_engine_back_button")
                     ) {
                         Icon(
@@ -164,10 +169,14 @@ fun MultiThemeEngineScreen(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = aura.accentViolet.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, aura.accentViolet.copy(alpha = 0.45f))
+                Box(
+                    modifier = Modifier.glassContainer(
+                        defaultRadiusDp = 12f,
+                        fallbackBg = aura.accentViolet.copy(alpha = 0.16f),
+                        fallbackBorder = BorderStroke(1.dp, aura.accentViolet.copy(alpha = 0.45f)),
+                        accentColor = aura.accentViolet,
+                        useBackdropCapture = true
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -340,10 +349,11 @@ fun MultiThemeEngineScreen(
 
                 // Store hint footer
                 item(key = "engine_store_hint") {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = aura.surfaceSubtle,
-                        border = BorderStroke(0.9.dp, aura.borderSubtle),
+                    GlassSurface(
+                        defaultRadiusDp = 16f,
+                        fallbackColor = aura.surfaceSubtle,
+                        fallbackBorder = BorderStroke(0.9.dp, aura.borderSubtle),
+                        accentColor = aura.accentGold,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(

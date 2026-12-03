@@ -80,8 +80,12 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.LocalDeviceVideo
 import com.example.data.util.LocalMediaScanner
 import com.example.data.util.ParsedEpisodeInfo
+import com.example.ui.theme.GlassAlertDialog
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.TextDark
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
+import com.example.ui.theme.resolvedCornerDp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.roundToInt
@@ -187,20 +191,25 @@ fun LuxuryEpisodeThumbnailBadge(
         episodeInfo.formatCompactBadge(isArabic = isArabic)
     }
 
-    Surface(
-        shape = RoundedCornerShape(if (compact) 6.dp else 8.dp),
-        color = Color(0xD9070B14),
-        border = BorderStroke(
-            width = if (compact) 0.75.dp else 0.9.dp,
-            brush = Brush.horizontalGradient(
-                listOf(
-                    aura.accentGold.copy(alpha = 0.85f),
-                    aura.accentCyan.copy(alpha = 0.8f)
-                )
+    val badgeCorner = if (compact) 6f else 8f
+    Box(
+        modifier = modifier
+            .glassContainer(
+                defaultRadiusDp = badgeCorner,
+                fallbackBg = Color(0xD9070B14),
+                fallbackBorder = BorderStroke(
+                    width = if (compact) 0.75.dp else 0.9.dp,
+                    brush = Brush.horizontalGradient(
+                        listOf(
+                            aura.accentGold.copy(alpha = 0.85f),
+                            aura.accentCyan.copy(alpha = 0.8f)
+                        )
+                    )
+                ),
+                tintColor = Color(0xFF070B14),
+                accentColor = aura.accentGold
             )
-        ),
-        shadowElevation = if (compact) 2.dp else 4.dp,
-        modifier = modifier.testTag("video_episode_badge_${episodeInfo.episodeNumber}")
+            .testTag("video_episode_badge_${episodeInfo.episodeNumber}")
     ) {
         Row(
             modifier = Modifier.padding(
@@ -239,11 +248,17 @@ fun PinnedBadgePill(
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
-    Surface(
-        shape = RoundedCornerShape(if (compact) 5.dp else 7.dp),
-        color = Color(0xD90A101D),
-        border = BorderStroke(0.9.dp, aura.accentGold.copy(alpha = 0.78f)),
-        modifier = modifier.testTag("pinned_badge_pill")
+    val pinCorner = if (compact) 5f else 7f
+    Box(
+        modifier = modifier
+            .glassContainer(
+                defaultRadiusDp = pinCorner,
+                fallbackBg = Color(0xD90A101D),
+                fallbackBorder = BorderStroke(0.9.dp, aura.accentGold.copy(alpha = 0.78f)),
+                tintColor = Color(0xFF0A101D),
+                accentColor = aura.accentGold
+            )
+            .testTag("pinned_badge_pill")
     ) {
         Row(
             modifier = Modifier.padding(
@@ -283,12 +298,15 @@ fun WatchInlineSelectionActionBar(
     val haptic = LocalHapticFeedback.current
     val scrollState = rememberScrollState()
 
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = aura.surfaceCard,
-        border = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.55f)),
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .glassContainer(
+                defaultRadiusDp = 14f,
+                fallbackBg = aura.surfaceCard,
+                fallbackBorder = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.55f)),
+                accentColor = aura.accentCyan
+            )
             .testTag("watch_inline_selection_action_bar")
     ) {
         Row(
@@ -310,20 +328,22 @@ fun WatchInlineSelectionActionBar(
                     .testTag("watch_inline_action_close"),
                 contentAlignment = Alignment.Center
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = aura.surfaceSubtle,
-                    border = BorderStroke(0.8.dp, aura.borderSubtle),
-                    modifier = Modifier.size(34.dp)
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .glassContainer(
+                            isCircle = true,
+                            fallbackBg = aura.surfaceSubtle,
+                            fallbackBorder = BorderStroke(0.8.dp, aura.borderSubtle)
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = if (isArabic) "إلغاء التحديد" else "Clear selection",
-                            tint = aura.textSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = if (isArabic) "إلغاء التحديد" else "Clear selection",
+                        tint = aura.textSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
 
@@ -340,6 +360,7 @@ private fun WatchInlineActionButton(
 ) {
     val aura = MaterialTheme.aura
     val haptic = LocalHapticFeedback.current
+    val glassConfig = LocalLiquidGlassConfig.current
     val containerColor = when {
         action.isDestructive -> Color(0x26FF5C77)
         action.isHighlighted -> action.accent.copy(alpha = 0.20f)
@@ -355,11 +376,12 @@ private fun WatchInlineActionButton(
         action.isHighlighted -> action.accent
         else -> aura.textPrimary
     }
+    val btnRadius = glassConfig.resolvedCornerDp(10f, minDp = 8f, maxDp = 18f)
 
     Box(
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(btnRadius.dp))
             .clickable {
                 haptic.performHapticFeedback(
                     if (action.isDestructive) HapticFeedbackType.LongPress
@@ -370,10 +392,14 @@ private fun WatchInlineActionButton(
             .testTag(action.testTag),
         contentAlignment = Alignment.Center
     ) {
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = containerColor,
-            border = BorderStroke(0.9.dp, borderColor)
+        Box(
+            modifier = Modifier.glassContainer(
+                defaultRadiusDp = btnRadius,
+                fallbackBg = containerColor,
+                fallbackBorder = BorderStroke(0.9.dp, borderColor),
+                tintColor = if (action.isDestructive) Color(0xFFFF5C77) else if (action.isHighlighted) action.accent else null,
+                accentColor = if (action.isDestructive) Color(0xFFFF5C77) else action.accent
+            )
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -424,13 +450,10 @@ fun RenameVideoDialog(
 
     val dialogContainerColor = aura.surfaceCard.compositeOver(aura.background).copy(alpha = 0.95f)
 
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = dialogContainerColor,
-        titleContentColor = aura.textPrimary,
-        textContentColor = aura.textSecondary,
-        tonalElevation = 0.dp,
-        shape = RoundedCornerShape(24.dp),
+        accentColor = aura.accentCyan,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -528,13 +551,10 @@ fun MoveVideoFolderDialog(
 
     val dialogContainerColor = aura.surfaceCard.compositeOver(aura.background).copy(alpha = 0.95f)
 
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = dialogContainerColor,
-        titleContentColor = aura.textPrimary,
-        textContentColor = aura.textSecondary,
-        tonalElevation = 0.dp,
-        shape = RoundedCornerShape(24.dp),
+        accentColor = aura.accentGold,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -625,16 +645,21 @@ fun MoveVideoFolderDialog(
                     ) {
                         items(existingFolders) { (folderName, relPath) ->
                             val isCurrent = folderName.equals(video.folderName, ignoreCase = true)
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isCurrent) aura.accentCyanSoft else aura.surfaceSubtle,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isCurrent) aura.accentCyan else aura.borderSubtle
-                                ),
+                            val rowCorner = LocalLiquidGlassConfig.current.resolvedCornerDp(12f, 8f, 20f)
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .glassContainer(
+                                        defaultRadiusDp = rowCorner,
+                                        fallbackBg = if (isCurrent) aura.accentCyanSoft else aura.surfaceSubtle,
+                                        fallbackBorder = BorderStroke(
+                                            1.dp,
+                                            if (isCurrent) aura.accentCyan else aura.borderSubtle
+                                        ),
+                                        tintColor = if (isCurrent) aura.accentCyan else null,
+                                        accentColor = if (isCurrent) aura.accentCyan else aura.accentGold
+                                    )
+                                    .clip(RoundedCornerShape(rowCorner.dp))
                                     .clickable(enabled = !isCurrent) {
                                         onSelectFolder(folderName, relPath)
                                     }
@@ -713,13 +738,10 @@ fun DeleteVideoConfirmationDialog(
     val aura = MaterialTheme.aura
     val cleanTitle = formatCleanTitle(video.title, hideFileExtensions)
     val dialogContainerColor = aura.surfaceCard.compositeOver(aura.background).copy(alpha = 0.95f)
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = dialogContainerColor,
-        titleContentColor = aura.textPrimary,
-        textContentColor = aura.textSecondary,
-        tonalElevation = 0.dp,
-        shape = RoundedCornerShape(24.dp),
+        accentColor = Color(0xFFFF5C77),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -785,13 +807,10 @@ fun VideoInfoDialog(
 ) {
     val aura = MaterialTheme.aura
     val dialogContainerColor = aura.surfaceCard.compositeOver(aura.background).copy(alpha = 0.95f)
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = dialogContainerColor,
-        titleContentColor = aura.textPrimary,
-        textContentColor = aura.textSecondary,
-        tonalElevation = 0.dp,
-        shape = RoundedCornerShape(24.dp),
+        accentColor = aura.accentCyan,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -907,11 +926,15 @@ private fun VideoInfoRow(
     highlight: Color? = null
 ) {
     val aura = MaterialTheme.aura
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = aura.surfaceSubtle,
-        border = BorderStroke(0.7.dp, aura.borderSubtle),
-        modifier = Modifier.fillMaxWidth()
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glassContainer(
+                defaultRadiusDp = 12f,
+                fallbackBg = aura.surfaceSubtle,
+                fallbackBorder = BorderStroke(0.7.dp, aura.borderSubtle),
+                accentColor = highlight
+            )
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Text(
@@ -948,13 +971,10 @@ fun RenameFolderDialog(
     val isValid = sanitized.isNotEmpty()
     val dialogContainerColor = aura.surfaceCard.compositeOver(aura.background).copy(alpha = 0.95f)
 
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = dialogContainerColor,
-        titleContentColor = aura.textPrimary,
-        textContentColor = aura.textSecondary,
-        tonalElevation = 0.dp,
-        shape = RoundedCornerShape(24.dp),
+        accentColor = aura.accentCyan,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -1038,13 +1058,10 @@ fun DeleteFolderConfirmationDialog(
 ) {
     val aura = MaterialTheme.aura
     val dialogContainerColor = aura.surfaceCard.compositeOver(aura.background).copy(alpha = 0.95f)
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = dialogContainerColor,
-        titleContentColor = aura.textPrimary,
-        textContentColor = aura.textSecondary,
-        tonalElevation = 0.dp,
-        shape = RoundedCornerShape(24.dp),
+        accentColor = Color(0xFFFF5C77),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -1110,13 +1127,10 @@ fun FolderInfoDialog(
 ) {
     val aura = MaterialTheme.aura
     val dialogContainerColor = aura.surfaceCard.compositeOver(aura.background).copy(alpha = 0.95f)
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = dialogContainerColor,
-        titleContentColor = aura.textPrimary,
-        textContentColor = aura.textSecondary,
-        tonalElevation = 0.dp,
-        shape = RoundedCornerShape(24.dp),
+        accentColor = aura.accentCyan,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),

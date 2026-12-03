@@ -99,7 +99,11 @@ import androidx.compose.ui.zIndex
 import com.example.data.model.RoadmapXpState
 import com.example.data.model.VaultLevelMilestone
 import com.example.data.model.VaultProgressionRegistry
+import com.example.ui.theme.GlassSurface
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
+import com.example.ui.theme.resolvedCornerDp
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
@@ -464,28 +468,31 @@ private fun RoadmapHudBar(
     val currentXpText = VaultProgressionRegistry.formatXpNumber(xpState.currentLevelXp)
     val reqXpText = VaultProgressionRegistry.formatXpNumber(xpState.requiredLevelXp)
 
+    val glassConfig = LocalLiquidGlassConfig.current
     val solidHudContainerColor = aura.surfaceCard
         .compositeOver(aura.background.copy(alpha = 1f))
         .copy(alpha = 1f)
 
-    Card(
+    GlassSurface(
+        defaultRadiusDp = 20f,
+        minGlassRadiusDp = 12f,
+        maxGlassRadiusDp = 30f,
+        fallbackColor = solidHudContainerColor,
+        fallbackBorder = BorderStroke(
+            1.1.dp,
+            Brush.horizontalGradient(
+                listOf(
+                    aura.accentCyan.copy(alpha = 0.55f),
+                    aura.accentGold.copy(alpha = 0.55f),
+                    aura.accentViolet.copy(alpha = 0.5f)
+                )
+            )
+        ),
+        useAgslBackdrop = true,
+        accentColor = aura.accentCyan,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .border(
-                1.1.dp,
-                Brush.horizontalGradient(
-                    listOf(
-                        aura.accentCyan.copy(alpha = 0.55f),
-                        aura.accentGold.copy(alpha = 0.55f),
-                        aura.accentViolet.copy(alpha = 0.5f)
-                    )
-                ),
-                RoundedCornerShape(20.dp)
-            ),
-        shape = RoundedCornerShape(20.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
-        colors = CardDefaults.cardColors(containerColor = solidHudContainerColor)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -725,12 +732,14 @@ private fun RoadmapHudBar(
                 }
 
                 listOf(1, 30, 100, 200, 365).forEach { stage ->
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = aura.unselectedChipBg,
-                        border = BorderStroke(0.8.dp, aura.borderSubtle),
+                    Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .glassContainer(
+                                defaultRadiusDp = 10f,
+                                fallbackBg = aura.unselectedChipBg,
+                                fallbackBorder = BorderStroke(0.8.dp, aura.borderSubtle),
+                                accentColor = if (stage == 365) aura.accentGold else aura.accentCyan
+                            )
                             .clickable { onJumpToLevel(stage) }
                     ) {
                         Text(
@@ -1000,29 +1009,36 @@ private fun SerpentineLevelNodeRow(
                     )
             ) {
                 CompositionLocalProvider(LocalLayoutDirection provides parentLayoutDirection) {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(
+                    val milestoneBorderColor = when {
+                        isCurrent -> aura.accentGold
+                        isClaimed -> aura.accentEmerald.copy(alpha = 0.5f)
+                        isUnlocked -> tierAccent.copy(alpha = 0.85f)
+                        item.isMajor -> aura.accentGold.copy(alpha = 0.45f)
+                        else -> aura.borderSubtle
+                    }
+                    val milestoneBgColor = when {
+                        isCurrent -> aura.surfaceElevated
+                        isUnlocked -> aura.surfaceCard
+                        else -> if (aura.isDark) Color(0xDC0E1422) else aura.surfaceSubtle
+                    }
+                    GlassSurface(
+                        defaultRadiusDp = 18f,
+                        minGlassRadiusDp = 10f,
+                        maxGlassRadiusDp = 28f,
+                        fallbackColor = milestoneBgColor,
+                        fallbackBorder = BorderStroke(
                             width = if (isCurrent || item.isMajor || (isUnlocked && !isClaimed)) 1.4.dp else 1.dp,
-                            color = when {
-                                isCurrent -> aura.accentGold
-                                isClaimed -> aura.accentEmerald.copy(alpha = 0.5f)
-                                isUnlocked -> tierAccent.copy(alpha = 0.85f)
-                                item.isMajor -> aura.accentGold.copy(alpha = 0.45f)
-                                else -> aura.borderSubtle
-                            },
-                            shape = RoundedCornerShape(18.dp)
+                            color = milestoneBorderColor
                         ),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = when {
-                            isCurrent -> aura.surfaceElevated
-                            isUnlocked -> aura.surfaceCard
-                            else -> if (aura.isDark) Color(0xDC0E1422) else aura.surfaceSubtle
-                        }
-                    )
-                ) {
+                        tintColor = when {
+                            isCurrent -> aura.accentGold.copy(alpha = 0.14f)
+                            isClaimed -> aura.accentEmerald.copy(alpha = 0.10f)
+                            isUnlocked -> tierAccent.copy(alpha = 0.10f)
+                            else -> null
+                        },
+                        accentColor = milestoneBorderColor,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()

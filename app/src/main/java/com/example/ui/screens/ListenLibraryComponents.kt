@@ -15,6 +15,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -97,6 +98,7 @@ import com.example.data.model.LocalAudioTrack
 import com.example.data.preferences.UserAudioPlaylist
 import com.example.data.util.LocalMediaScanner
 import com.example.ui.theme.LiquidGlassBackdropSurface
+import com.example.ui.theme.LiquidGlassConfig
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.aura
 import com.example.ui.theme.liquidGlassSurface
@@ -1102,32 +1104,59 @@ internal fun FloatingMiniPlayerCircleButton(
             }
         }
 
+        val activeGlobalGlass = LocalLiquidGlassConfig.current
+        val discGlassConfig = remember(activeGlobalGlass) {
+            if (activeGlobalGlass.enabled) {
+                activeGlobalGlass
+            } else {
+                LiquidGlassConfig(
+                    enabled = true,
+                    cornerRadiusDp = 34f,
+                    blurIntensityDp = 14f,
+                    refractionPx = 22f,
+                    specularRim = 0.84f,
+                    tintScrim = 0.16f,
+                    accentGlow = 0.44f,
+                    edgeFalloff = 0.34f,
+                    lensZoom = 1.06f,
+                    refractionCurve = 2.2f,
+                    dispersion = 0.12f
+                )
+            }
+        }
+
         val ringBrush = if (isPlaying) {
             Brush.sweepGradient(
                 colors = listOf(
-                    aura.accentCyan,
-                    aura.accentViolet,
-                    aura.ambientTertiary,
-                    aura.accentCyan
+                    aura.accentCyan.copy(alpha = 0.90f),
+                    Color.White.copy(alpha = 0.78f),
+                    aura.accentViolet.copy(alpha = 0.85f),
+                    aura.ambientTertiary.copy(alpha = 0.85f),
+                    aura.accentCyan.copy(alpha = 0.90f)
                 )
             )
         } else {
             Brush.linearGradient(
-                colors = listOf(aura.borderBrushStart, aura.borderBrushEnd)
+                colors = listOf(
+                    Color.White.copy(alpha = 0.65f),
+                    aura.borderBrushStart,
+                    aura.borderBrushEnd
+                )
             )
         }
 
-        Surface(
-            shape = CircleShape,
-            color = aura.surfaceElevated,
-            border = BorderStroke(
-                width = if (isPlaying) 2.2.dp else 1.2.dp,
-                brush = ringBrush
-            ),
-            shadowElevation = 12.dp,
+        LiquidGlassBackdropSurface(
+            config = discGlassConfig,
+            isCircle = true,
+            accentColor = aura.accentCyan,
             modifier = Modifier
-                .size(62.dp)
+                .size(66.dp)
                 .clip(CircleShape)
+                .border(
+                    width = if (isPlaying) 2.0.dp else 1.25.dp,
+                    brush = ringBrush,
+                    shape = CircleShape
+                )
                 .semantics { contentDescription = actionLabel }
                 .clickable(
                     role = Role.Button,
@@ -1140,13 +1169,15 @@ internal fun FloatingMiniPlayerCircleButton(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
+                // Translucent spinning vinyl artwork
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(3.dp)
+                        .padding(5.dp)
                         .clip(CircleShape)
                         .graphicsLayer {
                             rotationZ = if (isPlaying) discRotation else 0f
+                            alpha = 0.76f
                         }
                 ) {
                     when {
@@ -1179,30 +1210,59 @@ internal fun FloatingMiniPlayerCircleButton(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(aura.surfaceCard)
+                                    .background(aura.surfaceCard.copy(alpha = 0.55f))
                             )
                         }
                     }
                 }
 
+                // Crystal specular sheen & subtle vinyl grooves
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val radius = size.minDimension * 0.5f
+                    drawCircle(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.34f),
+                                Color.Transparent,
+                                aura.accentCyan.copy(alpha = 0.16f)
+                            ),
+                            start = Offset.Zero,
+                            end = Offset(size.width, size.height)
+                        )
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.22f),
+                        radius = radius * 0.72f,
+                        style = Stroke(width = 0.75.dp.toPx())
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.16f),
+                        radius = radius * 0.52f,
+                        style = Stroke(width = 0.65.dp.toPx())
+                    )
+                }
+
+                // Frosted glass center spindle hub
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .size(32.dp)
+                        .clip(CircleShape)
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    Color.Black.copy(alpha = 0.56f),
-                                    Color.Black.copy(alpha = 0.24f)
+                                    Color.White.copy(alpha = 0.32f),
+                                    Color.Black.copy(alpha = 0.34f)
                                 )
                             )
-                        ),
+                        )
+                        .border(0.9.dp, Color.White.copy(alpha = 0.58f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Default.GraphicEq else Icons.Default.MusicNote,
                         contentDescription = null,
                         tint = if (isPlaying) aura.accentCyan else Color.White,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }

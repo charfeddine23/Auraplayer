@@ -136,8 +136,12 @@ import com.example.data.model.PlayerSeekbarStyle
 import com.example.ui.screens.WatchCategory
 import com.example.ui.screens.WatchFileDisplayMode
 import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.GlassSurface
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.TextDark
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
+import com.example.ui.theme.resolvedCornerDp
 import com.example.ui.theme.stableStatusBarsPadding
 import kotlin.math.PI
 import kotlin.math.sin
@@ -278,10 +282,11 @@ fun WatchSettingsOverlay(
             navigateOneStepBack()
         }
 
+        val glassEnabled = LocalLiquidGlassConfig.current.enabled
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(aura.background)
+                .background(if (glassEnabled) Color.Transparent else aura.background)
                 .testTag("watch_settings_overlay")
         ) {
             AuraAtmosphericLayer()
@@ -316,9 +321,12 @@ fun WatchSettingsOverlay(
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
-                                    .clip(RoundedCornerShape(13.dp))
-                                    .background(aura.surfaceCard)
-                                    .border(1.dp, aura.borderSubtle, RoundedCornerShape(13.dp)),
+                                    .glassContainer(
+                                        defaultRadiusDp = 13f,
+                                        fallbackBg = aura.surfaceCard,
+                                        fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                                        useBackdropCapture = true
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -388,10 +396,15 @@ fun WatchSettingsOverlay(
                     when {
                         currentPage == WatchSettingsPage.MAIN_SETTINGS ||
                             currentPage == WatchSettingsPage.AMBIENT_GLOW_MODES -> {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = aura.accentEmeraldSoft,
-                                border = BorderStroke(1.dp, aura.accentEmerald.copy(alpha = 0.45f))
+                            Box(
+                                modifier = Modifier.glassContainer(
+                                    isCircle = true,
+                                    fallbackBg = aura.accentEmeraldSoft,
+                                    fallbackBorder = BorderStroke(1.dp, aura.accentEmerald.copy(alpha = 0.45f)),
+                                    tintColor = aura.accentEmeraldSoft,
+                                    accentColor = aura.accentEmerald,
+                                    useBackdropCapture = true
+                                )
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -461,7 +474,7 @@ fun WatchSettingsOverlay(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(aura.background)
+                            .background(if (LocalLiquidGlassConfig.current.enabled) Color.Transparent else aura.background)
                     ) {
                         when (page) {
                         WatchSettingsPage.MAIN_SETTINGS -> {
@@ -582,13 +595,18 @@ private fun ClearBookmarksHeaderPill(
 ) {
     val aura = MaterialTheme.aura
     val haptic = LocalHapticFeedback.current
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = aura.accentFlameSoft,
-        border = BorderStroke(1.dp, aura.accentFlame.copy(alpha = 0.45f)),
+    Box(
         modifier = Modifier
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(12.dp))
+            .glassContainer(
+                defaultRadiusDp = 12f,
+                fallbackBg = aura.accentFlameSoft,
+                fallbackBorder = BorderStroke(1.dp, aura.accentFlame.copy(alpha = 0.45f)),
+                tintColor = aura.accentFlameSoft,
+                accentColor = aura.accentFlame,
+                useBackdropCapture = true
+            )
+            .clip(RoundedCornerShape(resolvedCornerDp(12f).dp))
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onClick()
@@ -713,12 +731,22 @@ private fun WatchSettingsMainContent(
                     animationSpec = tween(200),
                     label = "filter_pill_text"
                 )
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = bgColor,
-                    border = if (isSelected) null else BorderStroke(1.dp, aura.borderSubtle),
+                val pillTextColor = if (LocalLiquidGlassConfig.current.enabled && isSelected) {
+                    if (aura.isDark) Color.White else aura.textPrimary
+                } else {
+                    textColor
+                }
+                Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
+                        .glassContainer(
+                            isCircle = true,
+                            fallbackBg = bgColor,
+                            fallbackBorder = if (isSelected) null else BorderStroke(1.dp, aura.borderSubtle),
+                            tintColor = if (isSelected) aura.accentCyan.copy(alpha = 0.34f) else null,
+                            accentColor = if (isSelected) aura.accentCyan else null,
+                            useBackdropCapture = false
+                        )
+                        .clip(CircleShape)
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSelectFilterTab(tab)
@@ -729,7 +757,7 @@ private fun WatchSettingsMainContent(
                         text = if (isArabic) tab.titleAr else tab.titleEn,
                         modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp),
                         style = MaterialTheme.typography.labelMedium.copy(
-                            color = textColor,
+                            color = pillTextColor,
                             fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                             fontSize = 12.sp
                         )
@@ -891,16 +919,19 @@ private fun WatchSettingsMainContent(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Surface(
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = aura.surfaceSubtle,
-                                                border = BorderStroke(
-                                                    1.dp,
-                                                    if (activeNewDays > 1) aura.borderSubtle else aura.borderMuted.copy(alpha = 0.4f)
-                                                ),
+                                            Box(
                                                 modifier = Modifier
                                                     .minimumInteractiveComponentSize()
-                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .glassContainer(
+                                                        defaultRadiusDp = 10f,
+                                                        fallbackBg = aura.surfaceSubtle,
+                                                        fallbackBorder = BorderStroke(
+                                                            1.dp,
+                                                            if (activeNewDays > 1) aura.borderSubtle else aura.borderMuted.copy(alpha = 0.4f)
+                                                        ),
+                                                        useBackdropCapture = false
+                                                    )
+                                                    .clip(RoundedCornerShape(resolvedCornerDp(10f).dp))
                                                     .clickable(enabled = activeNewDays > 1) {
                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                         onSelectNewVideoBadgeDays((activeNewDays - 1).coerceAtLeast(1))
@@ -920,11 +951,17 @@ private fun WatchSettingsMainContent(
                                                 }
                                             }
 
-                                            Surface(
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = aura.accentCyanSoft,
-                                                border = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.45f)),
-                                                modifier = Modifier.testTag("new_badge_days_value")
+                                            Box(
+                                                modifier = Modifier
+                                                    .glassContainer(
+                                                        defaultRadiusDp = 10f,
+                                                        fallbackBg = aura.accentCyanSoft,
+                                                        fallbackBorder = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.45f)),
+                                                        tintColor = aura.accentCyanSoft,
+                                                        accentColor = aura.accentCyan,
+                                                        useBackdropCapture = false
+                                                    )
+                                                    .testTag("new_badge_days_value")
                                             ) {
                                                 Text(
                                                     text = if (isArabic) formatArabicDaysLabel(activeNewDays) else "$activeNewDays ${if (activeNewDays == 1) "day" else "days"}",
@@ -937,16 +974,19 @@ private fun WatchSettingsMainContent(
                                                 )
                                             }
 
-                                            Surface(
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = aura.surfaceSubtle,
-                                                border = BorderStroke(
-                                                    1.dp,
-                                                    if (activeNewDays < 365) aura.borderSubtle else aura.borderMuted.copy(alpha = 0.4f)
-                                                ),
+                                            Box(
                                                 modifier = Modifier
                                                     .minimumInteractiveComponentSize()
-                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .glassContainer(
+                                                        defaultRadiusDp = 10f,
+                                                        fallbackBg = aura.surfaceSubtle,
+                                                        fallbackBorder = BorderStroke(
+                                                            1.dp,
+                                                            if (activeNewDays < 365) aura.borderSubtle else aura.borderMuted.copy(alpha = 0.4f)
+                                                        ),
+                                                        useBackdropCapture = false
+                                                    )
+                                                    .clip(RoundedCornerShape(resolvedCornerDp(10f).dp))
                                                     .clickable(enabled = activeNewDays < 365) {
                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                         onSelectNewVideoBadgeDays((activeNewDays + 1).coerceAtMost(365))
@@ -1053,10 +1093,15 @@ private fun WatchSettingsMainContent(
                                             }
                                         }
 
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = aura.accentCyanSoft,
-                                            border = BorderStroke(0.8.dp, aura.accentCyan.copy(alpha = 0.45f))
+                                        Box(
+                                            modifier = Modifier.glassContainer(
+                                                defaultRadiusDp = 8f,
+                                                fallbackBg = aura.accentCyanSoft,
+                                                fallbackBorder = BorderStroke(0.8.dp, aura.accentCyan.copy(alpha = 0.45f)),
+                                                tintColor = aura.accentCyanSoft,
+                                                accentColor = aura.accentCyan,
+                                                useBackdropCapture = false
+                                            )
                                         ) {
                                             Text(
                                                 text = if (isArabic) "تحديث" else "SYNC",
@@ -1209,12 +1254,17 @@ private fun WatchSettingsMainContent(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (playerConfig.isAmbientGlowEnabled) aura.accentGoldBg else aura.surfaceSubtle,
-                                        border = BorderStroke(
-                                            0.8.dp,
-                                            if (playerConfig.isAmbientGlowEnabled) aura.accentGold.copy(alpha = 0.5f) else aura.borderMuted
+                                    Box(
+                                        modifier = Modifier.glassContainer(
+                                            defaultRadiusDp = 8f,
+                                            fallbackBg = if (playerConfig.isAmbientGlowEnabled) aura.accentGoldBg else aura.surfaceSubtle,
+                                            fallbackBorder = BorderStroke(
+                                                0.8.dp,
+                                                if (playerConfig.isAmbientGlowEnabled) aura.accentGold.copy(alpha = 0.5f) else aura.borderMuted
+                                            ),
+                                            tintColor = if (playerConfig.isAmbientGlowEnabled) aura.accentGoldBg else null,
+                                            accentColor = if (playerConfig.isAmbientGlowEnabled) aura.accentGold else null,
+                                            useBackdropCapture = false
                                         )
                                     ) {
                                         Text(
@@ -1470,10 +1520,15 @@ private fun WatchSettingsMainContent(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = aura.accentFlameSoft,
-                                            border = BorderStroke(1.dp, aura.accentFlame.copy(alpha = 0.35f))
+                                        Box(
+                                            modifier = Modifier.glassContainer(
+                                                defaultRadiusDp = 8f,
+                                                fallbackBg = aura.accentFlameSoft,
+                                                fallbackBorder = BorderStroke(1.dp, aura.accentFlame.copy(alpha = 0.35f)),
+                                                tintColor = aura.accentFlameSoft,
+                                                accentColor = aura.accentFlame,
+                                                useBackdropCapture = false
+                                            )
                                         ) {
                                             Text(
                                                 text = activeSeekbarStyle.displayName,
@@ -1554,11 +1609,17 @@ private fun WatchSettingsMainContent(
                                         }
 
                                         AnimatedVisibility(visible = seekbarLockNotice != null) {
-                                            Surface(
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = aura.accentFlameSoft,
-                                                border = BorderStroke(1.dp, aura.accentFlame.copy(alpha = 0.45f)),
-                                                modifier = Modifier.fillMaxWidth()
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .glassContainer(
+                                                        defaultRadiusDp = 10f,
+                                                        fallbackBg = aura.accentFlameSoft,
+                                                        fallbackBorder = BorderStroke(1.dp, aura.accentFlame.copy(alpha = 0.45f)),
+                                                        tintColor = aura.accentFlameSoft,
+                                                        accentColor = aura.accentFlame,
+                                                        useBackdropCapture = false
+                                                    )
                                             ) {
                                                 Text(
                                                     text = seekbarLockNotice.orEmpty(),
@@ -1723,18 +1784,45 @@ private fun BookmarksSpotlightHeroCard(
     val haptic = LocalHapticFeedback.current
     val goldGlow = aura.accentGold
 
+    val glassConfig = LocalLiquidGlassConfig.current
+    val heroShape = RoundedCornerShape(resolvedCornerDp(24f).dp)
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        aura.surfaceElevated,
-                        aura.surfaceCard,
-                        aura.accentGoldBg.copy(alpha = 0.65f)
+            .then(
+                if (glassConfig.enabled) {
+                    Modifier.glassContainer(
+                        defaultRadiusDp = 24f,
+                        tintColor = aura.accentGoldBg.copy(alpha = 0.55f),
+                        accentColor = aura.accentGold,
+                        useBackdropCapture = false
                     )
-                )
+                } else {
+                    Modifier
+                        .clip(heroShape)
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    aura.surfaceElevated,
+                                    aura.surfaceCard,
+                                    aura.accentGoldBg.copy(alpha = 0.65f)
+                                )
+                            )
+                        )
+                        .border(
+                            BorderStroke(
+                                1.2.dp,
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        aura.accentGold.copy(alpha = 0.65f),
+                                        aura.borderSubtle
+                                    )
+                                )
+                            ),
+                            heroShape
+                        )
+                }
             )
             .drawBehind {
                 drawCircle(
@@ -1750,18 +1838,7 @@ private fun BookmarksSpotlightHeroCard(
                     center = Offset(size.width * 0.9f, size.height * 0.2f)
                 )
             }
-            .border(
-                BorderStroke(
-                    1.2.dp,
-                    Brush.horizontalGradient(
-                        listOf(
-                            aura.accentGold.copy(alpha = 0.65f),
-                            aura.borderSubtle
-                        )
-                    )
-                ),
-                RoundedCornerShape(24.dp)
-            )
+            .clip(heroShape)
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
@@ -1931,11 +2008,12 @@ private fun BentoSettingsPanel(
     content: @Composable () -> Unit
 ) {
     val aura = MaterialTheme.aura
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = aura.surfaceCard.copy(alpha = 0.92f),
-        border = BorderStroke(1.dp, aura.borderSubtle),
+    GlassSurface(
+        defaultRadiusDp = 22f,
+        fallbackColor = aura.surfaceCard.copy(alpha = 0.92f),
+        fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
         tonalElevation = 2.dp,
+        useBackdropCapture = false,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -1988,11 +2066,16 @@ private fun <T> SegmentedPillTrack(
 ) {
     val aura = MaterialTheme.aura
     val haptic = LocalHapticFeedback.current
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = aura.surfaceSubtle,
-        border = BorderStroke(0.8.dp, aura.borderMuted),
-        modifier = Modifier.fillMaxWidth()
+    val glassEnabled = LocalLiquidGlassConfig.current.enabled
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glassContainer(
+                defaultRadiusDp = 14f,
+                fallbackBg = aura.surfaceSubtle,
+                fallbackBorder = BorderStroke(0.8.dp, aura.borderMuted),
+                useBackdropCapture = false
+            )
     ) {
         Row(
             modifier = Modifier
@@ -2016,17 +2099,31 @@ private fun <T> SegmentedPillTrack(
                     animationSpec = tween(180),
                     label = "seg_pill_fg"
                 )
-                val resolvedTextColor = if (isSelected && aura.isDark && accentColor != aura.accentViolet) {
-                    TextDark
-                } else {
-                    fg
+                val resolvedTextColor = when {
+                    glassEnabled && isSelected -> if (aura.isDark) Color.White else aura.textPrimary
+                    isSelected && aura.isDark && accentColor != aura.accentViolet -> TextDark
+                    else -> fg
                 }
+                val itemShape = RoundedCornerShape(resolvedCornerDp(10f).dp)
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(bg)
+                        .then(
+                            if (glassEnabled && isSelected) {
+                                Modifier.glassContainer(
+                                    defaultRadiusDp = 10f,
+                                    tintColor = accentColor.copy(alpha = 0.38f),
+                                    accentColor = accentColor,
+                                    useBackdropCapture = false
+                                )
+                            } else {
+                                Modifier
+                                    .clip(itemShape)
+                                    .background(bg)
+                            }
+                        )
+                        .clip(itemShape)
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSelect(option)
@@ -2237,20 +2334,25 @@ private fun BlackBlurModeBentoOption(
         }
     }
 
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = when {
-            isSelected -> aura.accentGoldBg.copy(alpha = 0.5f)
-            !isUnlocked -> aura.surfaceSubtle.copy(alpha = 0.55f)
-            else -> aura.surfaceSubtle
-        },
-        border = BorderStroke(
-            if (isSelected) 1.2.dp else 0.8.dp,
-            if (isSelected) aura.accentGold else aura.borderMuted
-        ),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .glassContainer(
+                defaultRadiusDp = 14f,
+                fallbackBg = when {
+                    isSelected -> aura.accentGoldBg.copy(alpha = 0.5f)
+                    !isUnlocked -> aura.surfaceSubtle.copy(alpha = 0.55f)
+                    else -> aura.surfaceSubtle
+                },
+                fallbackBorder = BorderStroke(
+                    if (isSelected) 1.2.dp else 0.8.dp,
+                    if (isSelected) aura.accentGold else aura.borderMuted
+                ),
+                tintColor = if (isSelected) aura.accentGoldBg.copy(alpha = 0.6f) else null,
+                accentColor = if (isSelected) aura.accentGold else null,
+                useBackdropCapture = false
+            )
+            .clip(RoundedCornerShape(resolvedCornerDp(14f).dp))
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
@@ -2330,10 +2432,15 @@ private fun BlackBlurModeBentoOption(
                     )
                 }
             } else if (!isUnlocked) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = aura.accentGoldBg.copy(alpha = 0.7f),
-                    border = BorderStroke(0.8.dp, aura.accentGold.copy(alpha = 0.45f))
+                Box(
+                    modifier = Modifier.glassContainer(
+                        defaultRadiusDp = 8f,
+                        fallbackBg = aura.accentGoldBg.copy(alpha = 0.7f),
+                        fallbackBorder = BorderStroke(0.8.dp, aura.accentGold.copy(alpha = 0.45f)),
+                        tintColor = aura.accentGoldBg,
+                        accentColor = aura.accentGold,
+                        useBackdropCapture = false
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
@@ -2406,11 +2513,17 @@ private fun AmbientGlowModesContent(
 
         if (lockNotice != null) {
             item(key = "ambient_lock_notice") {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = aura.accentFlameSoft,
-                    border = BorderStroke(1.dp, aura.accentFlame.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glassContainer(
+                            defaultRadiusDp = 14f,
+                            fallbackBg = aura.accentFlameSoft,
+                            fallbackBorder = BorderStroke(1.dp, aura.accentFlame.copy(alpha = 0.5f)),
+                            tintColor = aura.accentFlameSoft,
+                            accentColor = aura.accentFlame,
+                            useBackdropCapture = false
+                        )
                 ) {
                     Text(
                         text = lockNotice.orEmpty(),
@@ -2492,12 +2605,17 @@ private fun SeekbarPreviewBentoTile(
         else -> aura.surfaceSubtle
     }
 
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = containerColor,
-        border = BorderStroke(if (isSelected) 1.3.dp else 0.8.dp, borderColor),
+    Box(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .glassContainer(
+                defaultRadiusDp = 16f,
+                fallbackBg = containerColor,
+                fallbackBorder = BorderStroke(if (isSelected) 1.3.dp else 0.8.dp, borderColor),
+                tintColor = if (isSelected) aura.accentFlameSoft.copy(alpha = 0.65f) else null,
+                accentColor = if (isSelected) aura.accentFlame else null,
+                useBackdropCapture = false
+            )
+            .clip(RoundedCornerShape(resolvedCornerDp(16f).dp))
             .clickable(onClick = onClick)
             .testTag("seekbar_style_tile_${style.id}")
     ) {
@@ -2510,13 +2628,18 @@ private fun SeekbarPreviewBentoTile(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = when {
-                        isSelected -> aura.accentFlame
-                        !isUnlocked -> aura.progressTrack
-                        else -> aura.surfaceCard
-                    }
+                Box(
+                    modifier = Modifier.glassContainer(
+                        defaultRadiusDp = 6f,
+                        fallbackBg = when {
+                            isSelected -> aura.accentFlame
+                            !isUnlocked -> aura.progressTrack
+                            else -> aura.surfaceCard
+                        },
+                        tintColor = if (isSelected) aura.accentFlame.copy(alpha = 0.45f) else null,
+                        accentColor = if (isSelected) aura.accentFlame else null,
+                        useBackdropCapture = false
+                    )
                 ) {
                     Text(
                         text = when {
@@ -2752,11 +2875,15 @@ private fun BookmarkedVideosListContent(
                 .padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center
         ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                color = aura.surfaceCard,
-                border = BorderStroke(1.dp, aura.borderSubtle)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glassContainer(
+                        defaultRadiusDp = 24f,
+                        fallbackBg = aura.surfaceCard,
+                        fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                        useBackdropCapture = false
+                    )
             ) {
                 Column(
                     modifier = Modifier
@@ -2821,18 +2948,21 @@ private fun BookmarkedVideosListContent(
                 }
             }
 
-            Surface(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
+                    .glassContainer(
+                        defaultRadiusDp = 20f,
+                        fallbackBg = aura.surfaceCard,
+                        fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                        useBackdropCapture = false
+                    )
+                    .clip(RoundedCornerShape(resolvedCornerDp(20f).dp))
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSelectVideo(group)
                     }
-                    .testTag("bookmarked_video_card_${group.videoId}"),
-                shape = RoundedCornerShape(20.dp),
-                color = aura.surfaceCard,
-                border = BorderStroke(1.dp, aura.borderSubtle)
+                    .testTag("bookmarked_video_card_${group.videoId}")
             ) {
                 Row(
                     modifier = Modifier
@@ -2894,10 +3024,15 @@ private fun BookmarkedVideosListContent(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = aura.accentGoldBg,
-                                border = BorderStroke(0.8.dp, aura.accentGold.copy(alpha = 0.5f))
+                            Box(
+                                modifier = Modifier.glassContainer(
+                                    isCircle = true,
+                                    fallbackBg = aura.accentGoldBg,
+                                    fallbackBorder = BorderStroke(0.8.dp, aura.accentGold.copy(alpha = 0.5f)),
+                                    tintColor = aura.accentGoldBg,
+                                    accentColor = aura.accentGold,
+                                    useBackdropCapture = false
+                                )
                             ) {
                                 Text(
                                     text = if (isArabic) {
@@ -2982,11 +3117,16 @@ private fun VideoBookmarksTimestampsContent(
     ) {
         // Video Summary Banner
         item(key = "video_bookmark_header") {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = aura.surfaceCard,
-                border = BorderStroke(1.dp, aura.accentGold.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glassContainer(
+                        defaultRadiusDp = 20f,
+                        fallbackBg = aura.surfaceCard,
+                        fallbackBorder = BorderStroke(1.dp, aura.accentGold.copy(alpha = 0.45f)),
+                        accentColor = aura.accentGold,
+                        useBackdropCapture = false
+                    )
             ) {
                 Row(
                     modifier = Modifier
@@ -3065,13 +3205,16 @@ private fun VideoBookmarksTimestampsContent(
                 (bookmark.timestampMs.toFloat() / group.durationMs.toFloat()).coerceIn(0f, 1f)
             } else 0f
 
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = aura.surfaceCard,
-                border = BorderStroke(1.dp, aura.borderSubtle),
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
+                    .glassContainer(
+                        defaultRadiusDp = 18f,
+                        fallbackBg = aura.surfaceCard,
+                        fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                        useBackdropCapture = false
+                    )
+                    .clip(RoundedCornerShape(resolvedCornerDp(18f).dp))
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onPlayAtTimestamp(bookmark.timestampMs)

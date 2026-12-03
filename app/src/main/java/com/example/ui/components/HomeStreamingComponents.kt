@@ -84,8 +84,12 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.MediaItem
 import com.example.ui.theme.CairoFontFamily
+import com.example.ui.theme.GlassSurface
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
+import com.example.ui.theme.resolvedCornerDp
 import com.example.ui.theme.stableStatusBarsPadding
 import java.util.Locale
 
@@ -198,13 +202,15 @@ fun HomeTopBar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val pillAccent = if (isFrozen) aura.accentCyan else aura.accentFlame
-                Surface(
-                    shape = CircleShape,
-                    color = aura.surfaceCard.copy(alpha = 0.85f),
-                    border = BorderStroke(1.dp, pillAccent.copy(alpha = 0.45f)),
+                Box(
                     modifier = Modifier
                         .height(40.dp)
-                        .clip(CircleShape)
+                        .glassContainer(
+                            defaultRadiusDp = 50f,
+                            fallbackBg = aura.surfaceCard.copy(alpha = 0.85f),
+                            fallbackBorder = BorderStroke(1.dp, pillAccent.copy(alpha = 0.45f)),
+                            accentColor = pillAccent
+                        )
                         .combinedClickable(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -215,7 +221,8 @@ fun HomeTopBar(
                                 onVaultLongPress()
                             }
                         )
-                        .testTag("home_aura_pill")
+                        .testTag("home_aura_pill"),
+                    contentAlignment = Alignment.Center
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 11.dp),
@@ -262,9 +269,12 @@ fun HomeTopBar(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .size(40.dp)
-                        .clip(CircleShape)
-                        .background(aura.surfaceCard.copy(alpha = 0.85f))
-                        .border(1.dp, aura.borderSubtle, CircleShape)
+                        .glassContainer(
+                            isCircle = true,
+                            fallbackBg = aura.surfaceCard.copy(alpha = 0.85f),
+                            fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                            accentColor = aura.accentCyan
+                        )
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSearchClick()
@@ -321,18 +331,22 @@ fun HomeCategoryPills(
                 baseLabel
             }
 
-            Surface(
-                shape = CircleShape,
-                color = bgColor,
-                border = BorderStroke(1.dp, borderColor),
+            Box(
                 modifier = Modifier
                     .height(36.dp)
-                    .clip(CircleShape)
+                    .glassContainer(
+                        defaultRadiusDp = 50f,
+                        fallbackBg = bgColor,
+                        fallbackBorder = BorderStroke(1.dp, borderColor),
+                        tintColor = if (isSelected) aura.accentCyan.copy(alpha = 0.22f) else null,
+                        accentColor = aura.accentCyan
+                    )
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onCategorySelected(category)
                     }
-                    .testTag("home_category_${category.name.lowercase()}")
+                    .testTag("home_category_${category.name.lowercase()}"),
+                contentAlignment = Alignment.Center
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -415,30 +429,43 @@ fun HomeHeroCarousel(
                 mediaItem.genresText
             }
 
-            Card(
+            val heroGlass = LocalLiquidGlassConfig.current
+            val heroRadius = resolvedCornerDp(24f)
+            val heroShape = RoundedCornerShape(heroRadius.dp)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(0.78f)
-                    .clip(RoundedCornerShape(24.dp))
-                    .border(
-                        width = 1.dp,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.22f),
-                                aura.borderSubtle,
-                                Color.Transparent
+                    .then(
+                        if (heroGlass.enabled) {
+                            Modifier.glassContainer(
+                                defaultRadiusDp = 24f,
+                                accentColor = if (mediaItem.isLive) Color(0xFFDC2626) else aura.accentCyan,
+                                useBackdropCapture = false
                             )
-                        ),
-                        shape = RoundedCornerShape(24.dp)
+                        } else {
+                            Modifier
+                                .clip(heroShape)
+                                .background(Color(0xFF0A0E17))
+                                .border(
+                                    width = 1.dp,
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = 0.22f),
+                                            aura.borderSubtle,
+                                            Color.Transparent
+                                        )
+                                    ),
+                                    shape = heroShape
+                                )
+                        }
                     )
+                    .clip(heroShape)
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onDetailsClick(mediaItem)
                     }
-                    .testTag(if (pageIndex == 0) "hero_spotlight_card" else "hero_spotlight_card_$pageIndex"),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF0A0E17)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 12.dp)
+                    .testTag(if (pageIndex == 0) "hero_spotlight_card" else "hero_spotlight_card_$pageIndex")
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     Image(
@@ -477,12 +504,17 @@ fun HomeHeroCarousel(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = if (mediaItem.isLive) Color(0xE6DC2626) else Color(0xCC0D1320),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (mediaItem.isLive) Color.White.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.16f)
+                            Box(
+                                modifier = Modifier.glassContainer(
+                                    isCircle = true,
+                                    fallbackBg = if (mediaItem.isLive) Color(0xE6DC2626) else Color(0xCC0D1320),
+                                    fallbackBorder = BorderStroke(
+                                        1.dp,
+                                        if (mediaItem.isLive) Color.White.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.16f)
+                                    ),
+                                    tintColor = if (mediaItem.isLive) Color(0xCCDC2626) else Color(0xAA0D1320),
+                                    accentColor = if (mediaItem.isLive) Color(0xFFEF4444) else aura.accentCyan,
+                                    useBackdropCapture = false
                                 )
                             ) {
                                 Row(
@@ -510,10 +542,15 @@ fun HomeHeroCarousel(
                                 }
                             }
 
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = Color(0xB30D1320),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+                            Box(
+                                modifier = Modifier.glassContainer(
+                                    defaultRadiusDp = 8f,
+                                    fallbackBg = Color(0xB30D1320),
+                                    fallbackBorder = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                                    tintColor = Color(0xA60D1320),
+                                    accentColor = Color(0xFF00F2FE),
+                                    useBackdropCapture = false
+                                )
                             ) {
                                 Text(
                                     text = mediaItem.qualityTag,
@@ -561,19 +598,25 @@ fun HomeHeroCarousel(
                             Spacer(modifier = Modifier.height(14.dp))
 
                             // Clean 3-Button Action Row
+                            val ctaRadius = resolvedCornerDp(14f)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 // Primary Watch Now CTA
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = Color.White,
+                                Box(
                                     modifier = Modifier
                                         .weight(1.35f)
                                         .height(48.dp)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .glassContainer(
+                                            defaultRadiusDp = 14f,
+                                            fallbackBg = Color.White,
+                                            tintColor = Color.White.copy(alpha = 0.85f),
+                                            accentColor = Color.White,
+                                            useBackdropCapture = false
+                                        )
+                                        .clip(RoundedCornerShape(ctaRadius.dp))
                                         .clickable {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             onWatchNow(mediaItem)
@@ -605,17 +648,22 @@ fun HomeHeroCarousel(
                                 }
 
                                 // Secondary My List Toggle
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = Color(0x33FFFFFF),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (isSaved) Color(0xFF00F2FE).copy(alpha = 0.7f) else Color.White.copy(alpha = 0.25f)
-                                    ),
+                                Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .glassContainer(
+                                            defaultRadiusDp = 14f,
+                                            fallbackBg = Color(0x33FFFFFF),
+                                            fallbackBorder = BorderStroke(
+                                                1.dp,
+                                                if (isSaved) Color(0xFF00F2FE).copy(alpha = 0.7f) else Color.White.copy(alpha = 0.25f)
+                                            ),
+                                            tintColor = Color(0x33FFFFFF),
+                                            accentColor = if (isSaved) Color(0xFF00F2FE) else null,
+                                            useBackdropCapture = false
+                                        )
+                                        .clip(RoundedCornerShape(ctaRadius.dp))
                                         .clickable {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             onToggleMyList(mediaItem)
@@ -654,9 +702,14 @@ fun HomeHeroCarousel(
                                 Box(
                                     modifier = Modifier
                                         .size(48.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(Color(0x2BFFFFFF))
-                                        .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+                                        .glassContainer(
+                                            defaultRadiusDp = 14f,
+                                            fallbackBg = Color(0x2BFFFFFF),
+                                            fallbackBorder = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                                            tintColor = Color(0x2BFFFFFF),
+                                            useBackdropCapture = false
+                                        )
+                                        .clip(RoundedCornerShape(ctaRadius.dp))
                                         .clickable {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             onDetailsClick(mediaItem)
@@ -733,15 +786,17 @@ fun HomePulseCompactBar(
     val targetText = if (useListenDisplay) "60:00" else "05:00"
     val timeText = String.format(Locale.US, "%02d:%02d / %s", curMin, curSec, targetText)
 
-    Surface(
+    GlassSurface(
+        defaultRadiusDp = 18f,
+        fallbackColor = aura.surfaceCard.copy(alpha = 0.88f),
+        fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+        useAgslBackdrop = true,
+        accentColor = dailyAccent,
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 620.dp)
             .padding(horizontal = 16.dp)
-            .testTag("streak_status_card"),
-        shape = RoundedCornerShape(18.dp),
-        color = aura.surfaceCard.copy(alpha = 0.88f),
-        border = BorderStroke(1.dp, aura.borderSubtle)
+            .testTag("streak_status_card")
     ) {
         Row(
             modifier = Modifier
@@ -827,13 +882,18 @@ fun HomePulseCompactBar(
             }
 
             // Right: Roadmap Level Pill
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = aura.accentCyanSoft,
-                border = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.4f)),
+            Box(
                 modifier = Modifier
                     .height(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .glassContainer(
+                        defaultRadiusDp = 12f,
+                        fallbackBg = aura.accentCyanSoft,
+                        fallbackBorder = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.4f)),
+                        tintColor = aura.accentCyanSoft,
+                        accentColor = aura.accentCyan,
+                        useBackdropCapture = true
+                    )
+                    .clip(RoundedCornerShape(resolvedCornerDp(12f).dp))
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onOpenRoadmap()
@@ -953,13 +1013,18 @@ fun ContinueWatchingRail(
                         }
                         .testTag("continue_card_${item.mediaItem.id}")
                 ) {
-                    Card(
+                    val continueCardRadius = resolvedCornerDp(14f)
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
-                            .border(1.dp, aura.borderSubtle, RoundedCornerShape(14.dp)),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = aura.surfaceCard)
+                            .glassContainer(
+                                defaultRadiusDp = 14f,
+                                fallbackBg = aura.surfaceCard,
+                                fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                                useBackdropCapture = false
+                            )
+                            .clip(RoundedCornerShape(continueCardRadius.dp))
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             if (item.bitmap != null) {
@@ -1100,14 +1165,19 @@ fun TopTenRankedRail(
                                 .padding(bottom = 2.dp)
                         )
 
-                        Card(
+                        val topCardShape = RoundedCornerShape(resolvedCornerDp(14f).dp)
+                        Box(
                             modifier = Modifier
                                 .width(118.dp)
                                 .aspectRatio(0.68f)
                                 .align(Alignment.CenterEnd)
-                                .border(1.dp, aura.borderSubtle, RoundedCornerShape(14.dp)),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = aura.surfaceCard)
+                                .glassContainer(
+                                    defaultRadiusDp = 14f,
+                                    fallbackBg = aura.surfaceCard,
+                                    fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                                    useBackdropCapture = false
+                                )
+                                .clip(topCardShape)
                         ) {
                             Box(modifier = Modifier.fillMaxSize()) {
                                 Image(
@@ -1116,12 +1186,16 @@ fun TopTenRankedRail(
                                     modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Crop
                                 )
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = Color(0xB3070A12),
+                                Box(
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
                                         .padding(6.dp)
+                                        .glassContainer(
+                                            defaultRadiusDp = 6f,
+                                            fallbackBg = Color(0xB3070A12),
+                                            tintColor = Color(0xB3070A12),
+                                            useBackdropCapture = false
+                                        )
                                 ) {
                                     Text(
                                         text = item.qualityTag.substringBefore(" "),
@@ -1189,19 +1263,24 @@ fun LiveSportsBroadcastRail(
                 val displayTitle = if (isArabic && !item.titleArabic.isNullOrBlank()) item.titleArabic else item.title
                 val subtitle = if (isArabic && !item.genresTextArabic.isNullOrBlank()) item.genresTextArabic else item.genresText
 
-                Card(
+                val liveShape = RoundedCornerShape(resolvedCornerDp(16f).dp)
+                Box(
                     modifier = Modifier
                         .width(248.dp)
                         .aspectRatio(16f / 9.2f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .border(1.dp, aura.borderSubtle, RoundedCornerShape(16.dp))
+                        .glassContainer(
+                            defaultRadiusDp = 16f,
+                            fallbackBg = Color(0xFF0A0E17),
+                            fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                            accentColor = Color(0xFFEF4444),
+                            useBackdropCapture = false
+                        )
+                        .clip(liveShape)
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onItemClick(item)
                         }
-                        .testTag("live_sport_card_${item.id}"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0A0E17))
+                        .testTag("live_sport_card_${item.id}")
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         Image(
@@ -1222,12 +1301,17 @@ fun LiveSportsBroadcastRail(
                         )
 
                         // Top-start LIVE badge
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0xE6DC2626),
+                        Box(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .padding(10.dp)
+                                .glassContainer(
+                                    isCircle = true,
+                                    fallbackBg = Color(0xE6DC2626),
+                                    tintColor = Color(0xCCDC2626),
+                                    accentColor = Color(0xFFEF4444),
+                                    useBackdropCapture = false
+                                )
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -1252,12 +1336,17 @@ fun LiveSportsBroadcastRail(
                         }
 
                         // Quality tag
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = Color(0xB3070A12),
+                        Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(10.dp)
+                                .glassContainer(
+                                    defaultRadiusDp = 6f,
+                                    fallbackBg = Color(0xB3070A12),
+                                    tintColor = Color(0xB3070A12),
+                                    accentColor = Color(0xFF00F2FE),
+                                    useBackdropCapture = false
+                                )
                         ) {
                             Text(
                                 text = item.qualityTag,
@@ -1342,13 +1431,18 @@ fun StandardPosterRail(
                         }
                         .testTag("poster_card_${item.id}")
                 ) {
-                    Card(
+                    val posterRadius = resolvedCornerDp(14f)
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(0.68f)
-                            .border(1.dp, aura.borderSubtle, RoundedCornerShape(14.dp)),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = aura.surfaceCard)
+                            .glassContainer(
+                                defaultRadiusDp = 14f,
+                                fallbackBg = aura.surfaceCard,
+                                fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                                useBackdropCapture = false
+                            )
+                            .clip(RoundedCornerShape(posterRadius.dp))
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             Image(
@@ -1406,7 +1500,11 @@ fun LocalDeviceVideosHomeBanner(
     val aura = MaterialTheme.aura
     val haptic = LocalHapticFeedback.current
 
-    Surface(
+    GlassSurface(
+        defaultRadiusDp = 18f,
+        fallbackColor = aura.surfaceCard.copy(alpha = 0.88f),
+        fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+        accentColor = aura.accentCyan,
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 620.dp)
@@ -1416,10 +1514,7 @@ fun LocalDeviceVideosHomeBanner(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onOpenWatchTab()
             }
-            .testTag("home_local_library_banner"),
-        shape = RoundedCornerShape(18.dp),
-        color = aura.surfaceCard.copy(alpha = 0.88f),
-        border = BorderStroke(1.dp, aura.borderSubtle)
+            .testTag("home_local_library_banner")
     ) {
         Row(
             modifier = Modifier

@@ -109,7 +109,12 @@ import com.example.data.model.LocalDeviceVideo
 import com.example.data.model.MediaItem
 import com.example.data.model.MediaRepository
 import com.example.ui.theme.CairoFontFamily
+import com.example.ui.theme.GlassModalBottomSheet
+import com.example.ui.theme.GlassSurface
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
+import com.example.ui.theme.resolvedCornerDp
 import kotlin.math.absoluteValue
 
 enum class HomeCategoryFilter(val labelEn: String, val labelAr: String) {
@@ -247,17 +252,19 @@ fun HomeTopBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Compact Streak & Flame Pill (tap -> Roadmap, 1s long-press -> Vault)
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = aura.surfaceCard.copy(alpha = 0.9f),
-                border = BorderStroke(
-                    1.dp,
-                    if (isFrozen) aura.accentCyan.copy(alpha = 0.4f)
-                    else aura.accentFlame.copy(alpha = 0.45f)
-                ),
+            Box(
                 modifier = Modifier
                     .height(40.dp)
-                    .clip(RoundedCornerShape(50))
+                    .glassContainer(
+                        defaultRadiusDp = 50f,
+                        fallbackBg = aura.surfaceCard.copy(alpha = 0.9f),
+                        fallbackBorder = BorderStroke(
+                            1.dp,
+                            if (isFrozen) aura.accentCyan.copy(alpha = 0.4f)
+                            else aura.accentFlame.copy(alpha = 0.45f)
+                        ),
+                        accentColor = if (isFrozen) aura.accentCyan else aura.accentFlame
+                    )
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onTap = {
@@ -270,7 +277,8 @@ fun HomeTopBar(
                             }
                         )
                     }
-                    .testTag("home_streak_pill")
+                    .testTag("home_streak_pill"),
+                contentAlignment = Alignment.Center
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp),
@@ -316,12 +324,15 @@ fun HomeTopBar(
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .size(44.dp)
-                    .clip(CircleShape)
-                    .background(if (isSearchOpen) aura.accentCyanSoft else aura.surfaceCard.copy(alpha = 0.9f))
-                    .border(
-                        1.dp,
-                        if (isSearchOpen) aura.accentCyan.copy(alpha = 0.6f) else aura.borderSubtle,
-                        CircleShape
+                    .glassContainer(
+                        isCircle = true,
+                        fallbackBg = if (isSearchOpen) aura.accentCyanSoft else aura.surfaceCard.copy(alpha = 0.9f),
+                        fallbackBorder = BorderStroke(
+                            1.dp,
+                            if (isSearchOpen) aura.accentCyan.copy(alpha = 0.6f) else aura.borderSubtle
+                        ),
+                        tintColor = if (isSearchOpen) aura.accentCyan.copy(alpha = 0.20f) else null,
+                        accentColor = aura.accentCyan
                     )
                     .testTag("home_search_toggle")
             ) {
@@ -762,18 +773,22 @@ fun HomeFilterChipsRow(
                 label = "chip_text"
             )
 
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = bgColor,
-                border = BorderStroke(1.dp, borderColor),
+            Box(
                 modifier = Modifier
                     .height(38.dp)
-                    .clip(RoundedCornerShape(50))
+                    .glassContainer(
+                        defaultRadiusDp = 50f,
+                        fallbackBg = bgColor,
+                        fallbackBorder = BorderStroke(1.dp, borderColor),
+                        tintColor = if (isSelected) aura.accentCyan.copy(alpha = 0.22f) else null,
+                        accentColor = aura.accentCyan
+                    )
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSelectFilter(filter)
                     }
-                    .testTag("home_chip_${filter.name.lowercase()}")
+                    .testTag("home_chip_${filter.name.lowercase()}"),
+                contentAlignment = Alignment.Center
             ) {
                 Box(
                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -1254,10 +1269,11 @@ fun HomeOfflineLibraryRail(
             }
         } else {
             // Calm, minimal offline access card
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = aura.surfaceCard.copy(alpha = 0.9f),
-                border = BorderStroke(1.dp, aura.borderSubtle),
+            GlassSurface(
+                defaultRadiusDp = 20f,
+                fallbackColor = aura.surfaceCard.copy(alpha = 0.9f),
+                fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                accentColor = aura.accentCyan,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
@@ -1392,10 +1408,11 @@ fun HomeDailyAuraBar(
     val goalTarget = if (showListen) "60:00" else "05:00"
     val accent = if (isGoalCompleted) aura.accentEmerald else aura.accentFlame
 
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = aura.surfaceCard.copy(alpha = 0.88f),
-        border = BorderStroke(1.dp, aura.borderSubtle),
+    GlassSurface(
+        defaultRadiusDp = 20f,
+        fallbackColor = aura.surfaceCard.copy(alpha = 0.88f),
+        fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+        accentColor = accent,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
@@ -1507,11 +1524,11 @@ fun HomeMediaDetailSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val displayTitle = if (isArabic && !mediaItem.titleArabic.isNullOrBlank()) mediaItem.titleArabic else mediaItem.title
 
-    ModalBottomSheet(
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = aura.dialogBg,
-        dragHandle = null,
+        accentColor = aura.accentCyan,
         modifier = Modifier.testTag("home_media_detail_sheet")
     ) {
         Column(
@@ -1670,13 +1687,15 @@ fun HomeMediaDetailSheet(
                         )
                     )
                     mediaItem.episodes.forEach { episode ->
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = aura.surfaceSubtle,
-                            border = BorderStroke(1.dp, aura.borderSubtle),
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .glassContainer(
+                                    defaultRadiusDp = 14f,
+                                    fallbackBg = aura.surfaceSubtle,
+                                    fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                                    accentColor = aura.accentCyan
+                                )
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     onDismiss()

@@ -63,8 +63,10 @@ import com.example.ui.components.formatCleanTitle
 import com.example.ui.components.resolveEarnedTitle
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
 import com.example.ui.theme.stableStatusBarsPadding
 import com.example.ui.viewmodel.StreakViewModel
 import com.example.ui.viewmodel.WatchViewModel
@@ -183,10 +185,11 @@ fun MySpaceScreen(
         if (isArabic) "تسجيل الدخول" else "Sign in"
     }
 
+    val glassConfig = LocalLiquidGlassConfig.current
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(aura.background)
+            .background(if (glassConfig.enabled) Color.Transparent else aura.background)
             .drawBehind {
                 drawCircle(
                     brush = Brush.radialGradient(
@@ -324,15 +327,17 @@ fun MySpaceScreen(
         }
 
         if (statusBanner != null) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = aura.dialogBg,
-                border = BorderStroke(1.dp, aura.borderSubtle),
-                shadowElevation = 8.dp,
+            Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .stableStatusBarsPadding()
                     .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .glassContainer(
+                        defaultRadiusDp = 14f,
+                        fallbackBg = aura.dialogBg,
+                        fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                        useBackdropCapture = true
+                    )
             ) {
                 Text(
                     text = statusBanner!!,

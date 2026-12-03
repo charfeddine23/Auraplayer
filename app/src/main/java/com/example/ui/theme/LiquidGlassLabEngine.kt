@@ -8,18 +8,41 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.blur
@@ -45,6 +68,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 
 /**
  * Real-time optical parameters connected directly to the AGSL RuntimeShader uniforms
@@ -384,17 +409,18 @@ fun Modifier.liquidGlassSurface(
  */
 @Composable
 fun LiquidGlassBackdropSurface(
-    config: LiquidGlassConfig,
+    config: LiquidGlassConfig = LocalLiquidGlassConfig.current,
     modifier: Modifier = Modifier,
     cornerRadiusDp: Float = config.cornerRadiusDp,
     isCircle: Boolean = false,
     tintColor: Color? = null,
     accentColor: Color? = null,
+    useBackdropCapture: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     val aura = MaterialTheme.aura
     val density = LocalDensity.current
-    val backdropHolder = LocalLiquidGlassBackdrop.current
+    val backdropHolder = if (useBackdropCapture) LocalLiquidGlassBackdrop.current else null
 
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
     var posInRoot by remember { mutableStateOf(Offset.Zero) }
@@ -549,3 +575,303 @@ fun applyLiquidGlassToPalette(
         borderBrushEnd = base.accentCyan.copy(alpha = (0.16f + glow * 0.58f).coerceIn(0.14f, 0.76f))
     )
 }
+
+/**
+ * Resolves a rounded corner radius clamped smoothly to the user's Liquid Glass Lab Corner Radius
+ * slider when Liquid Glass is active, or returns [defaultDp] otherwise.
+ */
+fun LiquidGlassConfig.resolvedCornerDp(
+    defaultDp: Float,
+    minDp: Float = 10f,
+    maxDp: Float = 36f
+): Float = if (enabled) cornerRadiusDp.coerceIn(minDp, maxDp) else defaultDp
+
+@Composable
+fun resolvedCornerDp(
+    defaultDp: Float,
+    minDp: Float = 10f,
+    maxDp: Float = 36f
+): Float = LocalLiquidGlassConfig.current.resolvedCornerDp(defaultDp, minDp, maxDp)
+
+/**
+ * Convenience composable for panels/cards/chips/banners that automatically upgrades to a crisp
+ * AGSL-tuned glass container whenever Liquid Glass Lab is enabled globally, while preserving normal
+ * styling when off.
+ */
+@Composable
+fun GlassSurface(
+    modifier: Modifier = Modifier,
+    defaultRadiusDp: Float = 18f,
+    minGlassRadiusDp: Float = 10f,
+    maxGlassRadiusDp: Float = 32f,
+    fallbackColor: Color = MaterialTheme.aura.surfaceCard,
+    fallbackBorder: BorderStroke? = BorderStroke(0.8.dp, MaterialTheme.aura.borderSubtle),
+    tonalElevation: Dp = 0.dp,
+    useAgslBackdrop: Boolean = false,
+    useBackdropCapture: Boolean = useAgslBackdrop,
+    tintColor: Color? = null,
+    accentColor: Color? = null,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val glassConfig = LocalLiquidGlassConfig.current
+    val radiusDp = glassConfig.resolvedCornerDp(defaultRadiusDp, minGlassRadiusDp, maxGlassRadiusDp)
+    val shape = RoundedCornerShape(radiusDp.dp)
+    val effectiveAgsl = useAgslBackdrop || useBackdropCapture
+
+    if (glassConfig.enabled && effectiveAgsl) {
+        LiquidGlassBackdropSurface(
+            config = glassConfig,
+            cornerRadiusDp = radiusDp,
+            tintColor = tintColor,
+            accentColor = accentColor,
+            useBackdropCapture = useBackdropCapture,
+            modifier = modifier
+        ) {
+            content()
+        }
+    } else if (glassConfig.enabled) {
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .liquidGlassSurface(
+                    config = glassConfig,
+                    cornerRadiusDp = radiusDp,
+                    tintColor = tintColor,
+                    accentColor = accentColor,
+                    useBackdropCapture = false
+                )
+        ) {
+            content()
+        }
+    } else {
+        androidx.compose.material3.Surface(
+            shape = shape,
+            color = fallbackColor,
+            border = fallbackBorder,
+            tonalElevation = tonalElevation,
+            modifier = modifier
+        ) {
+            Box(content = content)
+        }
+    }
+}
+
+/**
+ * Modifier that upgrades any container, card, chip, or circular icon button to true Liquid Glass
+ * when Liquid Glass Lab is active, or falls back cleanly to [fallbackBg] and [fallbackBorder] when off.
+ */
+fun Modifier.glassContainer(
+    defaultRadiusDp: Float = 18f,
+    isCircle: Boolean = false,
+    fallbackBg: Color = Color.Unspecified,
+    fallbackBorder: BorderStroke? = null,
+    tintColor: Color? = null,
+    accentColor: Color? = null,
+    useBackdropCapture: Boolean = false
+): Modifier = composed {
+    val glassConfig = LocalLiquidGlassConfig.current
+    val aura = MaterialTheme.aura
+    if (glassConfig.enabled) {
+        val r = glassConfig.resolvedCornerDp(defaultRadiusDp)
+        this.liquidGlassSurface(
+            config = glassConfig,
+            cornerRadiusDp = r,
+            tintColor = tintColor,
+            accentColor = accentColor,
+            isCircle = isCircle,
+            useBackdropCapture = useBackdropCapture
+        )
+    } else {
+        val shape: Shape = if (isCircle) CircleShape else RoundedCornerShape(defaultRadiusDp.dp)
+        val bg = if (fallbackBg == Color.Unspecified) aura.surfaceCard else fallbackBg
+        this
+            .clip(shape)
+            .background(bg, shape)
+            .then(if (fallbackBorder != null) Modifier.border(fallbackBorder, shape) else Modifier)
+    }
+}
+
+/**
+ * Drop-in AlertDialog replacement that renders inside an AGSL LiquidGlassBackdropSurface
+ * whenever Liquid Glass Lab is active, and falls back to standard Material3 AlertDialog when off.
+ */
+@Composable
+fun GlassAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    icon: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    containerColor: Color = MaterialTheme.aura.dialogBg,
+    accentColor: Color? = null,
+    properties: DialogProperties = DialogProperties()
+) {
+    val glassConfig = LocalLiquidGlassConfig.current
+    val aura = MaterialTheme.aura
+    if (!glassConfig.enabled) {
+        AlertDialog(
+            onDismissRequest = onDismissRequest,
+            confirmButton = confirmButton,
+            modifier = modifier,
+            dismissButton = dismissButton,
+            icon = icon,
+            title = title,
+            text = text,
+            containerColor = containerColor,
+            properties = properties
+        )
+        return
+    }
+
+    val radiusDp = glassConfig.resolvedCornerDp(28f, minDp = 16f, maxDp = 40f)
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = properties
+    ) {
+        CompositionLocalProvider(LocalLiquidGlassBackdrop provides null) {
+            LiquidGlassBackdropSurface(
+                config = glassConfig,
+                cornerRadiusDp = radiusDp,
+                accentColor = accentColor ?: aura.accentCyan,
+                modifier = modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 420.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 22.dp, vertical = 20.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (icon != null) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            icon()
+                        }
+                    }
+                    if (title != null) {
+                        ProvideTextStyle(
+                            value = MaterialTheme.typography.headlineSmall.copy(
+                                color = aura.textPrimary
+                            )
+                        ) {
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                title()
+                            }
+                        }
+                    }
+                    if (text != null) {
+                        ProvideTextStyle(
+                            value = MaterialTheme.typography.bodyMedium.copy(
+                                color = aura.textSecondary
+                            )
+                        ) {
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                text()
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (dismissButton != null) {
+                            dismissButton()
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        confirmButton()
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Drop-in ModalBottomSheet replacement that renders sheet contents inside a real AGSL
+ * LiquidGlassBackdropSurface whenever Liquid Glass Lab is enabled globally.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GlassModalBottomSheet(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    containerColor: Color = MaterialTheme.aura.dialogBg,
+    contentColor: Color = MaterialTheme.aura.textPrimary,
+    accentColor: Color? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val glassConfig = LocalLiquidGlassConfig.current
+    val aura = MaterialTheme.aura
+    if (!glassConfig.enabled) {
+        ModalBottomSheet(
+            onDismissRequest = onDismissRequest,
+            sheetState = sheetState,
+            containerColor = containerColor,
+            contentColor = contentColor,
+            modifier = modifier,
+            content = content
+        )
+        return
+    }
+
+    val radiusDp = glassConfig.resolvedCornerDp(28f, minDp = 16f, maxDp = 40f)
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = sheetState,
+        containerColor = Color.Transparent,
+        contentColor = contentColor,
+        tonalElevation = 0.dp,
+        dragHandle = null,
+        scrimColor = Color.Black.copy(alpha = 0.45f),
+        modifier = modifier
+    ) {
+        CompositionLocalProvider(
+            LocalLiquidGlassBackdrop provides null,
+            LocalContentColor provides contentColor
+        ) {
+            LiquidGlassBackdropSurface(
+                config = glassConfig,
+                cornerRadiusDp = radiusDp,
+                accentColor = accentColor ?: aura.accentCyan,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
+                    .padding(bottom = 10.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp, bottom = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(38.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.48f))
+                        )
+                    }
+                    content()
+                }
+            }
+        }
+    }
+}
+
+

@@ -7,7 +7,9 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -16,6 +18,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +45,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -160,9 +164,9 @@ fun SystemSettingsScreen(
 
     var isMultiThemeEngineOpen by remember { mutableStateOf(false) }
     var isLiquidGlassLabOpen by remember { mutableStateOf(false) }
-    var showDirectOpticsSheet by remember { mutableStateOf(false) }
     var activeSheet by remember { mutableStateOf<ActiveSettingsSheet?>(null) }
     var searchQuery by remember { mutableStateOf("") }
+    val settingsListState = rememberLazyListState()
 
     // Persisted Preferences States
     var currentRgbAccent by remember { mutableStateOf(streakViewModel.getRgbAccentColor()) }
@@ -268,7 +272,6 @@ fun SystemSettingsScreen(
 
     BackHandler {
         when {
-            showDirectOpticsSheet -> showDirectOpticsSheet = false
             isLiquidGlassLabOpen -> isLiquidGlassLabOpen = false
             showChangeVaultPinDialog -> showChangeVaultPinDialog = false
             showVaultAuthDialog -> showVaultAuthDialog = false
@@ -420,44 +423,78 @@ fun SystemSettingsScreen(
         if (glassConfig.enabled) {
             AuraAtmosphericLayer()
         }
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 640.dp)
-                .align(Alignment.TopCenter)
-                .stableStatusBarsPadding()
-                .windowInsetsPadding(WindowInsets.navigationBars),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 66.dp,
-                bottom = 36.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // 1. Large "Settings" Header + Search Bar
-            item(key = "settings_header_search") {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text(
-                        text = if (isArabic) "الإعدادات" else "Settings",
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            color = aura.textPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 34.sp,
-                            letterSpacing = (-0.5).sp
-                        ),
-                        modifier = Modifier.padding(horizontal = 2.dp)
-                    )
-
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = searchFieldBg,
-                        border = BorderStroke(0.6.dp, cardBorder),
+        val settingsDir = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+        AnimatedContent(
+            targetState = activeSheet,
+            transitionSpec = {
+                if (targetState != null) {
+                    (slideInHorizontally(
+                        animationSpec = tween(260, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+                        initialOffsetX = { it * settingsDir }
+                    ) + fadeIn(tween(180))) togetherWith (slideOutHorizontally(
+                        animationSpec = tween(220),
+                        targetOffsetX = { (-it * 0.25f * settingsDir).toInt() }
+                    ) + fadeOut(tween(160)))
+                } else {
+                    (slideInHorizontally(
+                        animationSpec = tween(260, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+                        initialOffsetX = { (-it * 0.25f * settingsDir).toInt() }
+                    ) + fadeIn(tween(180))) togetherWith (slideOutHorizontally(
+                        animationSpec = tween(220),
+                        targetOffsetX = { it * settingsDir }
+                    ) + fadeOut(tween(160)))
+                } using SizeTransform(clip = false)
+            },
+            label = "settings_page_navigation",
+            modifier = Modifier.fillMaxSize()
+        ) { currentPage ->
+            if (currentPage == null) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        state = settingsListState,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("settings_search_bar")
+                            .fillMaxSize()
+                            .widthIn(max = 640.dp)
+                            .align(Alignment.TopCenter)
+                            .stableStatusBarsPadding()
+                            .windowInsetsPadding(WindowInsets.navigationBars),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 66.dp,
+                            bottom = 36.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
+                        // 1. Large "Settings" Header + Search Bar
+                        item(key = "settings_header_search") {
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Text(
+                                    text = if (isArabic) "الإعدادات" else "Settings",
+                                    style = MaterialTheme.typography.headlineLarge.copy(
+                                        color = aura.textPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 34.sp,
+                                        letterSpacing = (-0.5).sp
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 2.dp)
+                                )
+
+                                val searchShapeRadius = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(12f, 24f) else 16f
+                                Surface(
+                                    shape = RoundedCornerShape(searchShapeRadius.dp),
+                                    color = if (glassConfig.enabled) Color.Transparent else searchFieldBg,
+                                    border = if (glassConfig.enabled) null else BorderStroke(0.6.dp, cardBorder),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp)
+                                        .liquidGlassSurface(
+                                            config = glassConfig,
+                                            cornerRadiusDp = searchShapeRadius,
+                                            useBackdropCapture = false
+                                        )
+                                        .testTag("settings_search_bar")
+                                ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -921,123 +958,131 @@ fun SystemSettingsScreen(
             }
         }
 
-        // Pinned Floating Circular Back Button (matches top-left circle in both screenshots)
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .stableStatusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-        ) {
-            IconButton(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onBack()
-                },
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(backButtonBg)
-                    .border(0.8.dp, cardBorder, CircleShape)
-                    .testTag("system_settings_back_button")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                    contentDescription = if (isArabic) "رجوع" else "Back",
-                    tint = aura.textPrimary,
-                    modifier = Modifier.size(26.dp)
+                    // Pinned Floating Circular Back Button for Main Settings Page
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .stableStatusBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onBack()
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .liquidGlassSurface(
+                                    config = glassConfig,
+                                    isCircle = true,
+                                    useBackdropCapture = false
+                                )
+                                .then(
+                                    if (!glassConfig.enabled) {
+                                        Modifier
+                                            .background(backButtonBg)
+                                            .border(0.8.dp, cardBorder, CircleShape)
+                                    } else Modifier
+                                )
+                                .testTag("system_settings_back_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                contentDescription = if (isArabic) "رجوع" else "Back",
+                                tint = aura.textPrimary,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
+                }
+            } else {
+                SettingsDetailPageScreen(
+                    activeSheet = currentPage,
+                    onBack = { activeSheet = null },
+                    isArabic = isArabic,
+                    haptic = haptic,
+                    streakViewModel = streakViewModel,
+                    listenManager = listenManager,
+                    currentThemeMode = currentThemeMode,
+                    onThemeModeChange = onThemeModeChange,
+                    currentLanguage = currentLanguage,
+                    onLanguageChange = onLanguageChange,
+                    isPremiumActivated = isPremiumActivated,
+                    currentRgbAccent = currentRgbAccent,
+                    onRgbAccentChange = {
+                        currentRgbAccent = it
+                        streakViewModel.saveRgbAccentColor(it)
+                    },
+                    isOledBlackMode = isOledBlackMode,
+                    onOledBlackChange = {
+                        isOledBlackMode = it
+                        streakViewModel.saveOledBlackEnabled(it)
+                    },
+                    isFullScreenMode = isFullScreenMode,
+                    isAutoResumeEnabled = isAutoResumeEnabled,
+                    onAutoResumeChange = {
+                        isAutoResumeEnabled = it
+                        streakViewModel.saveAutoResume(it)
+                    },
+                    defaultPlaybackSpeed = defaultPlaybackSpeed,
+                    onDefaultSpeedChange = {
+                        defaultPlaybackSpeed = it
+                        streakViewModel.saveDefaultSpeed(it)
+                    },
+                    selectedCustomThemeIndex = selectedCustomThemeIndex,
+                    onSelectedCustomThemeIndexChange = {
+                        selectedCustomThemeIndex = it
+                        streakViewModel.saveSelectedThemePresetIndex(it)
+                    },
+                    eyeProtectionEnabled = eyeProtectionEnabled,
+                    onEyeProtectionChange = {
+                        eyeProtectionEnabled = it
+                        streakViewModel.setEyeProtectionEnabled(it)
+                    },
+                    backgroundPlayEnabled = backgroundPlayEnabled,
+                    onBackgroundPlayChange = {
+                        backgroundPlayEnabled = it
+                        streakViewModel.setBackgroundPlayEnabled(it)
+                    },
+                    pipModeEnabled = pipModeEnabled,
+                    onPipModeChange = {
+                        pipModeEnabled = it
+                        streakViewModel.setPipModeEnabled(it)
+                    },
+                    isVaultUnlocked = isVaultUnlocked,
+                    hasCustomVaultPin = hasCustomVaultPin,
+                    onOpenVaultAuth = {
+                        vaultPinInput = ""
+                        vaultPinError = null
+                        showVaultAuthDialog = true
+                    },
+                    onLockVault = {
+                        isVaultUnlocked = false
+                        feedbackMessage = if (isArabic) "تم قفل الخزنة" else "Vault locked"
+                    },
+                    onOpenChangeVaultPin = {
+                        newVaultPinInput = ""
+                        vaultPinError = null
+                        showChangeVaultPinDialog = true
+                    },
+                    onOpenPremiumDialog = {
+                        premiumCodeInput = ""
+                        premiumCodeError = null
+                        showPremiumDialog = true
+                    },
+                    onOpenMultiThemeEngine = { isMultiThemeEngineOpen = true },
+                    onExportBackup = { exportBackupLauncher.launch("aura_pulse_backup.json") },
+                    onRestoreBackup = { restoreBackupLauncher.launch(arrayOf("application/json", "text/plain")) },
+                    onCheckForUpdates = onCheckForUpdates,
+                    isCheckingForUpdates = isCheckingForUpdates,
+                    onOpenStatistics = onOpenStatistics,
+                    onOpenRoadmap = onOpenRoadmap,
+                    onNavigateToListen = onNavigateToListen,
+                    onOpenLiquidGlassLab = { isLiquidGlassLabOpen = true },
+                    onFeedback = { feedbackMessage = it }
                 )
             }
-        }
-
-        // Active Settings Detail Bottom Sheet
-        val currentSheet = activeSheet
-        if (currentSheet != null) {
-            SettingsDetailSheetHost(
-                activeSheet = currentSheet,
-                onDismiss = { activeSheet = null },
-                isArabic = isArabic,
-                haptic = haptic,
-                streakViewModel = streakViewModel,
-                listenManager = listenManager,
-                currentThemeMode = currentThemeMode,
-                onThemeModeChange = onThemeModeChange,
-                currentLanguage = currentLanguage,
-                onLanguageChange = onLanguageChange,
-                isPremiumActivated = isPremiumActivated,
-                currentRgbAccent = currentRgbAccent,
-                onRgbAccentChange = {
-                    currentRgbAccent = it
-                    streakViewModel.saveRgbAccentColor(it)
-                },
-                isOledBlackMode = isOledBlackMode,
-                onOledBlackChange = {
-                    isOledBlackMode = it
-                    streakViewModel.saveOledBlackEnabled(it)
-                },
-                isFullScreenMode = isFullScreenMode,
-                isAutoResumeEnabled = isAutoResumeEnabled,
-                onAutoResumeChange = {
-                    isAutoResumeEnabled = it
-                    streakViewModel.saveAutoResume(it)
-                },
-                defaultPlaybackSpeed = defaultPlaybackSpeed,
-                onDefaultSpeedChange = {
-                    defaultPlaybackSpeed = it
-                    streakViewModel.saveDefaultSpeed(it)
-                },
-                selectedCustomThemeIndex = selectedCustomThemeIndex,
-                onSelectedCustomThemeIndexChange = {
-                    selectedCustomThemeIndex = it
-                    streakViewModel.saveSelectedThemePresetIndex(it)
-                },
-                eyeProtectionEnabled = eyeProtectionEnabled,
-                onEyeProtectionChange = {
-                    eyeProtectionEnabled = it
-                    streakViewModel.setEyeProtectionEnabled(it)
-                },
-                backgroundPlayEnabled = backgroundPlayEnabled,
-                onBackgroundPlayChange = {
-                    backgroundPlayEnabled = it
-                    streakViewModel.setBackgroundPlayEnabled(it)
-                },
-                pipModeEnabled = pipModeEnabled,
-                onPipModeChange = {
-                    pipModeEnabled = it
-                    streakViewModel.setPipModeEnabled(it)
-                },
-                isVaultUnlocked = isVaultUnlocked,
-                hasCustomVaultPin = hasCustomVaultPin,
-                onOpenVaultAuth = {
-                    vaultPinInput = ""
-                    vaultPinError = null
-                    showVaultAuthDialog = true
-                },
-                onLockVault = {
-                    isVaultUnlocked = false
-                    feedbackMessage = if (isArabic) "تم قفل الخزنة" else "Vault locked"
-                },
-                onOpenChangeVaultPin = {
-                    newVaultPinInput = ""
-                    vaultPinError = null
-                    showChangeVaultPinDialog = true
-                },
-                onOpenPremiumDialog = {
-                    premiumCodeInput = ""
-                    premiumCodeError = null
-                    showPremiumDialog = true
-                },
-                onOpenMultiThemeEngine = { isMultiThemeEngineOpen = true },
-                onExportBackup = { exportBackupLauncher.launch("aura_pulse_backup.json") },
-                onRestoreBackup = { restoreBackupLauncher.launch(arrayOf("application/json", "text/plain")) },
-                onCheckForUpdates = onCheckForUpdates,
-                isCheckingForUpdates = isCheckingForUpdates,
-                onOpenStatistics = onOpenStatistics,
-                onOpenRoadmap = onOpenRoadmap,
-                onNavigateToListen = onNavigateToListen,
-                onOpenLiquidGlassLab = { isLiquidGlassLabOpen = true },
-                onOpenOpticsControls = { showDirectOpticsSheet = true },
-                onFeedback = { feedbackMessage = it }
-            )
         }
 
         // Premium Activation Dialog
@@ -1137,11 +1182,17 @@ fun SystemSettingsScreen(
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(bottom = 24.dp)
         ) {
+            val pillRadius = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(12f, 24f) else 16f
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = if (aura.isDark) Color(0xFF1C1C20) else aura.dialogBg,
-                border = BorderStroke(0.8.dp, cardBorder),
-                shadowElevation = 10.dp
+                shape = RoundedCornerShape(pillRadius.dp),
+                color = if (glassConfig.enabled) Color.Transparent else if (aura.isDark) Color(0xFF1C1C20) else aura.dialogBg,
+                border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, cardBorder),
+                shadowElevation = if (glassConfig.enabled) 0.dp else 10.dp,
+                modifier = Modifier.liquidGlassSurface(
+                    config = glassConfig,
+                    cornerRadiusDp = pillRadius,
+                    useBackdropCapture = false
+                )
             ) {
                 Text(
                     text = feedbackMessage ?: "",
@@ -1157,7 +1208,6 @@ fun SystemSettingsScreen(
         }
 
         // Multi-Theme Engine Sub-Screen
-        val settingsDir = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
         AnimatedVisibility(
             visible = isMultiThemeEngineOpen,
             enter = slideInHorizontally(
@@ -1192,21 +1242,6 @@ fun SystemSettingsScreen(
                 streakViewModel = streakViewModel,
                 isArabic = isArabic,
                 onBack = { isLiquidGlassLabOpen = false }
-            )
-        }
-
-        if (showDirectOpticsSheet) {
-            OpticsAndShaderControlsSheet(
-                config = glassConfig,
-                isArabic = isArabic,
-                onConfigChange = { transform ->
-                    streakViewModel.updateLiquidGlassConfig(transform)
-                },
-                onResetDefaults = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    streakViewModel.resetLiquidGlassOpticsToDefaults()
-                },
-                onDismiss = { showDirectOpticsSheet = false }
             )
         }
     }

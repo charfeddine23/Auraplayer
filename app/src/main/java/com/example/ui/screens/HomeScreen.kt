@@ -76,12 +76,16 @@ import com.example.ui.components.HomeMimicCenterpieceEngine
 import com.example.ui.components.HomeSnowfallLayer
 import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.CairoFontFamily
+import com.example.ui.theme.GlassModalBottomSheet
+import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LiquidGlassBackdropSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.aura
 import com.example.ui.theme.auraCardBorderBrush
+import com.example.ui.theme.glassContainer
 import com.example.ui.theme.liquidGlassSurface
+import com.example.ui.theme.resolvedCornerDp
 import com.example.ui.theme.stableStatusBarsPadding
 import com.example.ui.viewmodel.StreakViewModel
 import java.util.Locale
@@ -335,15 +339,19 @@ fun HomeScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     val hasFlameShield = forgeState.flameShieldsCount > 0
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = if (hasFlameShield) aura.accentFlameSoft else aura.surfaceSubtle,
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (hasFlameShield) aura.accentFlame.copy(alpha = 0.55f) else aura.borderMuted
-                                        ),
+                                    val flamePillCorner = glassConfig.resolvedCornerDp(10f, minDp = 8f, maxDp = 16f)
+                                    Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .glassContainer(
+                                                defaultRadiusDp = flamePillCorner,
+                                                fallbackBg = if (hasFlameShield) aura.accentFlameSoft else aura.surfaceSubtle,
+                                                fallbackBorder = BorderStroke(
+                                                    1.dp,
+                                                    if (hasFlameShield) aura.accentFlame.copy(alpha = 0.55f) else aura.borderMuted
+                                                ),
+                                                tintColor = if (hasFlameShield) aura.accentFlame.copy(alpha = 0.14f) else null,
+                                                accentColor = if (hasFlameShield) aura.accentFlame else aura.accentCyan
+                                            )
                                             .clickable {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 onOpenFlameShieldLabs()
@@ -373,10 +381,14 @@ fun HomeScreen(
                                         }
                                     }
 
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = aura.accentCyanSoft,
-                                        border = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.35f))
+                                    Box(
+                                        modifier = Modifier.glassContainer(
+                                            defaultRadiusDp = flamePillCorner,
+                                            fallbackBg = aura.accentCyanSoft,
+                                            fallbackBorder = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.35f)),
+                                            tintColor = aura.accentCyan.copy(alpha = 0.14f),
+                                            accentColor = aura.accentCyan
+                                        )
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
@@ -463,10 +475,14 @@ fun HomeScreen(
 
                                     Spacer(modifier = Modifier.width(4.dp))
 
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = dailySoftBg,
-                                        border = BorderStroke(1.dp, dailyAccent.copy(alpha = 0.4f))
+                                    Box(
+                                        modifier = Modifier.glassContainer(
+                                            defaultRadiusDp = 8f,
+                                            fallbackBg = dailySoftBg,
+                                            fallbackBorder = BorderStroke(1.dp, dailyAccent.copy(alpha = 0.4f)),
+                                            tintColor = dailyAccent.copy(alpha = 0.14f),
+                                            accentColor = dailyAccent
+                                        )
                                     ) {
                                         Text(
                                             text = if (uiState.isGoalCompletedToday) {
@@ -694,10 +710,13 @@ fun HomeScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = aura.surfaceSubtle,
-                                        border = BorderStroke(1.dp, aura.borderSubtle)
+                                    Box(
+                                        modifier = Modifier.glassContainer(
+                                            defaultRadiusDp = 10f,
+                                            fallbackBg = aura.surfaceSubtle,
+                                            fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                                            accentColor = aura.accentCyan
+                                        )
                                     ) {
                                         Text(
                                             text = "LVL ${xpState.unlockedLevel}",
@@ -778,16 +797,16 @@ private fun DailyGoalBreakdownSheet(
     val listenSec = uiState.dailyListenSeconds % 60
     val statusAccent = if (uiState.isGoalCompletedToday) aura.accentEmerald else aura.accentFlame
 
-    ModalBottomSheet(
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = aura.dialogBg,
+        accentColor = statusAccent,
         modifier = Modifier.testTag("daily_goal_breakdown_sheet")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 26.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -879,10 +898,13 @@ private fun DailyGoalBreakdownSheet(
             )
 
             // Note banner
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = aura.surfaceSubtle,
-                border = BorderStroke(1.dp, aura.borderSubtle),
+            GlassSurface(
+                defaultRadiusDp = 14f,
+                minGlassRadiusDp = 10f,
+                maxGlassRadiusDp = 22f,
+                fallbackColor = aura.surfaceSubtle,
+                fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                accentColor = statusAccent,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
@@ -916,10 +938,14 @@ private fun DailyGoalConditionCard(
     bodyFont: androidx.compose.ui.text.font.FontFamily
 ) {
     val aura = MaterialTheme.aura
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = aura.surfaceCard,
-        border = BorderStroke(1.dp, if (isCompleted) aura.accentEmerald.copy(alpha = 0.55f) else aura.borderSubtle),
+    GlassSurface(
+        defaultRadiusDp = 16f,
+        minGlassRadiusDp = 12f,
+        maxGlassRadiusDp = 24f,
+        fallbackColor = aura.surfaceCard,
+        fallbackBorder = BorderStroke(1.dp, if (isCompleted) aura.accentEmerald.copy(alpha = 0.55f) else aura.borderSubtle),
+        tintColor = if (isCompleted) aura.accentEmerald.copy(alpha = 0.12f) else accentColor.copy(alpha = 0.08f),
+        accentColor = accentColor,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(

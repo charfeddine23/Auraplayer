@@ -422,6 +422,8 @@ fun BottomEdgeFadeInGlass(
     frostedSurfaceColor: Color = MaterialTheme.aura.surfaceElevated,
     isDark: Boolean = MaterialTheme.aura.isDark
 ) {
+    val glassEnabled = LocalLiquidGlassConfig.current.enabled
+    val alphaScale = if (glassEnabled) 0.42f else 1f
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -437,9 +439,9 @@ fun BottomEdgeFadeInGlass(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
                             0.0f to Color.Transparent,
-                            0.46f to frostedSurfaceColor.copy(alpha = if (isDark) 0.16f else 0.22f),
-                            0.78f to baseBackgroundColor.copy(alpha = if (isDark) 0.44f else 0.52f),
-                            1.0f to baseBackgroundColor.copy(alpha = if (isDark) 0.72f else 0.80f)
+                            0.46f to frostedSurfaceColor.copy(alpha = (if (isDark) 0.16f else 0.22f) * alphaScale),
+                            0.78f to baseBackgroundColor.copy(alpha = (if (isDark) 0.44f else 0.52f) * alphaScale),
+                            1.0f to baseBackgroundColor.copy(alpha = (if (isDark) 0.72f else 0.80f) * alphaScale)
                         )
                     )
                 )
@@ -453,10 +455,10 @@ fun BottomEdgeFadeInGlass(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
                             0.0f to Color.Transparent,
-                            0.40f to baseBackgroundColor.copy(alpha = 0.10f),
-                            0.70f to baseBackgroundColor.copy(alpha = 0.36f),
-                            0.90f to baseBackgroundColor.copy(alpha = 0.62f),
-                            1.0f to baseBackgroundColor.copy(alpha = 0.80f)
+                            0.40f to baseBackgroundColor.copy(alpha = 0.10f * alphaScale),
+                            0.70f to baseBackgroundColor.copy(alpha = 0.36f * alphaScale),
+                            0.90f to baseBackgroundColor.copy(alpha = 0.62f * alphaScale),
+                            1.0f to baseBackgroundColor.copy(alpha = 0.80f * alphaScale)
                         )
                     )
                 )

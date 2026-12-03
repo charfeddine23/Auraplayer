@@ -109,6 +109,11 @@ import com.example.data.preferences.UserAudioPlaylist
 import com.example.data.util.LocalMediaScanner
 import com.example.media.TrackLyricsResult
 import com.example.ui.theme.aura
+import com.example.ui.theme.GlassAlertDialog
+import com.example.ui.theme.GlassModalBottomSheet
+import com.example.ui.theme.GlassSurface
+import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.glassContainer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -140,7 +145,7 @@ internal fun LibraryTrackCollectionSheet(
         LibraryCollectionSheetType.FAVORITES -> if (isArabic) "الأغاني المعجب بها" else "Liked Songs"
     }
 
-    ModalBottomSheet(
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = sheetBg,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -177,10 +182,13 @@ internal fun LibraryTrackCollectionSheet(
             Spacer(modifier = Modifier.height(14.dp))
 
             if (tracks.isEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = aura.surfaceSubtle,
-                    modifier = Modifier.fillMaxWidth()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glassContainer(
+                            defaultRadiusDp = 16f,
+                            fallbackBg = aura.surfaceSubtle
+                        )
                 ) {
                     Column(
                         modifier = Modifier.padding(24.dp),
@@ -215,16 +223,19 @@ internal fun LibraryTrackCollectionSheet(
                     itemsIndexed(tracks, key = { idx, t -> "${t.id}_$idx" }) { _, track ->
                         val isCurrent = track.id == currentTrackId
                         val isSaved = downloadedIds.contains(track.id)
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isCurrent) aura.accentCyanSoft else aura.surfaceCard,
-                            border = BorderStroke(
-                                0.8.dp,
-                                if (isCurrent) aura.accentCyan else aura.borderSubtle
-                            ),
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .glassContainer(
+                                    defaultRadiusDp = 14f,
+                                    fallbackBg = if (isCurrent) aura.accentCyanSoft else aura.surfaceCard,
+                                    fallbackBorder = BorderStroke(
+                                        0.8.dp,
+                                        if (isCurrent) aura.accentCyan else aura.borderSubtle
+                                    ),
+                                    tintColor = if (isCurrent) aura.accentCyan else null,
+                                    accentColor = if (isCurrent) aura.accentCyan else null
+                                )
                                 .clickable { onPlayTrack(track) }
                         ) {
                             Row(
@@ -315,7 +326,7 @@ internal fun LibraryProfileAndStudioSheet(
     onScanDeviceMusic: () -> Unit
 ) {
     val aura = MaterialTheme.aura
-    ModalBottomSheet(
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = aura.dialogBg,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -396,13 +407,14 @@ private fun StudioActionTile(
     onClick: () -> Unit
 ) {
     val aura = MaterialTheme.aura
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = aura.surfaceCard,
-        border = BorderStroke(0.7.dp, aura.borderSubtle),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .glassContainer(
+                defaultRadiusDp = 14f,
+                fallbackBg = aura.surfaceCard,
+                fallbackBorder = BorderStroke(0.7.dp, aura.borderSubtle)
+            )
             .clickable(onClick = onClick)
     ) {
         Row(
@@ -458,7 +470,7 @@ internal fun CreateAudioPlaylistDialog(
         }
     }
 
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = aura.dialogBg,
         title = {
@@ -567,7 +579,7 @@ internal fun UserPlaylistDetailSheet(
     onDeletePlaylist: () -> Unit
 ) {
     val aura = MaterialTheme.aura
-    ModalBottomSheet(
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = aura.dialogBg,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -617,13 +629,14 @@ internal fun UserPlaylistDetailSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     itemsIndexed(tracks) { _, track ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = aura.surfaceCard,
-                            border = BorderStroke(0.6.dp, aura.borderSubtle),
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .glassContainer(
+                                    defaultRadiusDp = 12f,
+                                    fallbackBg = aura.surfaceCard,
+                                    fallbackBorder = BorderStroke(0.6.dp, aura.borderSubtle)
+                                )
                                 .clickable { onPlayTrack(track) }
                         ) {
                             Row(
@@ -673,7 +686,7 @@ internal fun PlayQueueBottomSheet(
     onSelectTrackIndex: (Int) -> Unit
 ) {
     val aura = MaterialTheme.aura
-    ModalBottomSheet(
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = aura.dialogBg,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -700,14 +713,17 @@ internal fun PlayQueueBottomSheet(
             ) {
                 itemsIndexed(playlist) { index, track ->
                     val isCurrent = index == currentTrackIndex
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isCurrent) aura.accentCyanSoft else aura.surfaceSubtle,
-                        border = BorderStroke(1.dp, if (isCurrent) aura.accentCyan else aura.borderMuted),
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .glassContainer(
+                                defaultRadiusDp = 12f,
+                                fallbackBg = if (isCurrent) aura.accentCyanSoft else aura.surfaceSubtle,
+                                fallbackBorder = BorderStroke(1.dp, if (isCurrent) aura.accentCyan else aura.borderMuted),
+                                tintColor = if (isCurrent) aura.accentCyan else null,
+                                accentColor = if (isCurrent) aura.accentCyan else null
+                            )
                             .clickable { onSelectTrackIndex(index) }
                     ) {
                         Row(
@@ -786,7 +802,7 @@ internal fun LyricsSearchBottomSheet(
         }
     }
 
-    ModalBottomSheet(
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = aura.dialogBg,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -900,10 +916,13 @@ internal fun LyricsSearchBottomSheet(
                 }
 
                 results.isEmpty() && hasSearchedOnce -> {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = aura.surfaceSubtle,
-                        modifier = Modifier.fillMaxWidth()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassContainer(
+                                defaultRadiusDp = 14f,
+                                fallbackBg = aura.surfaceSubtle
+                            )
                     ) {
                         Column(
                             modifier = Modifier.padding(22.dp),
@@ -935,13 +954,14 @@ internal fun LyricsSearchBottomSheet(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         itemsIndexed(results) { _, item ->
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = aura.surfaceCard,
-                                border = BorderStroke(0.8.dp, aura.borderSubtle),
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .glassContainer(
+                                        defaultRadiusDp = 14f,
+                                        fallbackBg = aura.surfaceCard,
+                                        fallbackBorder = BorderStroke(0.8.dp, aura.borderSubtle)
+                                    )
                                     .clickable {
                                         onApplyResult(item)
                                         onDismiss()
@@ -977,12 +997,15 @@ internal fun LyricsSearchBottomSheet(
                                             )
                                         }
                                         Spacer(modifier = Modifier.width(8.dp))
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = if (item.isTimeSynced) aura.accentCyanSoft else aura.surfaceSubtle,
-                                            border = BorderStroke(
-                                                0.8.dp,
-                                                if (item.isTimeSynced) aura.accentCyan else aura.borderMuted
+                                        Box(
+                                            modifier = Modifier.glassContainer(
+                                                defaultRadiusDp = 8f,
+                                                fallbackBg = if (item.isTimeSynced) aura.accentCyanSoft else aura.surfaceSubtle,
+                                                fallbackBorder = BorderStroke(
+                                                    0.8.dp,
+                                                    if (item.isTimeSynced) aura.accentCyan else aura.borderMuted
+                                                ),
+                                                tintColor = if (item.isTimeSynced) aura.accentCyan else null
                                             )
                                         ) {
                                             Text(
@@ -1062,7 +1085,7 @@ internal fun SongOptionsBottomSheet(
         }
     }
 
-    ModalBottomSheet(
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = aura.dialogBg,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -1255,7 +1278,7 @@ internal fun SleepTimerBottomSheet(
 ) {
     val aura = MaterialTheme.aura
     val haptic = LocalHapticFeedback.current
-    ModalBottomSheet(
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = aura.dialogBg,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -1302,14 +1325,17 @@ internal fun SleepTimerBottomSheet(
 
             timerOptions.forEach { (minutes, label) ->
                 val isSelected = (minutes == sleepTimerMinutes && (minutes != 0 || sleepTimerRemainingSeconds == 0))
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isSelected) aura.accentGoldBg else aura.surfaceSubtle,
-                    border = BorderStroke(1.dp, if (isSelected) aura.accentGold else aura.borderMuted),
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .glassContainer(
+                            defaultRadiusDp = 12f,
+                            fallbackBg = if (isSelected) aura.accentGoldBg else aura.surfaceSubtle,
+                            fallbackBorder = BorderStroke(1.dp, if (isSelected) aura.accentGold else aura.borderMuted),
+                            tintColor = if (isSelected) aura.accentGold else null,
+                            accentColor = if (isSelected) aura.accentGold else null
+                        )
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSelectMinutes(minutes, label)
@@ -1362,7 +1388,7 @@ internal fun EqualizerBottomSheet(
 ) {
     val aura = MaterialTheme.aura
     val haptic = LocalHapticFeedback.current
-    ModalBottomSheet(
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = aura.dialogBg,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -1407,17 +1433,20 @@ internal fun EqualizerBottomSheet(
                 val presets = listOf("Bass Boost", "Vocal", "Flat", "Electronic")
                 presets.forEach { preset ->
                     val isSelected = selectedPreset == preset
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isSelected) aura.accentCyanSoft else aura.surfaceSubtle,
-                        border = BorderStroke(1.dp, if (isSelected) aura.accentCyan else aura.borderMuted),
+                    Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .glassContainer(
+                                defaultRadiusDp = 10f,
+                                fallbackBg = if (isSelected) aura.accentCyanSoft else aura.surfaceSubtle,
+                                fallbackBorder = BorderStroke(1.dp, if (isSelected) aura.accentCyan else aura.borderMuted),
+                                tintColor = if (isSelected) aura.accentCyan else null
+                            )
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSelectPreset(preset)
-                            }
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = preset,
@@ -1596,10 +1625,13 @@ internal fun EqualizerBottomSheet(
                                 fontWeight = FontWeight.SemiBold
                             )
                         )
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = aura.accentCyanSoft,
-                            border = BorderStroke(0.8.dp, aura.accentCyan.copy(alpha = 0.55f))
+                        Box(
+                            modifier = Modifier.glassContainer(
+                                defaultRadiusDp = 8f,
+                                fallbackBg = aura.accentCyanSoft,
+                                fallbackBorder = BorderStroke(0.8.dp, aura.accentCyan.copy(alpha = 0.55f)),
+                                tintColor = aura.accentCyan
+                            )
                         ) {
                             Text(
                                 text = if (isArabic) "$crossfadeDurationSeconds ثانية" else "${crossfadeDurationSeconds}s",
@@ -1742,7 +1774,7 @@ internal fun EditSongMetadataSheet(
         }
     }
 
-    ModalBottomSheet(
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = aura.dialogBg,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -2057,7 +2089,7 @@ internal fun FilteredTracksCollectionSheet(
     onToggleDownload: (LocalAudioTrack) -> Unit
 ) {
     val aura = MaterialTheme.aura
-    ModalBottomSheet(
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = aura.dialogBg,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -2102,16 +2134,19 @@ internal fun FilteredTracksCollectionSheet(
                     itemsIndexed(tracks, key = { idx, t -> "${t.id}_$idx" }) { _, track ->
                         val isCurrent = track.id == currentTrackId
                         val isSaved = downloadedIds.contains(track.id)
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isCurrent) aura.accentCyanSoft else aura.surfaceCard,
-                            border = BorderStroke(
-                                0.8.dp,
-                                if (isCurrent) aura.accentCyan else aura.borderSubtle
-                            ),
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .glassContainer(
+                                    defaultRadiusDp = 14f,
+                                    fallbackBg = if (isCurrent) aura.accentCyanSoft else aura.surfaceCard,
+                                    fallbackBorder = BorderStroke(
+                                        0.8.dp,
+                                        if (isCurrent) aura.accentCyan else aura.borderSubtle
+                                    ),
+                                    tintColor = if (isCurrent) aura.accentCyan else null,
+                                    accentColor = if (isCurrent) aura.accentCyan else null
+                                )
                                 .clickable { onPlayTrack(track) }
                         ) {
                             Row(
@@ -2198,7 +2233,7 @@ internal fun AddTrackToPlaylistSheet(
     onCreateNewPlaylist: () -> Unit
 ) {
     val aura = MaterialTheme.aura
-    ModalBottomSheet(
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = aura.dialogBg,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -2225,13 +2260,16 @@ internal fun AddTrackToPlaylistSheet(
             )
             Spacer(modifier = Modifier.height(14.dp))
 
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = aura.accentCyanSoft,
-                border = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.45f)),
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .glassContainer(
+                        defaultRadiusDp = 14f,
+                        fallbackBg = aura.accentCyanSoft,
+                        fallbackBorder = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.45f)),
+                        tintColor = aura.accentCyan,
+                        accentColor = aura.accentCyan
+                    )
                     .clickable {
                         onDismiss()
                         onCreateNewPlaylist()
@@ -2267,13 +2305,14 @@ internal fun AddTrackToPlaylistSheet(
                 ) {
                     itemsIndexed(playlists, key = { _, p -> p.id }) { _, pl ->
                         val alreadyIn = pl.trackIds.contains(track.id)
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = aura.surfaceCard,
-                            border = BorderStroke(0.7.dp, aura.borderSubtle),
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .glassContainer(
+                                    defaultRadiusDp = 12f,
+                                    fallbackBg = aura.surfaceCard,
+                                    fallbackBorder = BorderStroke(0.7.dp, aura.borderSubtle)
+                                )
                                 .clickable {
                                     onSelectPlaylist(pl)
                                     onDismiss()
@@ -2341,7 +2380,7 @@ internal fun SongInfoDetailsDialog(
     val secs = track.durationSeconds % 60
     val formattedDur = String.format(Locale.US, "%d:%02d", mins, secs)
 
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = aura.dialogBg,
         title = {

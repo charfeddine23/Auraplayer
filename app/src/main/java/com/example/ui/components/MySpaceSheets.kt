@@ -62,8 +62,10 @@ import com.example.data.model.LocalDeviceVideo
 import com.example.data.model.MediaItem
 import com.example.data.preferences.VideoProgressInfo
 import com.example.ui.theme.CairoFontFamily
+import com.example.ui.theme.GlassModalBottomSheet
 import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,7 +81,7 @@ fun MySpaceWatchlistSheet(
     val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = aura.dialogBg,
@@ -127,11 +129,14 @@ fun MySpaceWatchlistSheet(
             }
 
             if (savedItems.isEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = aura.surfaceSubtle,
-                    border = BorderStroke(1.dp, aura.borderMuted),
-                    modifier = Modifier.fillMaxWidth()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glassContainer(
+                            defaultRadiusDp = 20f,
+                            fallbackBg = aura.surfaceSubtle,
+                            fallbackBorder = BorderStroke(1.dp, aura.borderMuted)
+                        )
                 ) {
                     Column(
                         modifier = Modifier.padding(24.dp),
@@ -173,13 +178,14 @@ fun MySpaceWatchlistSheet(
                 ) {
                     items(savedItems, key = { it.id }) { item ->
                         val bmp = thumbMap[item.id]
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = aura.surfaceCard,
-                            border = BorderStroke(1.dp, aura.borderSubtle),
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .glassContainer(
+                                    defaultRadiusDp = 16f,
+                                    fallbackBg = aura.surfaceCard,
+                                    fallbackBorder = BorderStroke(1.dp, aura.borderSubtle)
+                                )
                                 .clickable {
                                     onDismiss()
                                     onPlayMedia(item)
@@ -275,7 +281,7 @@ fun MySpaceHistorySheet(
     val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = aura.dialogBg,
@@ -339,11 +345,14 @@ fun MySpaceHistorySheet(
             }
 
             if (history.isEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = aura.surfaceSubtle,
-                    border = BorderStroke(1.dp, aura.borderMuted),
-                    modifier = Modifier.fillMaxWidth()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glassContainer(
+                            defaultRadiusDp = 20f,
+                            fallbackBg = aura.surfaceSubtle,
+                            fallbackBorder = BorderStroke(1.dp, aura.borderMuted)
+                        )
                 ) {
                     Column(
                         modifier = Modifier.padding(24.dp),
@@ -373,13 +382,14 @@ fun MySpaceHistorySheet(
                     contentPadding = PaddingValues(bottom = 8.dp)
                 ) {
                     items(history, key = { "${it.id}_${it.uriString ?: ""}" }) { entry ->
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = aura.surfaceCard,
-                            border = BorderStroke(1.dp, aura.borderSubtle),
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .glassContainer(
+                                    defaultRadiusDp = 16f,
+                                    fallbackBg = aura.surfaceCard,
+                                    fallbackBorder = BorderStroke(1.dp, aura.borderSubtle)
+                                )
                                 .clickable {
                                     onDismiss()
                                     onResumeEntry(entry)
@@ -472,7 +482,7 @@ fun MySpaceOfflineMediaSheet(
     val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = aura.dialogBg,
@@ -567,11 +577,14 @@ fun MySpaceOfflineMediaSheet(
             }
 
             if (localVideos.isEmpty() && bookmarkGroups.isEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = aura.surfaceSubtle,
-                    border = BorderStroke(1.dp, aura.borderMuted),
-                    modifier = Modifier.fillMaxWidth()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glassContainer(
+                            defaultRadiusDp = 18f,
+                            fallbackBg = aura.surfaceSubtle,
+                            fallbackBorder = BorderStroke(1.dp, aura.borderMuted)
+                        )
                 ) {
                     Text(
                         text = if (isArabic) {
@@ -593,13 +606,14 @@ fun MySpaceOfflineMediaSheet(
                     contentPadding = PaddingValues(bottom = 8.dp)
                 ) {
                     items(localVideos.take(12), key = { it.id }) { video ->
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = aura.surfaceCard,
-                            border = BorderStroke(1.dp, aura.borderSubtle),
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .glassContainer(
+                                    defaultRadiusDp = 14f,
+                                    fallbackBg = aura.surfaceCard,
+                                    fallbackBorder = BorderStroke(1.dp, aura.borderSubtle)
+                                )
                                 .clickable {
                                     onDismiss()
                                     onPlayLocalVideo(video)
@@ -678,7 +692,7 @@ fun MySpaceLikedVideosSheet(
     val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(
+    GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = aura.dialogBg,
@@ -726,11 +740,14 @@ fun MySpaceLikedVideosSheet(
             }
 
             if (likedVideos.isEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = aura.surfaceSubtle,
-                    border = BorderStroke(1.dp, aura.borderMuted),
-                    modifier = Modifier.fillMaxWidth()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glassContainer(
+                            defaultRadiusDp = 20f,
+                            fallbackBg = aura.surfaceSubtle,
+                            fallbackBorder = BorderStroke(1.dp, aura.borderMuted)
+                        )
                 ) {
                     Column(
                         modifier = Modifier.padding(24.dp),
@@ -771,13 +788,14 @@ fun MySpaceLikedVideosSheet(
                     contentPadding = PaddingValues(bottom = 8.dp)
                 ) {
                     items(likedVideos, key = { it.id }) { video ->
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = aura.surfaceCard,
-                            border = BorderStroke(1.dp, aura.borderSubtle),
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .glassContainer(
+                                    defaultRadiusDp = 16f,
+                                    fallbackBg = aura.surfaceCard,
+                                    fallbackBorder = BorderStroke(1.dp, aura.borderSubtle)
+                                )
                                 .clickable {
                                     onDismiss()
                                     onPlayLocalVideo(video)

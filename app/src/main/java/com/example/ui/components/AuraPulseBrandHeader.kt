@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
 
 @Composable
 fun AuraPulseBrandHeader(
@@ -168,10 +169,14 @@ fun AuraPulseBrandHeader(
             // End: Minimal High-Contrast Status Pill
             if (isFrozen) {
                 val iceTint = if (aura.isDark) Color(0xFF80DEEA) else Color(0xFF0369A1)
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (aura.isDark) Color(0x2800E5FF) else Color(0x160284C7),
-                    border = BorderStroke(1.dp, iceTint.copy(alpha = 0.45f))
+                Box(
+                    modifier = Modifier.glassContainer(
+                        defaultRadiusDp = 50f,
+                        fallbackBg = if (aura.isDark) Color(0x2800E5FF) else Color(0x160284C7),
+                        fallbackBorder = BorderStroke(1.dp, iceTint.copy(alpha = 0.45f)),
+                        tintColor = iceTint.copy(alpha = 0.14f),
+                        accentColor = iceTint
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
@@ -198,10 +203,14 @@ fun AuraPulseBrandHeader(
                     }
                 }
             } else {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = aura.accentCyanSoft,
-                    border = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.38f))
+                Box(
+                    modifier = Modifier.glassContainer(
+                        defaultRadiusDp = 50f,
+                        fallbackBg = aura.accentCyanSoft,
+                        fallbackBorder = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.38f)),
+                        tintColor = aura.accentCyan.copy(alpha = 0.14f),
+                        accentColor = aura.accentCyan
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),

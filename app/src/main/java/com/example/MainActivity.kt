@@ -64,6 +64,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -73,10 +74,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
@@ -156,7 +159,9 @@ import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.theme.StoreTheme
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
 import com.example.ui.theme.liquidGlassSurface
+import com.example.ui.theme.resolvedCornerDp
 import com.example.ui.theme.rememberStableStatusBarTopDp
 import com.example.ui.viewmodel.StreakViewModel
 import kotlinx.coroutines.delay
@@ -961,7 +966,13 @@ fun VideoPulseApp(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(aura.background)
+                            .background(
+                                when {
+                                    destination == NavDestination.SHORT -> Color.Black
+                                    glassConfig.enabled -> Color.Transparent
+                                    else -> aura.background
+                                }
+                            )
                     ) {
                         when (destination) {
                             NavDestination.HOME -> {
@@ -1544,11 +1555,16 @@ fun VideoPulseApp(
                             modifier = Modifier.weight(1f)
                         )
                         if (bannerReady) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = Color(0xFF22C55E),
+                            Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
+                                    .glassContainer(
+                                        isCircle = true,
+                                        fallbackBg = Color(0xFF22C55E),
+                                        tintColor = Color(0xCC22C55E),
+                                        accentColor = Color(0xFF22C55E),
+                                        useBackdropCapture = false
+                                    )
+                                    .clip(CircleShape)
                                     .clickable {
                                         if (isGithubBanner) {
                                             AppUpdateChecker.openDownloadedApkForInstall(
@@ -1678,8 +1694,48 @@ fun VideoPulseApp(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 80.dp)
-        )
+        ) { data ->
+            if (liquidGlassConfig.enabled) {
+                val radiusDp = liquidGlassConfig.resolvedCornerDp(16f, 10f, 26f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 520.dp)
+                        .glassContainer(
+                            defaultRadiusDp = radiusDp,
+                            accentColor = aura.accentCyan,
+                            useBackdropCapture = true
+                        )
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = data.visuals.message,
+                            color = aura.textPrimary,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            modifier = Modifier.weight(1f)
+                        )
+                        data.visuals.actionLabel?.let { actionLabel ->
+                            TextButton(onClick = { data.performAction() }) {
+                                Text(
+                                    text = actionLabel,
+                                    color = aura.accentCyan,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                Snackbar(snackbarData = data)
+            }
+        }
     }
     }
 }

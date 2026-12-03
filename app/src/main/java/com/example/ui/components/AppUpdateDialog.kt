@@ -63,13 +63,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.runtime.CompositionLocalProvider
 import com.example.BuildConfig
 import com.example.data.update.AppUpdateChecker
 import com.example.data.update.AppUpdateInfo
 import com.example.data.update.InAppUpdateDownloadState
 import com.example.data.update.PlayInAppUpdateUiState
 import com.example.data.update.PlayUpdateCheckOutcome
+import com.example.ui.theme.LiquidGlassBackdropSurface
+import com.example.ui.theme.LocalLiquidGlassBackdrop
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
+import com.example.ui.theme.resolvedCornerDp
 import kotlinx.coroutines.launch
 
 private enum class UpdateModalPhase {
@@ -231,6 +237,9 @@ fun AppUpdateDialog(
     val crimsonBright = Color(0xFFFF2438)
     val crimsonDeep = Color(0xFFB70710)
 
+    val glassConfig = LocalLiquidGlassConfig.current
+    val dialogRadius = glassConfig.resolvedCornerDp(28f, 16f, 36f)
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -245,38 +254,24 @@ fun AppUpdateDialog(
                 .padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center
         ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 370.dp)
-                    .drawBehind {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    crimsonBright.copy(alpha = 0.22f * ringGlowAlpha),
-                                    Color.Transparent
-                                ),
-                                radius = size.width * 0.7f
-                            ),
-                            center = Offset(size.width * 0.5f, size.height * 0.22f)
-                        )
-                    }
-                    .border(
-                        width = 1.1.dp,
-                        brush = Brush.verticalGradient(
+            val cardModifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 370.dp)
+                .drawBehind {
+                    drawCircle(
+                        brush = Brush.radialGradient(
                             colors = listOf(
-                                crimsonBright.copy(alpha = 0.5f),
-                                aura.borderSubtle,
-                                aura.borderMuted
-                            )
+                                crimsonBright.copy(alpha = 0.22f * ringGlowAlpha),
+                                Color.Transparent
+                            ),
+                            radius = size.width * 0.7f
                         ),
-                        shape = RoundedCornerShape(28.dp)
+                        center = Offset(size.width * 0.5f, size.height * 0.22f)
                     )
-                    .testTag("app_update_dialog_card"),
-                shape = RoundedCornerShape(28.dp),
-                color = aura.dialogBg,
-                shadowElevation = 24.dp
-            ) {
+                }
+                .testTag("app_update_dialog_card")
+
+            val cardInner: @Composable () -> Unit = {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -290,8 +285,11 @@ fun AppUpdateDialog(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .size(48.dp)
-                            .clip(CircleShape)
-                            .background(aura.iconButtonBg)
+                            .glassContainer(
+                                isCircle = true,
+                                fallbackBg = aura.iconButtonBg,
+                                fallbackBorder = BorderStroke(0.8.dp, aura.borderSubtle)
+                            )
                             .testTag("app_update_close_button")
                     ) {
                         Icon(
@@ -524,10 +522,13 @@ fun AppUpdateDialog(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = aura.surfaceSubtle,
-                            border = BorderStroke(0.8.dp, aura.borderSubtle)
+                        Box(
+                            modifier = Modifier.glassContainer(
+                                defaultRadiusDp = 10f,
+                                fallbackBg = aura.surfaceSubtle,
+                                fallbackBorder = BorderStroke(0.8.dp, aura.borderSubtle),
+                                accentColor = crimsonBright
+                            )
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -886,6 +887,38 @@ fun AppUpdateDialog(
                     }
                 }
             }
+
+            if (glassConfig.enabled) {
+                CompositionLocalProvider(LocalLiquidGlassBackdrop provides null) {
+                    LiquidGlassBackdropSurface(
+                        config = glassConfig,
+                        cornerRadiusDp = dialogRadius,
+                        accentColor = crimsonBright,
+                        modifier = cardModifier
+                    ) {
+                        cardInner()
+                    }
+                }
+            } else {
+                Surface(
+                    modifier = cardModifier.border(
+                        width = 1.1.dp,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                crimsonBright.copy(alpha = 0.5f),
+                                aura.borderSubtle,
+                                aura.borderMuted
+                            )
+                        ),
+                        shape = RoundedCornerShape(28.dp)
+                    ),
+                    shape = RoundedCornerShape(28.dp),
+                    color = aura.dialogBg,
+                    shadowElevation = 24.dp
+                ) {
+                    cardInner()
+                }
+            }
         }
     }
 }
@@ -899,31 +932,50 @@ private fun PrimaryCrimsonPillButton(
     testTag: String,
     onClick: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = Color.Transparent,
-        shadowElevation = 10.dp,
+    val glassConfig = LocalLiquidGlassConfig.current
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(50.dp)
-            .clip(RoundedCornerShape(50))
-            .background(
-                Brush.horizontalGradient(
-                    listOf(crimsonBright, crimsonPrimary, crimsonDeep)
-                )
+            .then(
+                if (glassConfig.enabled) {
+                    Modifier
+                        .glassContainer(
+                            isCircle = true,
+                            tintColor = crimsonPrimary,
+                            accentColor = crimsonBright
+                        )
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    crimsonBright.copy(alpha = 0.55f),
+                                    crimsonPrimary.copy(alpha = 0.45f),
+                                    crimsonDeep.copy(alpha = 0.55f)
+                                )
+                            ),
+                            CircleShape
+                        )
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(crimsonBright, crimsonPrimary, crimsonDeep)
+                            )
+                        )
+                }
             )
             .clickable(onClick = onClick)
-            .testTag(testTag)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    color = Color.White,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 15.5.sp
-                )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium.copy(
+                color = Color.White,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 15.5.sp
             )
-        }
+        )
     }
 }

@@ -92,7 +92,10 @@ import com.example.data.util.LocalMediaScanner
 import com.example.data.util.OnlineFolderCoverFetcher
 import com.example.ui.components.LocalFloatingBottomBarPadding
 import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.GlassSurface
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
 import com.example.ui.theme.stableStatusBarsPadding
 import com.example.ui.viewmodel.WatchViewModel
 import kotlinx.coroutines.Dispatchers
@@ -204,13 +207,14 @@ internal fun LocalMusicScreen(
     }
 
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(aura.background)
+            .background(if (glassConfig.enabled) Color.Transparent else aura.background)
             .testTag("local_music_screen")
     ) {
-        if (albumPalette != null && activeTrack != null) {
+        if (albumPalette != null && activeTrack != null && !glassConfig.enabled) {
             ListenCoverAmbientBackdrop(
                 currentTrack = activeTrack,
                 coverBitmap = activeCoverBitmap,
@@ -222,21 +226,23 @@ internal fun LocalMusicScreen(
         } else {
             AuraAtmosphericLayer()
 
-            // Subtle vertical gradient backdrop tinted by active AuraTheme
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(380.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                aura.ambientPrimary.copy(alpha = if (aura.isDark) 0.16f else 0.10f),
-                                aura.background.copy(alpha = 0.65f),
-                                Color.Transparent
+            if (!glassConfig.enabled) {
+                // Subtle vertical gradient backdrop tinted by active AuraTheme
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(380.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    aura.ambientPrimary.copy(alpha = if (aura.isDark) 0.16f else 0.10f),
+                                    aura.background.copy(alpha = 0.65f),
+                                    Color.Transparent
+                                )
                             )
                         )
-                    )
-            )
+                )
+            }
         }
 
         val bottomDockPadding = LocalFloatingBottomBarPadding.current
@@ -424,13 +430,17 @@ internal fun LocalMusicScreen(
                         .padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = aura.primaryCtaBg,
+                    Box(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clip(CircleShape)
+                            .glassContainer(
+                                isCircle = true,
+                                fallbackBg = aura.primaryCtaBg,
+                                tintColor = aura.accentCyan.copy(alpha = 0.25f),
+                                accentColor = aura.accentCyan,
+                                useBackdropCapture = true
+                            )
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 filteredSortedTracks.firstOrNull()?.let { onPlayTrack(it) }
@@ -445,14 +455,14 @@ internal fun LocalMusicScreen(
                             Icon(
                                 imageVector = Icons.Default.PlayArrow,
                                 contentDescription = null,
-                                tint = aura.primaryCtaContent,
+                                tint = if (glassConfig.enabled) aura.textPrimary else aura.primaryCtaContent,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = if (isArabic) "تشغيل" else "Play",
                                 style = MaterialTheme.typography.titleSmall.copy(
-                                    color = aura.primaryCtaContent,
+                                    color = if (glassConfig.enabled) aura.textPrimary else aura.primaryCtaContent,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 15.sp
                                 )
@@ -460,14 +470,16 @@ internal fun LocalMusicScreen(
                         }
                     }
 
-                    Surface(
-                        shape = CircleShape,
-                        color = aura.surfaceCard,
-                        border = BorderStroke(0.8.dp, aura.borderSubtle),
+                    Box(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clip(CircleShape)
+                            .glassContainer(
+                                isCircle = true,
+                                fallbackBg = aura.surfaceCard,
+                                fallbackBorder = BorderStroke(0.8.dp, aura.borderSubtle),
+                                useBackdropCapture = true
+                            )
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onShufflePlay(filteredSortedTracks)
@@ -502,13 +514,16 @@ internal fun LocalMusicScreen(
 
             // Segmented Capsule Filter Tabs (Songs | Artists | Albums | Playlists | Folders)
             item {
-                Surface(
-                    shape = CircleShape,
-                    color = aura.surfaceSubtle,
-                    border = BorderStroke(0.7.dp, aura.borderSubtle),
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
+                        .glassContainer(
+                            isCircle = true,
+                            fallbackBg = aura.surfaceSubtle,
+                            fallbackBorder = BorderStroke(0.7.dp, aura.borderSubtle),
+                            useBackdropCapture = true
+                        )
                 ) {
                     Row(
                         modifier = Modifier
@@ -519,14 +534,23 @@ internal fun LocalMusicScreen(
                     ) {
                         LocalMusicTab.entries.forEach { tab ->
                             val isSelected = selectedTab == tab && activeFilterTracks == null
-                            Surface(
-                                shape = CircleShape,
-                                color = if (isSelected) aura.accentCyanSoft else Color.Transparent,
-                                border = if (isSelected) BorderStroke(0.8.dp, aura.accentCyan.copy(alpha = 0.5f)) else null,
+                            Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(36.dp)
-                                    .clip(CircleShape)
+                                    .then(
+                                        if (isSelected) {
+                                            Modifier.glassContainer(
+                                                isCircle = true,
+                                                fallbackBg = aura.accentCyanSoft,
+                                                fallbackBorder = BorderStroke(0.8.dp, aura.accentCyan.copy(alpha = 0.5f)),
+                                                tintColor = aura.accentCyan,
+                                                accentColor = aura.accentCyan
+                                            )
+                                        } else {
+                                            Modifier.clip(CircleShape)
+                                        }
+                                    )
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         selectedTab = tab
@@ -535,7 +559,7 @@ internal fun LocalMusicScreen(
                                     }
                                     .testTag("local_music_tab_${tab.name.lowercase()}")
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     Text(
                                         text = if (isArabic) tab.labelAr else tab.labelEn,
                                         style = MaterialTheme.typography.labelMedium.copy(
@@ -605,10 +629,12 @@ internal fun LocalMusicScreen(
             // Quick scan/open banner when no device tracks have been scanned yet
             if (tracks.none { it.isFromDevice }) {
                 item {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = aura.surfaceCard,
-                        border = BorderStroke(0.7.dp, aura.borderSubtle),
+                    GlassSurface(
+                        defaultRadiusDp = 16f,
+                        useAgslBackdrop = true,
+                        fallbackColor = aura.surfaceCard,
+                        fallbackBorder = BorderStroke(0.7.dp, aura.borderSubtle),
+                        accentColor = aura.accentCyan,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
@@ -846,12 +872,16 @@ internal fun LocalMusicScreen(
                 modifier = Modifier.size(48.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = aura.surfaceCard,
-                    border = BorderStroke(0.8.dp, aura.borderSubtle),
-                    modifier = Modifier.size(38.dp)
-                ) {}
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .glassContainer(
+                            isCircle = true,
+                            fallbackBg = aura.surfaceCard,
+                            fallbackBorder = BorderStroke(0.8.dp, aura.borderSubtle),
+                            useBackdropCapture = true
+                        )
+                )
                 IconButton(
                     onClick = {
                         if (activeFilterTracks != null) {
@@ -879,14 +909,17 @@ internal fun LocalMusicScreen(
                     modifier = Modifier.height(48.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = aura.surfaceCard,
-                        border = BorderStroke(0.8.dp, aura.borderSubtle),
+                    Box(
                         modifier = Modifier
                             .matchParentSize()
                             .padding(vertical = 5.dp)
-                    ) {}
+                            .glassContainer(
+                                isCircle = true,
+                                fallbackBg = aura.surfaceCard,
+                                fallbackBorder = BorderStroke(0.8.dp, aura.borderSubtle),
+                                useBackdropCapture = true
+                            )
+                    )
                     Row(
                         modifier = Modifier.padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -1093,17 +1126,21 @@ private fun LocalAudioArtworkBox(
         }
     }
 
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = aura.surfaceCard,
-        border = if (isHighlighted) {
-            BorderStroke(1.5.dp, aura.accentCyan)
-        } else {
-            BorderStroke(0.6.dp, aura.borderSubtle)
-        },
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
+            .glassContainer(
+                defaultRadiusDp = 14f,
+                fallbackBg = aura.surfaceCard,
+                fallbackBorder = if (isHighlighted) {
+                    BorderStroke(1.5.dp, aura.accentCyan)
+                } else {
+                    BorderStroke(0.6.dp, aura.borderSubtle)
+                },
+                tintColor = if (isHighlighted) aura.accentCyan else null,
+                accentColor = if (isHighlighted) aura.accentCyan else null
+            )
     ) {
         when {
             extractedBitmap != null && !extractedBitmap!!.isRecycled -> {
@@ -1173,8 +1210,10 @@ private fun LocalGroupRow(
         Box(
             modifier = Modifier
                 .size(50.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(aura.surfaceCard),
+                .glassContainer(
+                    defaultRadiusDp = 12f,
+                    fallbackBg = aura.surfaceCard
+                ),
             contentAlignment = Alignment.Center
         ) {
             if (coverFile != null) {

@@ -88,7 +88,11 @@ import coil.compose.AsyncImage
 import com.example.data.model.LocalAudioTrack
 import com.example.data.util.LocalMediaScanner
 import com.example.ui.components.LocalFloatingBottomBarPadding
+import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.GlassSurface
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
 import com.example.ui.theme.stableStatusBarsPadding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -193,7 +197,8 @@ internal fun ListenHistoryScreen(
         filteredSortedTracks.isNotEmpty() && filteredSortedTracks.all { downloadedIds.contains(it.id) }
     }
 
-    val screenBg = if (aura.isDark) aura.background else Color(0xFFFFFFFF)
+    val glassConfig = LocalLiquidGlassConfig.current
+    val screenBg = if (glassConfig.enabled) Color.Transparent else if (aura.isDark) aura.background else Color(0xFFFFFFFF)
     val floatingPillBg = if (aura.isDark) Color(0xEB1C1C1F) else Color(0xF5FFFFFF)
     val heroCardBg = if (aura.isDark) Color(0xFF1A1A1E) else Color(0xFFECECEF)
     val capsuleTrackBg = if (aura.isDark) Color(0xFF1C1C1F) else Color(0xFFF0F0F3)
@@ -210,6 +215,9 @@ internal fun ListenHistoryScreen(
             )
             .testTag("listen_history_screen")
     ) {
+        if (glassConfig.enabled) {
+            AuraAtmosphericLayer()
+        }
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -226,19 +234,18 @@ internal fun ListenHistoryScreen(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = heroCardBg,
-                        border = BorderStroke(
+                    GlassSurface(
+                        defaultRadiusDp = 22f,
+                        useAgslBackdrop = true,
+                        fallbackColor = heroCardBg,
+                        fallbackBorder = BorderStroke(
                             0.7.dp,
                             if (aura.isDark) Color(0x18FFFFFF) else Color(0x14000000)
                         ),
-                        shadowElevation = 10.dp,
                         modifier = Modifier
                             .fillMaxWidth(0.68f)
                             .widthIn(max = 260.dp)
                             .aspectRatio(1f)
-                            .clip(RoundedCornerShape(22.dp))
                             .clickable(enabled = filteredSortedTracks.isNotEmpty()) {
                                 filteredSortedTracks.firstOrNull()?.let {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -448,12 +455,16 @@ internal fun ListenHistoryScreen(
 
             // 4. Segmented 3-Tab Capsule (Songs | Artists | Albums)
             item(key = "history_segmented_tabs") {
-                Surface(
-                    shape = CircleShape,
-                    color = capsuleTrackBg,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
+                        .glassContainer(
+                            isCircle = true,
+                            fallbackBg = capsuleTrackBg,
+                            fallbackBorder = BorderStroke(0.7.dp, aura.borderSubtle),
+                            useBackdropCapture = true
+                        )
                 ) {
                     Row(
                         modifier = Modifier
@@ -463,14 +474,22 @@ internal fun ListenHistoryScreen(
                     ) {
                         HistoryTab.entries.forEach { tab ->
                             val isSelected = selectedTab == tab && activeFilterTracks == null
-                            Surface(
-                                shape = CircleShape,
-                                color = if (isSelected) activeTabBg else Color.Transparent,
-                                shadowElevation = if (isSelected) 2.dp else 0.dp,
+                            Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(38.dp)
-                                    .clip(CircleShape)
+                                    .then(
+                                        if (isSelected) {
+                                            Modifier.glassContainer(
+                                                isCircle = true,
+                                                fallbackBg = activeTabBg,
+                                                tintColor = aura.accentCyan.copy(alpha = 0.20f),
+                                                accentColor = aura.accentCyan
+                                            )
+                                        } else {
+                                            Modifier.clip(CircleShape)
+                                        }
+                                    )
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         selectedTab = tab
@@ -479,7 +498,7 @@ internal fun ListenHistoryScreen(
                                     }
                                     .testTag("history_tab_${tab.name.lowercase()}")
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     Text(
                                         text = if (isArabic) tab.labelAr else tab.labelEn,
                                         style = MaterialTheme.typography.labelLarge.copy(
@@ -668,13 +687,16 @@ internal fun ListenHistoryScreen(
                 modifier = Modifier.size(48.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = floatingPillBg,
-                    border = BorderStroke(0.7.dp, aura.borderSubtle),
-                    shadowElevation = 4.dp,
-                    modifier = Modifier.size(40.dp)
-                ) {}
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .glassContainer(
+                            isCircle = true,
+                            fallbackBg = floatingPillBg,
+                            fallbackBorder = BorderStroke(0.7.dp, aura.borderSubtle),
+                            useBackdropCapture = true
+                        )
+                )
                 IconButton(
                     onClick = {
                         if (activeFilterTracks != null) {
@@ -702,15 +724,17 @@ internal fun ListenHistoryScreen(
                     modifier = Modifier.height(48.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = floatingPillBg,
-                        border = BorderStroke(0.7.dp, aura.borderSubtle),
-                        shadowElevation = 4.dp,
+                    Box(
                         modifier = Modifier
                             .matchParentSize()
                             .padding(vertical = 4.dp)
-                    ) {}
+                            .glassContainer(
+                                isCircle = true,
+                                fallbackBg = floatingPillBg,
+                                fallbackBorder = BorderStroke(0.7.dp, aura.borderSubtle),
+                                useBackdropCapture = true
+                            )
+                    )
                     Row(
                         modifier = Modifier.padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -869,10 +893,13 @@ private fun HistorySongRow(
             .padding(start = 16.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = aura.surfaceCard,
-            modifier = Modifier.size(52.dp)
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .glassContainer(
+                    defaultRadiusDp = 8f,
+                    fallbackBg = aura.surfaceCard
+                )
         ) {
             HistoryTrackThumbnail(
                 track = track,
@@ -1016,10 +1043,13 @@ private fun HistoryGroupRow(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = aura.surfaceCard,
-            modifier = Modifier.size(52.dp)
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .glassContainer(
+                    defaultRadiusDp = 10f,
+                    fallbackBg = aura.surfaceCard
+                )
         ) {
             if (leadingTrack != null) {
                 HistoryTrackThumbnail(

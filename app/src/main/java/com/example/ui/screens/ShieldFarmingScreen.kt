@@ -53,7 +53,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.aura
+import com.example.ui.theme.glassContainer
 import com.example.ui.viewmodel.StreakViewModel
 
 @Composable
@@ -84,6 +87,7 @@ fun ShieldFarmingScreen(
             .background(aura.background)
             .testTag("shield_farming_screen")
     ) {
+        AuraAtmosphericLayer()
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -124,8 +128,11 @@ fun ShieldFarmingScreen(
                         },
                         modifier = Modifier
                             .size(48.dp)
-                            .clip(CircleShape)
-                            .background(aura.iconButtonBg)
+                            .glassContainer(
+                                isCircle = true,
+                                fallbackBg = aura.iconButtonBg,
+                                useBackdropCapture = true
+                            )
                             .testTag("shield_farming_back_button")
                     ) {
                         Icon(
@@ -155,10 +162,14 @@ fun ShieldFarmingScreen(
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = aura.accentCyanSoft,
-                    border = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.6f))
+                Box(
+                    modifier = Modifier.glassContainer(
+                        defaultRadiusDp = 16f,
+                        fallbackBg = aura.accentCyanSoft,
+                        fallbackBorder = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.6f)),
+                        accentColor = aura.accentCyan,
+                        useBackdropCapture = true
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -186,16 +197,16 @@ fun ShieldFarmingScreen(
             ) {
                 // Hero Live Progress Card
                 item(key = "shield_farm_hero") {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(
-                                1.2.dp,
-                                Brush.horizontalGradient(listOf(aura.accentCyan.copy(alpha = 0.7f), aura.accentGold.copy(alpha = 0.55f))),
-                                RoundedCornerShape(24.dp)
-                            ),
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = aura.surfaceCard)
+                    GlassSurface(
+                        defaultRadiusDp = 24f,
+                        fallbackColor = aura.surfaceCard,
+                        fallbackBorder = BorderStroke(
+                            1.2.dp,
+                            Brush.horizontalGradient(listOf(aura.accentCyan.copy(alpha = 0.7f), aura.accentGold.copy(alpha = 0.55f)))
+                        ),
+                        useAgslBackdrop = true,
+                        accentColor = aura.accentCyan,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.padding(20.dp),
@@ -266,12 +277,12 @@ fun ShieldFarmingScreen(
 
                 // Daily 3-Shield Quota Card
                 item(key = "shield_farm_daily_slots") {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, aura.borderSubtle, RoundedCornerShape(22.dp)),
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = aura.surfaceElevated)
+                    GlassSurface(
+                        defaultRadiusDp = 22f,
+                        fallbackColor = aura.surfaceElevated,
+                        fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                        accentColor = aura.accentEmerald,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(18.dp)) {
                             Row(
@@ -307,17 +318,23 @@ fun ShieldFarmingScreen(
                                 (1..3).forEach { offset ->
                                     val slot = baseSlot + offset
                                     val earned = hoursEarnedToday >= slot
-                                    Surface(
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = if (earned) aura.accentEmeraldSoft else aura.surfaceSubtle,
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (earned) aura.accentEmerald else aura.borderSubtle
-                                        )
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .glassContainer(
+                                                defaultRadiusDp = 16f,
+                                                fallbackBg = if (earned) aura.accentEmeraldSoft else aura.surfaceSubtle,
+                                                fallbackBorder = BorderStroke(
+                                                    1.dp,
+                                                    if (earned) aura.accentEmerald else aura.borderSubtle
+                                                ),
+                                                accentColor = if (earned) aura.accentEmerald else aura.accentCyan
+                                            )
                                     ) {
                                         Column(
-                                            modifier = Modifier.padding(vertical = 14.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 14.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally
                                         ) {
                                             Icon(
@@ -351,12 +368,12 @@ fun ShieldFarmingScreen(
 
                 // Rules Card
                 item(key = "shield_farm_rules") {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, aura.accentCyan.copy(alpha = 0.25f), RoundedCornerShape(20.dp)),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = aura.surfaceCard)
+                    GlassSurface(
+                        defaultRadiusDp = 20f,
+                        fallbackColor = aura.surfaceCard,
+                        fallbackBorder = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.25f)),
+                        accentColor = aura.accentCyan,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.padding(18.dp),

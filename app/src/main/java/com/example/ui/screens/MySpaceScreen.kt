@@ -189,7 +189,7 @@ fun MySpaceScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(if (glassConfig.enabled) Color.Transparent else aura.background)
+            .background(aura.background)
             .drawBehind {
                 drawCircle(
                     brush = Brush.radialGradient(

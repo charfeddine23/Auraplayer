@@ -55,12 +55,14 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -1393,14 +1395,11 @@ fun ExoVideoPlayer(
                     } else {
                         val widthF = size.width.toFloat().coerceAtLeast(1f)
                         val relX = offset.x / widthF
-                        // Center 52% zone toggles Play/Pause; outer 24% left/right edges skip +/- 10s with Directional Edge Glow
-                        if (relX in 0.24f..0.76f) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            togglePlayPause()
-                        } else {
+                        // Outer 28% left/right edges skip +/- Ns with Directional Edge Glow; center double-tap intentionally does nothing (main button handles Play/Pause)
+                        if (relX < 0.28f || relX > 0.72f) {
                             val skipSeconds = latestDoubleTapSeconds.coerceIn(5, 30)
                             val skipMs = skipSeconds * 1000L
-                            val isRightEdge = relX > 0.76f
+                            val isRightEdge = relX > 0.72f
                             if (uiState.isAntiCheatLocked) {
                                 triggerStrikeLockAlert("Seeking Anti-Cheat")
                             } else {
@@ -1810,7 +1809,7 @@ fun ExoVideoPlayer(
         val xpNotice = activeWatchXpNotice
         if (xpNotice != null) {
             val xpTopOffset by animateDpAsState(
-                targetValue = if (uiState.areControlsVisible && !uiState.isScreenLocked) 62.dp else 14.dp,
+                targetValue = if (uiState.areControlsVisible && !uiState.isScreenLocked) 84.dp else 16.dp,
                 animationSpec = tween(220, easing = FastOutSlowInEasing),
                 label = "xp_whisper_top_offset"
             )
@@ -1819,8 +1818,8 @@ fun ExoVideoPlayer(
                     modifier = Modifier
                         .fillMaxSize()
                         .stableStatusBarsPadding()
-                        .padding(start = 18.dp, top = xpTopOffset),
-                    contentAlignment = Alignment.TopStart
+                        .padding(end = 20.dp, top = xpTopOffset),
+                    contentAlignment = Alignment.TopEnd
                 ) {
                     Text(
                         text = "+${VaultProgressionRegistry.formatXpNumber(xpNotice.xpAmount)} XP",
@@ -2126,7 +2125,7 @@ fun ExoVideoPlayer(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                                    .padding(horizontal = 10.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -2141,7 +2140,7 @@ fun ExoVideoPlayer(
                                             handleClose()
                                         },
                                         modifier = Modifier
-                                            .size(36.dp)
+                                            .size(48.dp)
                                             .testTag("video_player_back_button")
                                     ) {
                                         Icon(
@@ -2152,7 +2151,7 @@ fun ExoVideoPlayer(
                                         )
                                     }
 
-                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
 
                                     Column {
                                         Text(
@@ -2168,33 +2167,31 @@ fun ExoVideoPlayer(
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
 
-                                // Right Side: Minimize to PiP + Quality Badge
+                                // Right Side: Minimize to PiP (when enabled) + Quality Badge
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     val isTopPipEnabled = prefsRepo.isPipModeEnabled()
-                                    IconButton(
-                                        onClick = {
-                                            if (!isTopPipEnabled) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            } else {
+                                    if (isTopPipEnabled) {
+                                        IconButton(
+                                            onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 latestOnEnterMiniPip()
-                                            }
-                                        },
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .testTag("video_player_top_pip_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.PictureInPictureAlt,
-                                            contentDescription = "Picture in Picture",
-                                            tint = if (isTopPipEnabled) Color.White else Color(0xFF64748B),
-                                            modifier = Modifier.size(19.dp)
-                                        )
+                                            },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("video_player_top_pip_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.PictureInPictureAlt,
+                                                contentDescription = "Picture in Picture",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(19.dp)
+                                            )
+                                        }
                                     }
 
                                     QualityBadgeChip(
@@ -2657,14 +2654,17 @@ fun ExoVideoPlayer(
 
                                 @Composable
                                 fun BottomActionsRowView() {
-                                    // Bottom Action Row (Speed options + Rotate + Audio/Subtitles + PiP)
+                                    // Bottom Action Row (Scrollable Speed options + Rotate + Audio/Subtitles + PiP)
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        // Speed Selector Badges
+                                        // Speed Selector Badges (horizontally scrollable on narrow screens)
                                         Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .horizontalScroll(rememberScrollState()),
                                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
@@ -2674,6 +2674,7 @@ fun ExoVideoPlayer(
                                                 val speedCorner = glassConfig.resolvedCornerDp(7f, 6f, 14f)
                                                 Box(
                                                     modifier = Modifier
+                                                        .defaultMinSize(minHeight = 36.dp)
                                                         .glassContainer(
                                                             defaultRadiusDp = speedCorner,
                                                             fallbackBg = if (isSelected) NeonCyan else Color(0x22FFFFFF),
@@ -2681,7 +2682,7 @@ fun ExoVideoPlayer(
                                                                 1.dp,
                                                                 if (isSelected) NeonCyan else Color(0x22FFFFFF)
                                                             ),
-                                                            tintColor = if (isSelected) NeonCyan else Color(0xFF0B111E),
+                                                            tintColor = if (isSelected) Color(0xFF0A4D52) else Color(0xFF0B111E),
                                                             accentColor = if (isSelected) NeonCyan else null
                                                         )
                                                         .clip(RoundedCornerShape(speedCorner.dp))
@@ -2691,15 +2692,16 @@ fun ExoVideoPlayer(
                                                             exoPlayer.playbackParameters = PlaybackParameters(speed)
                                                             playerAmbientViewModel.setPlaybackSpeed(speed)
                                                         }
-                                                        .testTag("speed_option_${speed}x")
+                                                        .testTag("speed_option_${speed}x"),
+                                                    contentAlignment = Alignment.Center
                                                 ) {
                                                     Text(
                                                         text = "${speed}x",
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp),
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                                         style = MaterialTheme.typography.labelSmall.copy(
                                                             color = if (isSelected && !glassConfig.enabled) Charcoal950 else Color.White,
                                                             fontWeight = FontWeight.Bold,
-                                                            fontSize = 9.5.sp
+                                                            fontSize = 10.sp
                                                         )
                                                     )
                                                 }
@@ -2708,12 +2710,13 @@ fun ExoVideoPlayer(
 
                                         // Rotate + Audio/Subtitle + PiP actions
                                         Row(
-                                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             val rotateCorner = glassConfig.resolvedCornerDp(7f, 6f, 14f)
                                             Box(
                                                 modifier = Modifier
+                                                    .defaultMinSize(minHeight = 36.dp)
                                                     .glassContainer(
                                                         defaultRadiusDp = rotateCorner,
                                                         fallbackBg = Color(0x2600FFCC),
@@ -2733,26 +2736,28 @@ fun ExoVideoPlayer(
                                                         }
                                                         act?.requestedOrientation = targetOrientation
                                                     }
-                                                    .testTag("video_player_rotate_frame_button")
+                                                    .testTag("video_player_rotate_frame_button"),
+                                                contentAlignment = Alignment.Center
                                             ) {
                                                 Row(
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.Default.ScreenRotation,
                                                         contentDescription = if (isLandscape) "Switch to Portrait" else "Switch to Landscape",
                                                         tint = NeonCyan,
-                                                        modifier = Modifier.size(12.dp)
+                                                        modifier = Modifier.size(13.dp)
                                                     )
                                                     Spacer(modifier = Modifier.width(3.dp))
                                                     Text(
                                                         text = if (isRtlLayout) "تدوير" else "Rotate",
                                                         style = MaterialTheme.typography.labelSmall.copy(
                                                             color = NeonCyan,
-                                                            fontSize = 9.5.sp,
+                                                            fontSize = 10.sp,
                                                             fontWeight = FontWeight.Bold
-                                                        )
+                                                        ),
+                                                        maxLines = 1
                                                     )
                                                 }
                                             }
@@ -2763,38 +2768,35 @@ fun ExoVideoPlayer(
                                                     showAudioSubtitleSheet = true
                                                 },
                                                 modifier = Modifier
-                                                    .size(30.dp)
+                                                    .size(48.dp)
                                                     .testTag("audio_subtitles_button")
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Default.Subtitles,
                                                     contentDescription = "Audio and Subtitles",
                                                     tint = NeonCyan,
-                                                    modifier = Modifier.size(19.dp)
+                                                    modifier = Modifier.size(20.dp)
                                                 )
                                             }
 
                                             val isPipEnabledInSettings = prefsRepo.isPipModeEnabled()
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(30.dp)
-                                                    .clickable {
-                                                        if (!isPipEnabledInSettings) {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        } else {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            latestOnEnterMiniPip()
-                                                        }
-                                                    }
-                                                    .testTag("pip_trigger_button"),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.PictureInPicture,
-                                                    contentDescription = "Picture in Picture",
-                                                    tint = if (isPipEnabledInSettings) NeonCyan else Color(0xFF64748B),
-                                                    modifier = Modifier.size(18.dp)
-                                                )
+                                            if (isPipEnabledInSettings) {
+                                                IconButton(
+                                                    onClick = {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        latestOnEnterMiniPip()
+                                                    },
+                                                    modifier = Modifier
+                                                        .size(48.dp)
+                                                        .testTag("pip_trigger_button")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.PictureInPicture,
+                                                        contentDescription = "Picture in Picture",
+                                                        tint = NeonCyan,
+                                                        modifier = Modifier.size(19.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -2981,7 +2983,7 @@ fun ExoVideoPlayer(
                                     ) {}
                                 },
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(48.dp)
                                     .testTag("quick_add_bookmark_button")
                             ) {
                                 Icon(
@@ -3053,7 +3055,7 @@ fun ExoVideoPlayer(
                                     takeFrameSnapshot()
                                 },
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(48.dp)
                                     .testTag("video_player_camera_snapshot_button")
                             ) {
                                 Icon(
@@ -3067,14 +3069,14 @@ fun ExoVideoPlayer(
 
                         if (isLandscape) {
                             // Landscape: Frameless toolbar expanding LEFT -> RIGHT
-                            val containerWidth = (312.dp - (260.dp * currentProgress))
+                            val containerWidth = (340.dp - (280.dp * currentProgress))
                             Surface(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .stableStatusBarsPadding()
-                                    .padding(start = 16.dp, top = 74.dp)
+                                    .padding(start = 16.dp, top = 86.dp)
                                     .width(containerWidth)
-                                    .height(52.dp)
+                                    .height(54.dp)
                                     .clipToBounds()
                                     .pointerInput(isLeftToolbarCollapsed) {
                                         var dragDeltaX = 0f
@@ -3112,7 +3114,7 @@ fun ExoVideoPlayer(
                                                 change.consume()
                                                 dragDeltaX += dragAmount
                                                 scope.launch {
-                                                    val delta = -dragAmount / 260f
+                                                    val delta = -dragAmount / 280f
                                                     val newProgress = (toolbarCollapseProgress.value + delta).coerceIn(0f, 1f)
                                                     toolbarCollapseProgress.snapTo(newProgress)
                                                     isLeftToolbarCollapsed = newProgress > 0.5f
@@ -3125,9 +3127,9 @@ fun ExoVideoPlayer(
                             ) {
                                 Row(
                                     modifier = Modifier
-                                        .height(52.dp)
-                                        .padding(horizontal = 7.dp, vertical = 6.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                        .height(54.dp)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     ToolbarActionButtons()
@@ -3139,7 +3141,7 @@ fun ExoVideoPlayer(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .stableStatusBarsPadding()
-                                    .padding(start = 16.dp + containerWidth + 4.dp, top = 82.dp)
+                                    .padding(start = 16.dp + containerWidth + 2.dp, top = 89.dp)
                                     .graphicsLayer {
                                         translationX = bounceOffset
                                     }
@@ -3162,7 +3164,7 @@ fun ExoVideoPlayer(
                                 shadowElevation = 0.dp
                             ) {
                                 Box(
-                                    modifier = Modifier.size(36.dp),
+                                    modifier = Modifier.size(48.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -3179,13 +3181,13 @@ fun ExoVideoPlayer(
                             }
                         } else {
                             // Portrait: Frameless vertical bar expanding TOP -> BOTTOM on physical LEFT
-                            val containerHeight = (312.dp - (260.dp * currentProgress))
+                            val containerHeight = (340.dp - (280.dp * currentProgress))
                             Surface(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .stableStatusBarsPadding()
-                                    .padding(start = 16.dp, top = 76.dp)
-                                    .width(52.dp)
+                                    .padding(start = 14.dp, top = 86.dp)
+                                    .width(58.dp)
                                     .height(containerHeight)
                                     .clipToBounds()
                                     .pointerInput(isLeftToolbarCollapsed) {
@@ -3224,7 +3226,7 @@ fun ExoVideoPlayer(
                                                 change.consume()
                                                 dragDeltaY += dragAmount.y
                                                 scope.launch {
-                                                    val delta = -dragAmount.y / 260f
+                                                    val delta = -dragAmount.y / 280f
                                                     val newProgress = (toolbarCollapseProgress.value + delta).coerceIn(0f, 1f)
                                                     toolbarCollapseProgress.snapTo(newProgress)
                                                     isLeftToolbarCollapsed = newProgress > 0.5f
@@ -3237,9 +3239,9 @@ fun ExoVideoPlayer(
                             ) {
                                 Column(
                                     modifier = Modifier
-                                        .width(52.dp)
-                                        .padding(horizontal = 6.dp, vertical = 7.dp),
-                                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                                        .width(58.dp)
+                                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     ToolbarActionButtons()
@@ -3250,7 +3252,7 @@ fun ExoVideoPlayer(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .stableStatusBarsPadding()
-                                    .padding(start = 24.dp, top = 76.dp + containerHeight + 4.dp)
+                                    .padding(start = 19.dp, top = 86.dp + containerHeight + 2.dp)
                                     .graphicsLayer {
                                         translationY = bounceOffset
                                     }
@@ -3273,7 +3275,7 @@ fun ExoVideoPlayer(
                                 shadowElevation = 0.dp
                             ) {
                                 Box(
-                                    modifier = Modifier.size(36.dp),
+                                    modifier = Modifier.size(48.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -3848,9 +3850,12 @@ fun ExoVideoPlayer(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         listOf(-500L, -100L, 0L, 100L, 500L).forEach { delta ->
+                            val isEnabled = delta > 0L || subtitleDelayOffsetMs > 0L
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .defaultMinSize(minHeight = 40.dp)
+                                    .graphicsLayer { alpha = if (isEnabled) 1f else 0.38f }
                                     .glassContainer(
                                         defaultRadiusDp = 8f,
                                         fallbackBg = if (delta == 0L) Color(0x3300FFCC) else Color(0x22FFFFFF),
@@ -3858,12 +3863,13 @@ fun ExoVideoPlayer(
                                         tintColor = if (delta == 0L) NeonCyan else Color(0xFF0B111E),
                                         accentColor = if (delta == 0L) NeonCyan else null
                                     )
-                                    .clickable {
+                                    .clickable(enabled = isEnabled) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         val nextOffset = if (delta == 0L) 0L else (subtitleDelayOffsetMs + delta).coerceIn(0L, 5000L)
                                         subtitleDelayOffsetMs = nextOffset
                                         playerAmbientViewModel.setSubtitleDelayOffsetMs(nextOffset)
-                                    }
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = if (delta == 0L) "Reset" else "${if (delta > 0) "+" else ""}${delta}ms",
@@ -4217,7 +4223,7 @@ private fun AmbientGlowToggleChip(
     IconButton(
         onClick = onToggle,
         modifier = Modifier
-            .size(38.dp)
+            .size(48.dp)
             .testTag("video_player_ambient_glow_toggle")
     ) {
         Icon(
@@ -4237,7 +4243,7 @@ private fun AspectRatioButton(
     IconButton(
         onClick = onToggle,
         modifier = Modifier
-            .size(38.dp)
+            .size(48.dp)
             .testTag("video_player_aspect_ratio_button")
     ) {
         Icon(
@@ -4261,7 +4267,7 @@ private fun ScreenLockButton(
     IconButton(
         onClick = onToggle,
         modifier = Modifier
-            .size(38.dp)
+            .size(48.dp)
             .testTag("video_player_screen_lock_button")
     ) {
         Icon(
@@ -4280,7 +4286,7 @@ private fun SettingsGearButton(
     IconButton(
         onClick = onClick,
         modifier = Modifier
-            .size(38.dp)
+            .size(48.dp)
             .testTag("video_player_settings_button")
     ) {
         Icon(

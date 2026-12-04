@@ -369,7 +369,7 @@ internal fun ListenNowPlayingOverlay(
 
     val dragProgress = (dragOffsetY.value / (containerHeightPx * 0.45f).coerceAtLeast(320f)).coerceIn(0f, 1f)
     val morphT = coverMorphProgress.value.coerceIn(0f, 1f)
-    val backdropAlpha = (1f - morphT * 1.15f).coerceIn(0f, 1f)
+    val backdropAlpha = if (isMorphCollapsing) (1f - morphT * 1.15f).coerceIn(0f, 1f) else 1f
     val chromeAlpha = (1f - morphT * 3.4f).coerceIn(0f, 1f)
 
     BackHandler {
@@ -920,11 +920,15 @@ internal fun ListenNowPlayingOverlay(
                 val scale = 1f - dragProgress * 0.04f
                 scaleX = scale
                 scaleY = scale
-                alpha = (1f - dragProgress * 0.22f).coerceIn(0.68f, 1f)
                 shape = RoundedCornerShape((dragProgress * 28f).dp)
                 clip = dragOffsetY.value > 1f
             }
             .background(Color(0xFF10141A).copy(alpha = backdropAlpha))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
             .testTag("listen_now_playing_screen")
     ) {
         Box(
@@ -3643,11 +3647,20 @@ private fun BottomDockModeButton(
                 .size(42.dp)
                 .then(
                     if (isActive || glassConfig.enabled) {
-                        Modifier.glassContainer(
-                            defaultRadiusDp = 12f,
-                            fallbackBg = if (isActive) Color.White.copy(alpha = 0.86f) else Color.Transparent,
-                            tintColor = if (isActive) Color.White else null
-                        )
+                        Modifier
+                            .glassContainer(
+                                defaultRadiusDp = 12f,
+                                fallbackBg = if (isActive) Color.White.copy(alpha = 0.88f) else Color.Transparent,
+                                tintColor = if (isActive) Color.White else null,
+                                accentColor = if (isActive) Color.White else null
+                            )
+                            .then(
+                                if (isActive && glassConfig.enabled) {
+                                    Modifier.background(Color.White.copy(alpha = 0.88f))
+                                } else {
+                                    Modifier
+                                }
+                            )
                     } else {
                         Modifier.clip(RoundedCornerShape(12.dp))
                     }
@@ -3657,7 +3670,7 @@ private fun BottomDockModeButton(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = if (isActive) Color(0xFF1A1E24) else Color.White.copy(alpha = 0.78f),
+                tint = if (isActive) Color(0xFF1A1E24) else Color.White.copy(alpha = 0.82f),
                 modifier = Modifier.size(22.dp)
             )
         }

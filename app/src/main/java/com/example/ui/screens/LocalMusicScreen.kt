@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -211,7 +212,12 @@ internal fun LocalMusicScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (glassConfig.enabled) Color.Transparent else aura.background)
+            .background(aura.background)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
             .testTag("local_music_screen")
     ) {
         if (albumPalette != null && activeTrack != null && !glassConfig.enabled) {

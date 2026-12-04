@@ -17,6 +17,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -54,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -284,10 +286,6 @@ fun ListenScreen(
         onDispose { onFullPlayerVisibilityChange(false) }
     }
 
-    BackHandler(enabled = showFullNowPlaying) {
-        showFullNowPlaying = false
-    }
-
     val baseAura = MaterialTheme.aura
     var currentCoverBitmap by remember(currentTrack.id, currentTrack.audioUri, currentTrack.albumArtUri) {
         mutableStateOf<Bitmap?>(null)
@@ -321,6 +319,11 @@ fun ListenScreen(
     }
 
     val bottomDockPadding = LocalFloatingBottomBarPadding.current
+    val libraryContentAlpha by animateFloatAsState(
+        targetValue = if (showFullNowPlaying) 0f else 1f,
+        animationSpec = tween(durationMillis = if (showFullNowPlaying) 110 else 190),
+        label = "listen_library_content_alpha"
+    )
     CompositionLocalProvider(LocalAuraPalette provides coverAdaptedAura) {
     val aura = MaterialTheme.aura
     Box(
@@ -329,21 +332,30 @@ fun ListenScreen(
             .background(aura.background)
             .testTag("listen_screen")
     ) {
-        ListenCoverAmbientBackdrop(
-            currentTrack = currentTrack,
-            coverBitmap = currentCoverBitmap,
-            palette = albumPalette,
-            isPlaying = isPlaying,
-            isDark = baseAura.isDark,
-            lightBaseBackground = baseAura.background
-        )
+        if (libraryContentAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = libraryContentAlpha }
+            ) {
+                ListenCoverAmbientBackdrop(
+                    currentTrack = currentTrack,
+                    coverBitmap = currentCoverBitmap,
+                    palette = albumPalette,
+                    isPlaying = isPlaying,
+                    isDark = baseAura.isDark,
+                    lightBaseBackground = baseAura.background
+                )
+            }
+        }
 
         // Main Library Surface themed with active AuraTheme
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 640.dp)
-                .align(Alignment.TopCenter),
+                .align(Alignment.TopCenter)
+                .graphicsLayer { alpha = libraryContentAlpha },
             contentPadding = PaddingValues(bottom = bottomDockPadding + 92.dp)
         ) {
             item {
@@ -767,7 +779,7 @@ fun ListenScreen(
                     .align(Alignment.TopCenter)
                     .zIndex(45f)
                     .stableStatusBarsPadding()
-                    .padding(start = 24.dp, top = 16.dp, end = 24.dp)
+                    .padding(start = 24.dp, top = 64.dp, end = 24.dp)
                     .glassContainer(
                         defaultRadiusDp = 14f,
                         fallbackBg = aura.dialogBg,

@@ -601,7 +601,7 @@ fun LiquidGlassLabScreen(
                         color = preset.accentColor.copy(alpha = 0.14f),
                         border = BorderStroke(0.9.dp, preset.accentColor.copy(alpha = 0.45f)),
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 36.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .clip(RoundedCornerShape(50))
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -609,16 +609,20 @@ fun LiquidGlassLabScreen(
                             }
                             .testTag("glass_preset_${preset.id}")
                     ) {
-                        Text(
-                            text = if (isArabic) preset.labelAr else preset.labelEn,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                color = if (!aura.isDark && preset.accentColor == Color.White) aura.textPrimary else preset.accentColor,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.5.sp
-                            ),
-                            maxLines = 1
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isArabic) preset.labelAr else preset.labelEn,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = if (!aura.isDark && preset.accentColor == Color.White) aura.textPrimary else preset.accentColor,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.5.sp
+                                ),
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
@@ -1031,25 +1035,30 @@ private fun OpticControlSliderRow(
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 IconButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onValueChange((value - stepAmount).coerceIn(valueRange.start, valueRange.endInclusive))
                     },
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(aura.surfaceSubtle)
-                        .border(0.6.dp, aura.borderMuted, CircleShape)
+                    modifier = Modifier.size(48.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Remove,
-                        contentDescription = "Decrease $title",
-                        tint = aura.textPrimary,
-                        modifier = Modifier.size(15.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(aura.surfaceSubtle)
+                            .border(0.6.dp, aura.borderMuted, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Remove,
+                            contentDescription = "Decrease $title",
+                            tint = aura.textPrimary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
 
                 Surface(
@@ -1073,18 +1082,23 @@ private fun OpticControlSliderRow(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onValueChange((value + stepAmount).coerceIn(valueRange.start, valueRange.endInclusive))
                     },
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(aura.surfaceSubtle)
-                        .border(0.6.dp, aura.borderMuted, CircleShape)
+                    modifier = Modifier.size(48.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Add,
-                        contentDescription = "Increase $title",
-                        tint = aura.textPrimary,
-                        modifier = Modifier.size(15.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(aura.surfaceSubtle)
+                            .border(0.6.dp, aura.borderMuted, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Add,
+                            contentDescription = "Increase $title",
+                            tint = aura.textPrimary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
             }
         }

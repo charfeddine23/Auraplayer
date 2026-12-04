@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -106,11 +107,15 @@ fun SearchOverlay(
     }
 
     val glassConfig = LocalLiquidGlassConfig.current
-
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(if (glassConfig.enabled) Color.Transparent else aura.background)
+            .background(aura.background)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
             .drawBehind {
                 drawRect(
                     brush = Brush.verticalGradient(
@@ -147,7 +152,7 @@ fun SearchOverlay(
                         onClose()
                     },
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .glassContainer(
                             isCircle = true,
                             fallbackBg = aura.iconButtonBg,

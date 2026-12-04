@@ -317,7 +317,7 @@ internal fun SettingsDetailPageScreen(
                                             border = if (glassConfig.enabled) BorderStroke(0.8.dp, dividerColor) else null,
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .defaultMinSize(minHeight = 40.dp)
+                                                .defaultMinSize(minHeight = 48.dp)
                                                 .clip(RoundedCornerShape(10.dp))
                                                 .clickable {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -787,7 +787,7 @@ internal fun SettingsDetailPageScreen(
                                         ),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .defaultMinSize(minHeight = 46.dp)
+                                            .defaultMinSize(minHeight = 48.dp)
                                             .clip(RoundedCornerShape(12.dp))
                                             .clickable {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -846,7 +846,7 @@ internal fun SettingsDetailPageScreen(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(44.dp)
+                                            .height(48.dp)
                                             .clip(RoundedCornerShape(12.dp))
                                             .background(color.copy(alpha = if (selected) 0.34f else 0.14f))
                                             .border(if (selected) 2.dp else 1.dp, if (selected) color else color.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
@@ -871,7 +871,7 @@ internal fun SettingsDetailPageScreen(
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 listOf(
                                     PulseCyan,
@@ -884,14 +884,8 @@ internal fun SettingsDetailPageScreen(
                                     val selected = selectedCustomThemeIndex == idx
                                     Box(
                                         modifier = Modifier
-                                            .size(36.dp)
+                                            .size(48.dp)
                                             .clip(CircleShape)
-                                            .background(color)
-                                            .border(
-                                                if (selected) 2.dp else 1.dp,
-                                                if (selected) Color.White else Color(0x33FFFFFF),
-                                                CircleShape
-                                            )
                                             .clickable {
                                                 if (isPremiumActivated) {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -900,8 +894,21 @@ internal fun SettingsDetailPageScreen(
                                                     onBack()
                                                     onOpenPremiumDialog()
                                                 }
-                                            }
-                                    )
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(color)
+                                                .border(
+                                                    if (selected) 2.dp else 1.dp,
+                                                    if (selected) Color.White else Color(0x33FFFFFF),
+                                                    CircleShape
+                                                )
+                                        )
+                                    }
                                 }
                             }
 

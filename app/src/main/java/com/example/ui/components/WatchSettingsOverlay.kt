@@ -23,6 +23,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -282,11 +283,15 @@ fun WatchSettingsOverlay(
             navigateOneStepBack()
         }
 
-        val glassEnabled = LocalLiquidGlassConfig.current.enabled
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (glassEnabled) Color.Transparent else aura.background)
+                .background(aura.background)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
                 .testTag("watch_settings_overlay")
         ) {
             AuraAtmosphericLayer()

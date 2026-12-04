@@ -60,6 +60,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -1199,6 +1200,8 @@ fun VideoPulseApp(
             )
         }
 
+        // Isolate full-screen overlay screens from Main Tabs' rootBackdropLayer so tabs never bleed into overlay glass cards
+        CompositionLocalProvider(LocalLiquidGlassBackdrop provides null) {
         // System Settings Screen Overlay (opened from My Space System Settings card)
         AnimatedVisibility(
             visible = isSystemSettingsOpen,
@@ -1353,6 +1356,7 @@ fun VideoPulseApp(
                 isArabic = isArabic
             )
         }
+        }
 
         // Full-screen & In-App Mini-PiP ExoPlayer playback component
         AnimatedVisibility(
@@ -1456,20 +1460,20 @@ fun VideoPulseApp(
             val bannerPercent = if (isGithubBanner) githubDownloadState.progressPercent else playUpdateState.progressPercent
             val bannerTotalBytes = if (isGithubBanner) githubDownloadState.totalBytesToDownload else playUpdateState.totalBytesToDownload
 
-            val hasTopFloatingHeader = isSystemSettingsOpen ||
+            val hasTopOverlayHeader = isSystemSettingsOpen ||
                 isStatisticsOpen ||
                 isEditingProfile ||
                 isShieldFarmingOpen ||
                 isRoadmapOpen ||
                 isVaultOpen ||
                 isFlameShieldLabsOpen ||
-                isKeyWorkshopsOpen ||
-                currentDestination == NavDestination.LISTEN
+                isKeyWorkshopsOpen
             val bannerTopPadding = when {
-                activeThemeTrial != null && hasTopFloatingHeader -> 62.dp
-                activeThemeTrial != null -> 46.dp
-                hasTopFloatingHeader -> 60.dp
-                else -> 8.dp
+                hasTopOverlayHeader -> 62.dp
+                currentDestination == NavDestination.SHORT -> 108.dp
+                currentDestination == NavDestination.WATCH -> 64.dp
+                currentDestination == NavDestination.LISTEN -> 60.dp
+                else -> 58.dp
             }
             val bannerRadiusDp = if (liquidGlassConfig.enabled) liquidGlassConfig.cornerRadiusDp.coerceIn(12f, 28f) else 18f
             Surface(
@@ -1653,11 +1657,29 @@ fun VideoPulseApp(
         val runningTrial = activeThemeTrial
         if (runningTrial != null && !isFullScreenVideoActive && !isInSystemPipMode) {
             val secText = runningTrial.remainingSeconds.toString().padStart(2, '0')
+            val hasOverlayOpen = isSystemSettingsOpen ||
+                isStatisticsOpen ||
+                isEditingProfile ||
+                isShieldFarmingOpen ||
+                isRoadmapOpen ||
+                isVaultOpen ||
+                isFlameShieldLabsOpen ||
+                isKeyWorkshopsOpen
+            val trialBottomPadding = if (effectiveBottomBarHideProgress < 0.99f && !hasOverlayOpen) {
+                bottomBarHeightDp + 10.dp
+            } else {
+                14.dp
+            }
+            val trialHorizontalPadding = if (currentDestination == NavDestination.LISTEN && !isListenFullPlayerOpen && !hasOverlayOpen) {
+                88.dp
+            } else {
+                24.dp
+            }
             Surface(
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = 6.dp, start = 72.dp, end = 72.dp)
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = trialBottomPadding, start = trialHorizontalPadding, end = trialHorizontalPadding)
                     .widthIn(max = 248.dp)
                     .liquidGlassSurface(
                         config = liquidGlassConfig,
@@ -1689,13 +1711,30 @@ fun VideoPulseApp(
             }
         }
 
-        // Global Snackbar for feedback
+        // Global Snackbar for feedback (avoids Listen Mini-Disc and Video Mini-PiP collisions)
+        val isMiniPipShowing = activePlayerMedia != null && isPlayerInMiniPip && !isInSystemPipMode
+        val snackbarModifier = if (isMiniPipShowing) {
+            Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 68.dp)
+        } else {
+            val dynamicBottom = when {
+                currentDestination == NavDestination.LISTEN && !isListenFullPlayerOpen ->
+                    (bottomBarHeightDp + 88.dp).coerceAtLeast(156.dp)
+                effectiveBottomBarHideProgress < 0.99f ->
+                    (bottomBarHeightDp + 12.dp).coerceAtLeast(80.dp)
+                else -> 24.dp
+            }
+            Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = dynamicBottom)
+        }
         SnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 80.dp)
+            modifier = snackbarModifier
         ) { data ->
             if (liquidGlassConfig.enabled) {
                 val radiusDp = liquidGlassConfig.resolvedCornerDp(16f, 10f, 26f)

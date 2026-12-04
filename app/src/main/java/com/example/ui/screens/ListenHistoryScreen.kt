@@ -198,7 +198,7 @@ internal fun ListenHistoryScreen(
     }
 
     val glassConfig = LocalLiquidGlassConfig.current
-    val screenBg = if (glassConfig.enabled) Color.Transparent else if (aura.isDark) aura.background else Color(0xFFFFFFFF)
+    val screenBg = if (aura.isDark) aura.background else Color(0xFFFFFFFF)
     val floatingPillBg = if (aura.isDark) Color(0xEB1C1C1F) else Color(0xF5FFFFFF)
     val heroCardBg = if (aura.isDark) Color(0xFF1A1A1E) else Color(0xFFECECEF)
     val capsuleTrackBg = if (aura.isDark) Color(0xFF1C1C1F) else Color(0xFFF0F0F3)

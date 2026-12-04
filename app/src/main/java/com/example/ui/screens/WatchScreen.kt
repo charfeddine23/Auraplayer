@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -942,7 +943,7 @@ fun WatchScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(if (rootGlassEnabled) Color.Transparent else aura.background)
+            .background(aura.background)
             .testTag("watch_screen_part2")
     ) {
         // Liquid Glass M5 Ambient Glow flowing seamlessly from top edge behind transparent status bar
@@ -1923,20 +1924,25 @@ fun WatchScreen(
                         if (inFolder) {
                             IconButton(
                                 onClick = { activeFolderId = null },
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .glassContainer(
-                                        isCircle = true,
-                                        fallbackBg = aura.iconButtonBg,
-                                        fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
-                                        useBackdropCapture = true
-                                    )
+                                modifier = Modifier.size(48.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Back to folders",
-                                    tint = aura.textPrimary
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .glassContainer(
+                                            isCircle = true,
+                                            fallbackBg = aura.iconButtonBg,
+                                            fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                                            useBackdropCapture = true
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Back to folders",
+                                        tint = aura.textPrimary
+                                    )
+                                }
                             }
                         } else {
                             Box(
@@ -2123,6 +2129,7 @@ fun WatchScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(IntrinsicSize.Min)
+                    .defaultMinSize(minHeight = 48.dp)
                     .padding(horizontal = 20.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -2538,7 +2545,7 @@ fun WatchScreen(
                                     onValueChange = { searchQuery = it },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(46.dp),
+                                        .defaultMinSize(minHeight = 52.dp),
                                     placeholder = {
                                         Text(
                                             text = if (isArabic) "بحث..." else "Search videos...",
@@ -2579,7 +2586,10 @@ fun WatchScreen(
                     openVideoForPlayback(media)
                 },
                 isArabic = isArabic,
-                visible = watchSettings.showContinueWatching && activeFolderId == null && searchQuery.isBlank(),
+                visible = watchSettings.showContinueWatching &&
+                    activeFolderId == null &&
+                    searchQuery.isBlank() &&
+                    !hasInlineSelection,
                 isDismissed = isContinueWatchingDismissed,
                 onDismiss = { isContinueWatchingDismissed = true },
                 hideFileExtensions = hideFileExtensions

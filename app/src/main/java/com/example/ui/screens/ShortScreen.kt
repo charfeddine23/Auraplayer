@@ -1134,7 +1134,7 @@ private fun ShortTopOverlayBar(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 TopGlassCircleIconButton(
                     icon = Icons.Filled.KeyboardDoubleArrowDown,
@@ -1240,21 +1240,22 @@ private fun TopGlassCircleIconButton(
     containerColor: Color = Color.Black.copy(alpha = 0.44f),
     borderColor: Color = Color.White.copy(alpha = 0.20f)
 ) {
-    Box(
-        modifier = modifier
-            .size(38.dp)
-            .glassContainer(
-                isCircle = true,
-                fallbackBg = containerColor,
-                fallbackBorder = BorderStroke(1.dp, borderColor),
-                tintColor = Color(0xFF070A12),
-                accentColor = tint,
-                useBackdropCapture = false
-            )
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.size(48.dp)
     ) {
-        IconButton(
-            onClick = onClick,
-            modifier = Modifier.fillMaxSize()
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .glassContainer(
+                    isCircle = true,
+                    fallbackBg = containerColor,
+                    fallbackBorder = BorderStroke(1.dp, borderColor),
+                    tintColor = Color(0xFF070A12),
+                    accentColor = tint,
+                    useBackdropCapture = false
+                ),
+            contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,

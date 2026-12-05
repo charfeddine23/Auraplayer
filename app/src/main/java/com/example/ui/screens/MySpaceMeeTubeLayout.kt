@@ -499,13 +499,12 @@ private fun MeeTubeSquareTile(
 ) {
     val aura = MaterialTheme.aura
     val glassConfig = LocalLiquidGlassConfig.current
-    val borderWidth = if (aura.isGlassStyle || aura.isNeumorphic) 1.dp else 0.75.dp
     val tileCorner = if (glassConfig.enabled) (glassConfig.cornerRadiusDp * 0.78f).coerceIn(10f, 26f) else 18f
 
     Surface(
         shape = RoundedCornerShape(tileCorner.dp),
         color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
-        border = if (glassConfig.enabled) null else BorderStroke(borderWidth, auraCardBorderBrush(aura)),
+        border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, aura.borderSubtle),
         modifier = modifier
             .then(
                 if (useWideAspect) Modifier.height(92.dp) else Modifier.aspectRatio(0.92f)
@@ -612,7 +611,10 @@ internal fun MeeTubeAccountsHubSheet(
                     shieldsCount,
                     totalWatchHours
                 ),
-                style = MaterialTheme.typography.bodySmall.copy(color = aura.textSecondary)
+                style = MaterialTheme.typography.bodySmall.copy(
+                    color = aura.textSecondary,
+                    fontFeatureSettings = "tnum"
+                )
             )
             Spacer(modifier = Modifier.height(6.dp))
 

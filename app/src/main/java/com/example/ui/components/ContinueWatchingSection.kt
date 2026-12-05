@@ -116,7 +116,8 @@ fun ContinueWatchingSection(
     visible: Boolean = true,
     isDismissed: Boolean? = null,
     onDismiss: (() -> Unit)? = null,
-    hideFileExtensions: Boolean? = null
+    hideFileExtensions: Boolean? = null,
+    vaultedKeys: Set<String> = emptySet()
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -166,11 +167,24 @@ fun ContinueWatchingSection(
         label = "button_glow"
     )
 
-    // Resolve active media item
-    val resolvedItem: ResolvedContinueWatchingItem? = remember(lastWatched, localVideos) {
-        if (lastWatched != null && lastWatched!!.durationMs > 0L) {
-            val lw = lastWatched!!
-            val matchingLocal = localVideos.find { it.id == lw.id || it.uriString == lw.uriString }
+    // Resolve active media item (excluding any video hidden in Private Vault)
+    val visibleLocalVideos = remember(localVideos, vaultedKeys) {
+        if (vaultedKeys.isEmpty()) localVideos
+        else localVideos.filterNot { vid ->
+            vaultedKeys.contains(prefsRepo.canonicalVideoKey(vid.id, vid.uriString)) ||
+                vaultedKeys.contains(vid.id)
+        }
+    }
+    val effectiveLastWatched = remember(lastWatched, vaultedKeys) {
+        lastWatched?.takeUnless { lw ->
+            vaultedKeys.contains(prefsRepo.canonicalVideoKey(lw.id, lw.uriString)) ||
+                vaultedKeys.contains(lw.id)
+        }
+    }
+    val resolvedItem: ResolvedContinueWatchingItem? = remember(effectiveLastWatched, visibleLocalVideos) {
+        if (effectiveLastWatched != null && effectiveLastWatched.durationMs > 0L) {
+            val lw = effectiveLastWatched
+            val matchingLocal = visibleLocalVideos.find { it.id == lw.id || it.uriString == lw.uriString }
             val mediaItem = matchingLocal?.toMediaItem() ?: MediaItem(
                 id = lw.id,
                 title = lw.title,
@@ -410,15 +424,8 @@ fun ContinueWatchingSection(
                                     }
                                     .border(
                                         border = BorderStroke(
-                                            width = 1.2.dp,
-                                            brush = Brush.horizontalGradient(
-                                                listOf(
-                                                    aura.accentCyan.copy(alpha = 0.65f),
-                                                    Color(0xFF007CF0).copy(alpha = 0.45f),
-                                                    aura.accentViolet.copy(alpha = 0.4f),
-                                                    aura.accentCyan.copy(alpha = 0.2f)
-                                                )
-                                            )
+                                            width = 0.9.dp,
+                                            color = aura.borderSubtle.copy(alpha = 0.72f)
                                         ),
                                         shape = RoundedCornerShape(22.dp)
                                     )
@@ -487,7 +494,8 @@ fun ContinueWatchingSection(
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         color = aura.accentCyan,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 10.sp
+                                        fontSize = 10.sp,
+                                        fontFeatureSettings = "tnum"
                                     )
                                 )
                             }
@@ -643,7 +651,8 @@ fun ContinueWatchingSection(
                                 },
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     color = aura.textSecondary,
-                                    fontSize = 10.5.sp
+                                    fontSize = 10.5.sp,
+                                    fontFeatureSettings = "tnum"
                                 ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -740,7 +749,7 @@ fun ContinueWatchingSection(
                                         .clickable {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             // Reset playback start point to 0 and play
-                                            onPlayMedia(item.mediaItem)
+                                            onPlayMedia(item.mediaItem.copy(initialSeekPositionMs = 0L))
                                         }
                                 ) {
                                     Row(

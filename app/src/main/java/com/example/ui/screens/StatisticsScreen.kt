@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.aura
 import com.example.ui.theme.glassContainer
 import com.example.ui.theme.liquidGlassSurface
@@ -191,13 +193,14 @@ fun StatisticsScreen(
                 }
             }
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 20.dp),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 36.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
+            CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 36.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
                 // 2x2 Hero Metrics Grid
                 item(key = "stats_grid") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -328,6 +331,7 @@ fun StatisticsScreen(
                         }
                     }
                 }
+                }
             }
         }
     }
@@ -344,6 +348,12 @@ private fun StatMetricCard(
     val aura = MaterialTheme.aura
     val glassConfig = LocalLiquidGlassConfig.current
     val cornerDp = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(12f, 30f) else 20f
+    val minOpacity = LocalMinGlassOpacity.current
+    val nonGlassCardColor = if (minOpacity > 0f && aura.surfaceCard != Color.Transparent) {
+        aura.surfaceCard.copy(alpha = maxOf(aura.surfaceCard.alpha, minOpacity))
+    } else {
+        aura.surfaceCard
+    }
     Card(
         modifier = modifier.then(
             if (glassConfig.enabled) {
@@ -358,7 +368,7 @@ private fun StatMetricCard(
             }
         ),
         shape = RoundedCornerShape(cornerDp.dp),
-        colors = CardDefaults.cardColors(containerColor = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard)
+        colors = CardDefaults.cardColors(containerColor = if (glassConfig.enabled) Color.Transparent else nonGlassCardColor)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Box(

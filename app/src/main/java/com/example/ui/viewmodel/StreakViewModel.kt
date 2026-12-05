@@ -256,6 +256,9 @@ class StreakViewModel(
     private val _liquidGlassConfig = MutableStateFlow(repository.loadLiquidGlassConfig())
     val liquidGlassConfig: StateFlow<LiquidGlassConfig> = _liquidGlassConfig.asStateFlow()
 
+    private val _vaultMediaIds = MutableStateFlow(repository.getVaultMediaIds())
+    val vaultMediaIds: StateFlow<Set<String>> = _vaultMediaIds.asStateFlow()
+
     fun updateProfile(name: String, avatarUri: String?, presetId: Int) {
         val safeName = name.trim().ifBlank { "Charfeddine Kahlessenane" }
         repository.saveUserName(safeName)
@@ -474,8 +477,15 @@ class StreakViewModel(
     fun hasCustomVaultPin(): Boolean = repository.hasCustomVaultPin()
     fun verifyVaultPin(pin: String): Boolean = repository.verifyVaultPin(pin)
     fun saveVaultPin(pin: String): Boolean = repository.saveVaultPin(pin)
-    fun getVaultMediaIds(): Set<String> = repository.getVaultMediaIds()
-    fun toggleVaultMedia(id: String): Boolean = repository.toggleVaultMedia(id)
+    fun getVaultMediaIds(): Set<String> = _vaultMediaIds.value
+    fun toggleVaultMedia(id: String): Boolean {
+        val result = repository.toggleVaultMedia(id)
+        _vaultMediaIds.value = repository.getVaultMediaIds()
+        return result
+    }
+    fun setVideosVaulted(keys: Collection<String>, vaulted: Boolean) {
+        _vaultMediaIds.value = repository.setVaultMediaHidden(keys, vaulted)
+    }
 
     // Watchlist (Saved) & Watch History
     fun toggleSavedMedia(mediaId: String, title: String? = null, isArabic: Boolean = false): Boolean {

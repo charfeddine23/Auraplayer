@@ -312,7 +312,8 @@ fun HomeScreen(
                                             fontWeight = FontWeight.Black,
                                             color = aura.textPrimary,
                                             fontSize = 30.sp,
-                                            lineHeight = 32.sp
+                                            lineHeight = 32.sp,
+                                            fontFeatureSettings = "tnum"
                                         ),
                                         maxLines = 1
                                     )
@@ -375,7 +376,8 @@ fun HomeScreen(
                                                     fontFamily = PlusJakartaSansFontFamily,
                                                     color = if (hasFlameShield) aura.accentFlame else aura.textSecondary,
                                                     fontWeight = FontWeight.Bold,
-                                                    fontSize = 11.5.sp
+                                                    fontSize = 11.5.sp,
+                                                    fontFeatureSettings = "tnum"
                                                 )
                                             )
                                         }
@@ -407,7 +409,8 @@ fun HomeScreen(
                                                     fontFamily = PlusJakartaSansFontFamily,
                                                     color = aura.accentCyan,
                                                     fontWeight = FontWeight.Bold,
-                                                    fontSize = 11.5.sp
+                                                    fontSize = 11.5.sp,
+                                                    fontFeatureSettings = "tnum"
                                                 ),
                                                 maxLines = 1
                                             )
@@ -495,7 +498,8 @@ fun HomeScreen(
                                                 fontFamily = bodyFont,
                                                 color = dailyAccent,
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = 10.sp
+                                                fontSize = 10.sp,
+                                                fontFeatureSettings = "tnum"
                                             ),
                                             maxLines = 1
                                         )
@@ -518,7 +522,8 @@ fun HomeScreen(
                                                 fontWeight = FontWeight.Black,
                                                 color = aura.textPrimary,
                                                 fontSize = 23.sp,
-                                                lineHeight = 25.sp
+                                                lineHeight = 25.sp,
+                                                fontFeatureSettings = "tnum"
                                             ),
                                             maxLines = 1
                                         )
@@ -698,7 +703,8 @@ fun HomeScreen(
                                             style = MaterialTheme.typography.bodySmall.copy(
                                                 fontFamily = bodyFont,
                                                 color = aura.textSecondary,
-                                                fontSize = 11.5.sp
+                                                fontSize = 11.5.sp,
+                                                fontFeatureSettings = "tnum"
                                             ),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -726,7 +732,8 @@ fun HomeScreen(
                                                 color = aura.textPrimary,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 fontSize = 10.5.sp,
-                                                letterSpacing = 0.5.sp
+                                                letterSpacing = 0.5.sp,
+                                                fontFeatureSettings = "tnum"
                                             ),
                                             maxLines = 1
                                         )
@@ -998,7 +1005,8 @@ private fun DailyGoalConditionCard(
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontFamily = PlusJakartaSansFontFamily,
                         color = accentColor,
-                        fontWeight = FontWeight.ExtraBold
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFeatureSettings = "tnum"
                     )
                 )
             }

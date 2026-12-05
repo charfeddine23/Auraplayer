@@ -265,10 +265,6 @@ internal fun ListeningExperienceCarousel(
     val minutesFormatted = numberFmt.format(minutesListened.coerceAtLeast(0L))
     val playsFormatted = numberFmt.format(totalPlays.coerceAtLeast(0))
 
-    val cardBorderBrush = Brush.linearGradient(
-        colors = listOf(aura.borderBrushStart, aura.borderBrushEnd)
-    )
-
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -279,7 +275,7 @@ internal fun ListeningExperienceCarousel(
             Surface(
                 shape = cardShape,
                 color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
-                border = if (glassConfig.enabled) null else BorderStroke(1.dp, cardBorderBrush),
+                border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, aura.borderSubtle),
                 modifier = Modifier
                     .width(296.dp)
                     .height(198.dp)
@@ -348,7 +344,8 @@ internal fun ListeningExperienceCarousel(
                                     color = aura.textPrimary,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 32.sp,
-                                    letterSpacing = (-0.5).sp
+                                    letterSpacing = (-0.5).sp,
+                                    fontFeatureSettings = "tnum"
                                 )
                             )
                             Spacer(modifier = Modifier.height(2.dp))
@@ -384,7 +381,8 @@ internal fun ListeningExperienceCarousel(
                                     text = if (isArabic) "$playsFormatted تشغيل · 2026" else "$playsFormatted plays · 2026",
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         color = aura.textSecondary,
-                                        fontSize = 11.5.sp
+                                        fontSize = 11.5.sp,
+                                        fontFeatureSettings = "tnum"
                                     )
                                 )
                             }
@@ -418,7 +416,7 @@ internal fun ListeningExperienceCarousel(
             Surface(
                 shape = cardShape,
                 color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
-                border = if (glassConfig.enabled) null else BorderStroke(1.dp, cardBorderBrush),
+                border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, aura.borderSubtle),
                 modifier = Modifier
                     .width(280.dp)
                     .height(198.dp)
@@ -526,7 +524,7 @@ internal fun ListeningExperienceCarousel(
             Surface(
                 shape = cardShape,
                 color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
-                border = if (glassConfig.enabled) null else BorderStroke(1.dp, cardBorderBrush),
+                border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, aura.borderSubtle),
                 modifier = Modifier
                     .width(248.dp)
                     .height(198.dp)
@@ -573,7 +571,8 @@ internal fun ListeningExperienceCarousel(
                                 style = MaterialTheme.typography.headlineLarge.copy(
                                     color = aura.textPrimary,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 32.sp
+                                    fontSize = 32.sp,
+                                    fontFeatureSettings = "tnum"
                                 )
                             )
                             Text(
@@ -682,7 +681,8 @@ private fun LibraryMenuRow(
                 text = count.toString(),
                 style = MaterialTheme.typography.labelMedium.copy(
                     color = aura.textTertiary,
-                    fontSize = 13.sp
+                    fontSize = 13.sp,
+                    fontFeatureSettings = "tnum"
                 ),
                 modifier = Modifier.padding(end = 8.dp)
             )
@@ -735,12 +735,7 @@ internal fun LibraryPlaylistsSection(
                     border = if (glassConfig.enabled) {
                         null
                     } else {
-                        BorderStroke(
-                            width = 0.9.dp,
-                            brush = Brush.linearGradient(
-                                colors = listOf(aura.borderBrushStart, aura.borderBrushEnd)
-                            )
-                        )
+                        BorderStroke(0.8.dp, aura.borderSubtle)
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1315,8 +1310,8 @@ internal fun FloatingMiniPlayerCapsuleBar(
     val capsuleShape = RoundedCornerShape(capsuleRadiusDp.dp)
     val cardColor = when {
         glassConfig.enabled -> Color.Transparent
-        aura.isDark -> Color(0xE81C1C20)
-        else -> Color(0xF0FFFFFF)
+        aura.isDark -> Color(0xF51C1C20)
+        else -> Color(0xF6FFFFFF)
     }
     val borderColor = if (aura.isDark) {
         Color(0x28FFFFFF)
@@ -1418,6 +1413,7 @@ internal fun FloatingMiniPlayerCapsuleBar(
         LiquidGlassBackdropSurface(
             config = glassConfig,
             cornerRadiusDp = capsuleRadiusDp,
+            minOpacity = 0.95f,
             modifier = capsuleGesturesModifier
         ) {
             Box(modifier = Modifier.fillMaxSize()) {

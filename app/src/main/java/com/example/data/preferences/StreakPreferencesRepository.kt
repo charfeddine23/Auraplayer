@@ -213,6 +213,11 @@ class StreakPreferencesRepository private constructor(context: Context) {
         private const val KEY_LIQUID_GLASS_REFRACTION_CURVE = "key_liquid_glass_refraction_curve"
         private const val KEY_LIQUID_GLASS_DISPERSION = "key_liquid_glass_dispersion"
 
+        // Subtitle Appearance Studio
+        private const val KEY_SUBTITLE_FONT_SIZE_SP = "key_subtitle_font_size_sp"
+        private const val KEY_SUBTITLE_COLOR_HEX = "key_subtitle_color_hex"
+        private const val KEY_SUBTITLE_BG_ENABLED = "key_subtitle_bg_enabled"
+
         @Volatile
         private var instance: StreakPreferencesRepository? = null
 
@@ -1305,7 +1310,8 @@ class StreakPreferencesRepository private constructor(context: Context) {
     }
 
     fun getVaultMediaIds(): Set<String> {
-        return prefs.getStringSet(KEY_VAULT_MEDIA_IDS, setOf("vault_video_1")) ?: setOf("vault_video_1")
+        val raw = prefs.getStringSet(KEY_VAULT_MEDIA_IDS, emptySet()) ?: emptySet()
+        return raw.filterTo(LinkedHashSet()) { it.isNotBlank() && it != "vault_video_1" }
     }
 
     fun toggleVaultMedia(mediaId: String): Boolean {
@@ -1319,6 +1325,17 @@ class StreakPreferencesRepository private constructor(context: Context) {
         }
         prefs.edit().putStringSet(KEY_VAULT_MEDIA_IDS, current).apply()
         return isNowInVault
+    }
+
+    fun setVaultMediaHidden(keys: Collection<String>, hidden: Boolean): Set<String> {
+        val current = getVaultMediaIds().toMutableSet()
+        if (hidden) {
+            keys.filter { it.isNotBlank() }.forEach { current.add(it) }
+        } else {
+            keys.forEach { current.remove(it) }
+        }
+        prefs.edit().putStringSet(KEY_VAULT_MEDIA_IDS, current).apply()
+        return current.toSet()
     }
 
     // --- System Settings Hub ---
@@ -2686,6 +2703,31 @@ class StreakPreferencesRepository private constructor(context: Context) {
             .putFloat(KEY_LIQUID_GLASS_REFRACTION_CURVE, safe.refractionCurve)
             .putFloat(KEY_LIQUID_GLASS_DISPERSION, safe.dispersion)
             .apply()
+    }
+
+    // --- Subtitle Appearance Studio ---
+    fun getSubtitleFontSizeSp(): Float {
+        return prefs.getFloat(KEY_SUBTITLE_FONT_SIZE_SP, 18f).coerceIn(13f, 28f)
+    }
+
+    fun saveSubtitleFontSizeSp(sizeSp: Float) {
+        prefs.edit().putFloat(KEY_SUBTITLE_FONT_SIZE_SP, sizeSp.coerceIn(13f, 28f)).apply()
+    }
+
+    fun getSubtitleColorHex(): Long {
+        return prefs.getLong(KEY_SUBTITLE_COLOR_HEX, 0xFFFFFFFFL)
+    }
+
+    fun saveSubtitleColorHex(colorHex: Long) {
+        prefs.edit().putLong(KEY_SUBTITLE_COLOR_HEX, colorHex).apply()
+    }
+
+    fun isSubtitleBgEnabled(): Boolean {
+        return prefs.getBoolean(KEY_SUBTITLE_BG_ENABLED, true)
+    }
+
+    fun saveSubtitleBgEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SUBTITLE_BG_ENABLED, enabled).apply()
     }
 }
 

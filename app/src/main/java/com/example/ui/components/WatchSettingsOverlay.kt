@@ -90,6 +90,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -139,6 +140,7 @@ import com.example.ui.screens.WatchFileDisplayMode
 import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.TextDark
 import com.example.ui.theme.aura
 import com.example.ui.theme.glassContainer
@@ -398,59 +400,62 @@ fun WatchSettingsOverlay(
                     }
 
                     // Contextual Header Action Pill
-                    when {
-                        currentPage == WatchSettingsPage.MAIN_SETTINGS ||
-                            currentPage == WatchSettingsPage.AMBIENT_GLOW_MODES -> {
-                            Box(
-                                modifier = Modifier.glassContainer(
-                                    isCircle = true,
-                                    fallbackBg = aura.accentEmeraldSoft,
-                                    fallbackBorder = BorderStroke(1.dp, aura.accentEmerald.copy(alpha = 0.45f)),
-                                    tintColor = aura.accentEmeraldSoft,
-                                    accentColor = aura.accentEmerald,
-                                    useBackdropCapture = true
-                                )
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                    CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
+                        when {
+                            currentPage == WatchSettingsPage.MAIN_SETTINGS ||
+                                currentPage == WatchSettingsPage.AMBIENT_GLOW_MODES -> {
+                                Box(
+                                    modifier = Modifier.glassContainer(
+                                        isCircle = true,
+                                        fallbackBg = aura.accentEmeraldSoft,
+                                        fallbackBorder = BorderStroke(1.dp, aura.accentEmerald.copy(alpha = 0.45f)),
+                                        tintColor = aura.accentEmeraldSoft,
+                                        accentColor = aura.accentEmerald,
+                                        useBackdropCapture = true
+                                    )
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(aura.accentEmerald)
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = if (isArabic) "حفظ تلقائي" else "AUTO-SAVE",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            color = aura.accentEmerald,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 9.5.sp
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(aura.accentEmerald)
                                         )
-                                    )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = if (isArabic) "حفظ تلقائي" else "AUTO-SAVE",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                color = aura.accentEmerald,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontSize = 9.5.sp
+                                            )
+                                        )
+                                    }
                                 }
                             }
-                        }
-                        currentPage == WatchSettingsPage.BOOKMARKED_VIDEOS && bookmarkGroups.isNotEmpty() -> {
-                            ClearBookmarksHeaderPill(
-                                label = if (isArabic) "مسح الكل" else "Clear All",
-                                onClick = onDeleteAllBookmarks,
-                                tag = "clear_all_bookmarks_button"
-                            )
-                        }
-                        currentPage == WatchSettingsPage.VIDEO_TIMESTAMPS && activeVideoGroup != null -> {
-                            ClearBookmarksHeaderPill(
-                                label = if (isArabic) "حذف علامات الفيديو" else "Clear Video",
-                                onClick = { onDeleteBookmarksForVideo(activeVideoGroup) },
-                                tag = "clear_video_bookmarks_button"
-                            )
+                            currentPage == WatchSettingsPage.BOOKMARKED_VIDEOS && bookmarkGroups.isNotEmpty() -> {
+                                ClearBookmarksHeaderPill(
+                                    label = if (isArabic) "مسح الكل" else "Clear All",
+                                    onClick = onDeleteAllBookmarks,
+                                    tag = "clear_all_bookmarks_button"
+                                )
+                            }
+                            currentPage == WatchSettingsPage.VIDEO_TIMESTAMPS && activeVideoGroup != null -> {
+                                ClearBookmarksHeaderPill(
+                                    label = if (isArabic) "حذف علامات الفيديو" else "Clear Video",
+                                    onClick = { onDeleteBookmarksForVideo(activeVideoGroup) },
+                                    tag = "clear_video_bookmarks_button"
+                                )
+                            }
                         }
                     }
                 }
 
                 // Multi-page smooth content transitions
+                CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
                 AnimatedContent(
                     targetState = currentPage,
                     transitionSpec = {
@@ -586,6 +591,7 @@ fun WatchSettingsOverlay(
                         }
                     }
                     }
+                }
                 }
             }
         }

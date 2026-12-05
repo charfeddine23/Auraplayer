@@ -43,6 +43,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +68,7 @@ import com.example.data.model.MediaItem
 import com.example.data.model.MediaRepository
 import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.aura
 import com.example.ui.theme.glassContainer
 import com.example.ui.theme.resolvedCornerDp
@@ -134,96 +136,100 @@ fun SearchOverlay(
         if (glassConfig.enabled) {
             AuraAtmosphericLayer()
         }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .stableStatusBarsPadding()
-        ) {
-            // Search Bar Header
-            Row(
+        CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .fillMaxSize()
+                    .stableStatusBarsPadding()
             ) {
-                IconButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onClose()
-                    },
+                // Search Bar Header
+                Row(
                     modifier = Modifier
-                        .size(48.dp)
-                        .glassContainer(
-                            isCircle = true,
-                            fallbackBg = aura.iconButtonBg,
-                            fallbackBorder = BorderStroke(0.9.dp, aura.borderSubtle),
-                            useBackdropCapture = true
-                        )
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = if (isArabic) "رجوع" else "Back",
-                        tint = aura.textPrimary
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onClose()
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .glassContainer(
+                                isCircle = true,
+                                fallbackBg = aura.iconButtonBg,
+                                fallbackBorder = BorderStroke(0.9.dp, aura.borderSubtle),
+                                useBackdropCapture = true,
+                                minOpacity = 0f
+                            )
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = if (isArabic) "رجوع" else "Back",
+                            tint = aura.textPrimary
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    val searchRadius = glassConfig.resolvedCornerDp(24f, 14f, 32f)
+                    val nonGlassFieldBg = aura.surfaceCard.copy(alpha = maxOf(aura.surfaceCard.alpha, 0.95f))
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = {
+                            Text(
+                                text = if (isArabic) "ابحث عن أفلام، مسلسلات، رياضة..." else "Search movies, shows, genres...",
+                                color = aura.textSecondary,
+                                fontSize = 14.sp
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = "Search",
+                                tint = aura.accentCyan
+                            )
+                        },
+                        trailingIcon = {
+                            if (query.isNotEmpty()) {
+                                IconButton(onClick = { query = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Clear,
+                                        contentDescription = "Clear",
+                                        tint = aura.textSecondary
+                                    )
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(searchRadius.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = if (glassConfig.enabled) Color.Transparent else nonGlassFieldBg,
+                            unfocusedContainerColor = if (glassConfig.enabled) Color.Transparent else nonGlassFieldBg,
+                            focusedBorderColor = if (glassConfig.enabled) Color.Transparent else aura.accentCyan,
+                            unfocusedBorderColor = if (glassConfig.enabled) Color.Transparent else aura.borderSubtle,
+                            focusedTextColor = aura.textPrimary,
+                            unfocusedTextColor = aura.textPrimary
+                        ),
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .then(
+                                if (glassConfig.enabled) {
+                                    Modifier.glassContainer(
+                                        defaultRadiusDp = searchRadius,
+                                        accentColor = aura.accentCyan,
+                                        useBackdropCapture = true,
+                                        minOpacity = 0.95f
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .testTag("search_text_input")
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-
-                val searchRadius = glassConfig.resolvedCornerDp(24f, 14f, 32f)
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = {
-                        Text(
-                            text = if (isArabic) "ابحث عن أفلام، مسلسلات، رياضة..." else "Search movies, shows, genres...",
-                            color = aura.textSecondary,
-                            fontSize = 14.sp
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = "Search",
-                            tint = aura.accentCyan
-                        )
-                    },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = "" }) {
-                                Icon(
-                                    imageVector = Icons.Default.Clear,
-                                    contentDescription = "Clear",
-                                    tint = aura.textSecondary
-                                )
-                            }
-                        }
-                    },
-                    shape = RoundedCornerShape(searchRadius.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
-                        unfocusedContainerColor = if (glassConfig.enabled) Color.Transparent else aura.surfaceSubtle,
-                        focusedBorderColor = if (glassConfig.enabled) Color.Transparent else aura.accentCyan,
-                        unfocusedBorderColor = if (glassConfig.enabled) Color.Transparent else aura.borderSubtle,
-                        focusedTextColor = aura.textPrimary,
-                        unfocusedTextColor = aura.textPrimary
-                    ),
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp)
-                        .then(
-                            if (glassConfig.enabled) {
-                                Modifier.glassContainer(
-                                    defaultRadiusDp = searchRadius,
-                                    accentColor = aura.accentCyan,
-                                    useBackdropCapture = true
-                                )
-                            } else {
-                                Modifier
-                            }
-                        )
-                        .testTag("search_text_input")
-                )
-            }
 
             // Trending Searches chips
             if (query.isBlank()) {
@@ -317,6 +323,7 @@ fun SearchOverlay(
                     )
                 }
             }
+        }
         }
     }
 }

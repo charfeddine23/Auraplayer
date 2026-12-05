@@ -43,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +72,7 @@ import com.example.ui.components.formatForgeCountdown
 import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.aura
 import com.example.ui.theme.glassContainer
 import com.example.ui.theme.liquidGlassSurface
@@ -287,13 +289,14 @@ fun KeyWorkshopsScreen(
                 }
             }
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
+            CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
                 item(key = "key_workshops_overview") {
                     KeyWorkshopsTelemetryHeader(
                         shieldsCount = shieldsCount,
@@ -329,6 +332,7 @@ fun KeyWorkshopsScreen(
                             hammerInfoTier = tier
                         }
                     )
+                }
                 }
             }
         }

@@ -72,7 +72,7 @@ val DarkAuraPalette = AuraPalette(
     surfaceSubtle = Color(0x40162030),
     surfaceGlass = Color(0x1AFFFFFF),
     dialogBg = Color(0xF5121826),
-    bottomBarBg = Color(0xF2090C12),
+    bottomBarBg = Color(0xF5090C12),
     iconButtonBg = Color(0x22FFFFFF),
     borderSubtle = Color(0x26FFFFFF),
     borderMuted = Color(0x18FFFFFF),
@@ -189,7 +189,11 @@ fun MyApplicationTheme(
         ThemeMode.SYSTEM -> systemInDark
     }
 
-    val baseAuraPalette = auraPaletteFor(storeTheme, isDark)
+    val rawAuraPalette = auraPaletteFor(storeTheme, isDark)
+    val baseAuraPalette = rawAuraPalette.copy(
+        dialogBg = if (rawAuraPalette.dialogBg.alpha < 0.95f) rawAuraPalette.dialogBg.copy(alpha = 0.95f) else rawAuraPalette.dialogBg,
+        bottomBarBg = if (rawAuraPalette.bottomBarBg.alpha < 0.95f) rawAuraPalette.bottomBarBg.copy(alpha = 0.95f) else rawAuraPalette.bottomBarBg
+    )
     val auraPalette = applyLiquidGlassToPalette(baseAuraPalette, liquidGlassConfig)
     val baseScheme = if (storeTheme == StoreTheme.DEFAULT) {
         if (isDark) VideoPulseColorScheme else LightPulseColorScheme

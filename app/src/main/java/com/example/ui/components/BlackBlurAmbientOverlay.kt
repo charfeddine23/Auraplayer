@@ -81,6 +81,7 @@ import com.example.data.local.AmbientBlackBlurMode
 import com.example.ui.theme.LiquidGlassBackdropSurface
 import com.example.ui.theme.LocalLiquidGlassBackdrop
 import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.glassContainer
 import com.example.ui.theme.resolvedCornerDp
 import kotlin.math.PI
@@ -1195,13 +1196,17 @@ fun BlackBlurAmbientPickerDialog(
             }
 
             if (glassConfig.enabled) {
-                CompositionLocalProvider(LocalLiquidGlassBackdrop provides null) {
+                CompositionLocalProvider(
+                    LocalLiquidGlassBackdrop provides null,
+                    LocalMinGlassOpacity provides 0.95f
+                ) {
                     LiquidGlassBackdropSurface(
                         config = glassConfig,
                         cornerRadiusDp = glassConfig.cornerRadiusDp.coerceIn(18f, 34f),
                         tintColor = Color(0xFF08080B),
                         accentColor = Color(0xFFE2E8F0),
                         useBackdropCapture = true,
+                        minOpacity = 0.95f,
                         modifier = Modifier
                             .widthIn(max = 420.dp)
                             .heightIn(max = 540.dp)
@@ -1213,19 +1218,21 @@ fun BlackBlurAmbientPickerDialog(
                     }
                 }
             } else {
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = Color(0xF508080B),
-                    border = BorderStroke(1.dp, Color(0x28FFFFFF)),
-                    shadowElevation = 24.dp,
-                    modifier = Modifier
-                        .widthIn(max = 420.dp)
-                        .heightIn(max = 540.dp)
-                        .fillMaxWidth()
-                        .clickable(enabled = false) {}
-                        .testTag("black_blur_ambient_picker_overlay")
-                ) {
-                    pickerBody()
+                CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = Color(0xF508080B),
+                        border = BorderStroke(1.dp, Color(0x28FFFFFF)),
+                        shadowElevation = 24.dp,
+                        modifier = Modifier
+                            .widthIn(max = 420.dp)
+                            .heightIn(max = 540.dp)
+                            .fillMaxWidth()
+                            .clickable(enabled = false) {}
+                            .testTag("black_blur_ambient_picker_overlay")
+                    ) {
+                        pickerBody()
+                    }
                 }
             }
         }

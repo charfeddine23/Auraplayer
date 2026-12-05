@@ -77,6 +77,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -110,6 +111,7 @@ import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.LiquidGlassBackdropSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
 import com.example.ui.theme.liquidGlassSurface
@@ -450,6 +452,7 @@ fun SystemSettingsScreen(
         ) { currentPage ->
             if (currentPage == null) {
                 Box(modifier = Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
                     LazyColumn(
                         state = settingsListState,
                         modifier = Modifier
@@ -955,8 +958,9 @@ fun SystemSettingsScreen(
                         )
                     )
                 }
-            }
-        }
+                    }
+                    }
+                    }
 
                     // Pinned Floating Circular Back Button for Main Settings Page
                     Box(
@@ -1183,27 +1187,30 @@ fun SystemSettingsScreen(
                 .padding(bottom = 24.dp)
         ) {
             val pillRadius = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(12f, 24f) else 16f
-            Surface(
-                shape = RoundedCornerShape(pillRadius.dp),
-                color = if (glassConfig.enabled) Color.Transparent else if (aura.isDark) Color(0xFF1C1C20) else aura.dialogBg,
-                border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, cardBorder),
-                shadowElevation = if (glassConfig.enabled) 0.dp else 10.dp,
-                modifier = Modifier.liquidGlassSurface(
-                    config = glassConfig,
-                    cornerRadiusDp = pillRadius,
-                    useBackdropCapture = false
-                )
-            ) {
-                Text(
-                    text = feedbackMessage ?: "",
-                    modifier = Modifier
-                        .clickable { feedbackMessage = null }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        color = aura.textPrimary,
-                        fontWeight = FontWeight.SemiBold
+            CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
+                Surface(
+                    shape = RoundedCornerShape(pillRadius.dp),
+                    color = if (glassConfig.enabled) Color.Transparent else if (aura.isDark) Color(0xFF1C1C20) else aura.dialogBg.copy(alpha = maxOf(aura.dialogBg.alpha, 0.95f)),
+                    border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, cardBorder),
+                    shadowElevation = if (glassConfig.enabled) 0.dp else 10.dp,
+                    modifier = Modifier.liquidGlassSurface(
+                        config = glassConfig,
+                        cornerRadiusDp = pillRadius,
+                        useBackdropCapture = false,
+                        minOpacity = 0.95f
                     )
-                )
+                ) {
+                    Text(
+                        text = feedbackMessage ?: "",
+                        modifier = Modifier
+                            .clickable { feedbackMessage = null }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = aura.textPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    )
+                }
             }
         }
 

@@ -61,6 +61,8 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -128,6 +130,24 @@ data class LiquidGlassBackdropHolder(
 
 val LocalLiquidGlassConfig = staticCompositionLocalOf { LiquidGlassConfig() }
 val LocalLiquidGlassBackdrop = staticCompositionLocalOf<LiquidGlassBackdropHolder?> { null }
+val LocalMinGlassOpacity = staticCompositionLocalOf { 0f }
+
+private fun resolveSafeGlassTint(
+    tintColor: Color?,
+    isDark: Boolean,
+    minOpacity: Float
+): Color {
+    val base = if (isDark) Color(0xFF0E1728) else Color(0xFFF6FAFF)
+    if (tintColor == null) return base
+    if (minOpacity < 0.85f) return tintColor
+    val isBrightOrLowAlphaForDark = isDark && (tintColor.luminance() > 0.14f || tintColor.alpha < 0.50f)
+    val isDarkOrLowAlphaForLight = !isDark && (tintColor.luminance() < 0.78f || tintColor.alpha < 0.50f)
+    return if (isBrightOrLowAlphaForDark || isDarkOrLowAlphaForLight) {
+        lerp(base, tintColor.copy(alpha = 1f), 0.14f)
+    } else {
+        tintColor.copy(alpha = 1f)
+    }
+}
 
 /**
  * AGSL RuntimeShader source for real-time curved optical Liquid Glass (Android 13+ / API 33+):
@@ -313,18 +333,20 @@ fun Modifier.liquidGlassSurface(
     tintColor: Color? = null,
     accentColor: Color? = null,
     isCircle: Boolean = false,
-    useBackdropCapture: Boolean = true
+    useBackdropCapture: Boolean = true,
+    minOpacity: Float? = null
 ): Modifier = composed {
     if (!config.enabled) return@composed this
 
     val aura = MaterialTheme.aura
     val density = LocalDensity.current
     val backdropHolder = if (useBackdropCapture) LocalLiquidGlassBackdrop.current else null
+    val effectiveMinOpacity = (minOpacity ?: LocalMinGlassOpacity.current).coerceIn(0f, 1f)
 
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
     var positionInRoot by remember { mutableStateOf(Offset.Zero) }
 
-    val resolvedTint = tintColor ?: if (aura.isDark) Color(0xFF0E1728) else Color(0xFFF6FAFF)
+    val resolvedTint = resolveSafeGlassTint(tintColor, aura.isDark, effectiveMinOpacity)
     val resolvedAccent = accentColor ?: aura.accentCyan
     val effectiveRadiusDp = if (isCircle) {
         with(density) { (minOf(boxSize.width, boxSize.height).toFloat() * 0.5f).toDp().value }
@@ -352,16 +374,20 @@ fun Modifier.liquidGlassSurface(
                 translate(left = -dx, top = -dy) {
                     drawLayer(backdropHolder.layer)
                 }
+                if (effectiveMinOpacity > 0f) {
+                    drawRect(color = resolvedTint.copy(alpha = effectiveMinOpacity))
+                }
             } else {
-                drawRect(
-                    color = resolvedTint.copy(
-                        alpha = (0.14f + config.tintScrim * 0.82f).coerceIn(0.10f, 0.84f)
-                    )
+                val baseAlpha = maxOf(
+                    (0.14f + config.tintScrim * 0.82f).coerceIn(0.10f, 0.84f),
+                    effectiveMinOpacity
                 )
+                drawRect(color = resolvedTint.copy(alpha = baseAlpha))
+                val glowScale = if (effectiveMinOpacity >= 0.85f) 0.28f else 1f
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            resolvedAccent.copy(alpha = (0.16f + config.accentGlow * 0.26f).coerceIn(0.05f, 0.50f)),
+                            resolvedAccent.copy(alpha = (0.16f + config.accentGlow * 0.26f).coerceIn(0.05f, 0.50f) * glowScale),
                             Color.Transparent
                         ),
                         center = Offset(size.width * 0.14f, size.height * 0.16f),
@@ -371,7 +397,7 @@ fun Modifier.liquidGlassSurface(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            aura.accentViolet.copy(alpha = (0.12f + config.accentGlow * 0.22f).coerceIn(0.04f, 0.42f)),
+                            aura.accentViolet.copy(alpha = (0.12f + config.accentGlow * 0.22f).coerceIn(0.04f, 0.42f) * glowScale),
                             Color.Transparent
                         ),
                         center = Offset(size.width * 0.88f, size.height * 0.86f),
@@ -380,14 +406,25 @@ fun Modifier.liquidGlassSurface(
                 )
             }
 
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        resolvedTint.copy(alpha = (0.08f + config.tintScrim * 0.65f).coerceIn(0.04f, 0.72f)),
-                        resolvedTint.copy(alpha = (0.14f + config.tintScrim * 0.75f).coerceIn(0.08f, 0.82f))
+            if (effectiveMinOpacity >= 0.85f) {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (aura.isDark) 0.04f else 0.14f),
+                            Color.Transparent
+                        )
                     )
                 )
-            )
+            } else {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            resolvedTint.copy(alpha = (0.08f + config.tintScrim * 0.65f).coerceIn(0.04f, 0.72f)),
+                            resolvedTint.copy(alpha = (0.14f + config.tintScrim * 0.75f).coerceIn(0.08f, 0.82f))
+                        )
+                    )
+                )
+            }
         }
         .border(
             width = 1.15.dp,
@@ -416,16 +453,18 @@ fun LiquidGlassBackdropSurface(
     tintColor: Color? = null,
     accentColor: Color? = null,
     useBackdropCapture: Boolean = true,
+    minOpacity: Float = LocalMinGlassOpacity.current,
     content: @Composable BoxScope.() -> Unit
 ) {
     val aura = MaterialTheme.aura
     val density = LocalDensity.current
     val backdropHolder = if (useBackdropCapture) LocalLiquidGlassBackdrop.current else null
+    val effectiveMinOpacity = minOpacity.coerceIn(0f, 1f)
 
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
     var posInRoot by remember { mutableStateOf(Offset.Zero) }
 
-    val resolvedTint = tintColor ?: if (aura.isDark) Color(0xFF0D1524) else Color(0xFFF6FAFF)
+    val resolvedTint = resolveSafeGlassTint(tintColor, aura.isDark, effectiveMinOpacity)
     val resolvedAccent = accentColor ?: aura.accentCyan
     val effectiveRadiusDp = if (isCircle) {
         with(density) { (minOf(boxSize.width, boxSize.height).toFloat() * 0.5f).toDp().value }
@@ -436,8 +475,13 @@ fun LiquidGlassBackdropSurface(
     val shape: Shape = if (isCircle) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(effectiveRadiusDp.dp)
     val radiusPx = with(density) { effectiveRadiusDp.dp.toPx() }
     val sizeF = Size(boxSize.width.toFloat(), boxSize.height.toFloat())
+    val shaderConfig = if (effectiveMinOpacity >= 0.85f) {
+        config.copy(tintScrim = maxOf(config.tintScrim, 0.65f))
+    } else {
+        config
+    }
     val shaderEffect = rememberLiquidGlassRenderEffect(
-        config = config,
+        config = shaderConfig,
         sizePx = sizeF,
         cornerRadiusPx = radiusPx,
         tintColor = resolvedTint,
@@ -482,16 +526,20 @@ fun LiquidGlassBackdropSurface(
                     translate(left = -dx, top = -dy) {
                         drawLayer(backdropHolder.layer)
                     }
+                    if (effectiveMinOpacity > 0f) {
+                        drawRect(color = resolvedTint.copy(alpha = effectiveMinOpacity))
+                    }
                 } else {
-                    drawRect(
-                        color = resolvedTint.copy(
-                            alpha = (0.16f + config.tintScrim * 0.78f).coerceIn(0.10f, 0.85f)
-                        )
+                    val baseAlpha = maxOf(
+                        (0.16f + config.tintScrim * 0.78f).coerceIn(0.10f, 0.85f),
+                        effectiveMinOpacity
                     )
+                    drawRect(color = resolvedTint.copy(alpha = baseAlpha))
+                    val glowScale = if (effectiveMinOpacity >= 0.85f) 0.25f else 1f
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                resolvedAccent.copy(alpha = 0.34f + config.accentGlow * 0.32f),
+                                resolvedAccent.copy(alpha = (0.34f + config.accentGlow * 0.32f) * glowScale),
                                 Color.Transparent
                             ),
                             center = Offset(size.width * 0.16f, size.height * 0.22f),
@@ -501,7 +549,7 @@ fun LiquidGlassBackdropSurface(
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                aura.accentViolet.copy(alpha = 0.28f + config.accentGlow * 0.28f),
+                                aura.accentViolet.copy(alpha = (0.28f + config.accentGlow * 0.28f) * glowScale),
                                 Color.Transparent
                             ),
                             center = Offset(size.width * 0.85f, size.height * 0.82f),
@@ -551,8 +599,8 @@ fun applyLiquidGlassToPalette(
     val cardAlpha = (0.10f + tint * 0.82f).coerceIn(0.08f, 0.74f)
     val elevatedAlpha = (0.16f + tint * 0.86f).coerceIn(0.12f, 0.82f)
     val subtleAlpha = (0.07f + tint * 0.56f).coerceIn(0.05f, 0.52f)
-    val dialogAlpha = (0.28f + tint * 0.88f).coerceIn(0.24f, 0.90f)
-    val bottomAlpha = (0.14f + tint * 0.80f).coerceIn(0.12f, 0.78f)
+    val dialogAlpha = (0.95f + tint * 0.05f).coerceIn(0.95f, 0.99f)
+    val bottomAlpha = (0.95f + tint * 0.05f).coerceIn(0.95f, 0.99f)
     val borderAlpha = (0.18f + rim * 0.54f).coerceIn(0.14f, 0.78f)
 
     val cardBase = if (base.isDark) Color(0xFF0E1729) else Color(0xFFFFFFFF)
@@ -611,12 +659,14 @@ fun GlassSurface(
     useBackdropCapture: Boolean = useAgslBackdrop,
     tintColor: Color? = null,
     accentColor: Color? = null,
+    minOpacity: Float = LocalMinGlassOpacity.current,
     content: @Composable BoxScope.() -> Unit
 ) {
     val glassConfig = LocalLiquidGlassConfig.current
     val radiusDp = glassConfig.resolvedCornerDp(defaultRadiusDp, minGlassRadiusDp, maxGlassRadiusDp)
     val shape = RoundedCornerShape(radiusDp.dp)
     val effectiveAgsl = useAgslBackdrop || useBackdropCapture
+    val effectiveMin = minOpacity.coerceIn(0f, 1f)
 
     if (glassConfig.enabled && effectiveAgsl) {
         LiquidGlassBackdropSurface(
@@ -625,6 +675,7 @@ fun GlassSurface(
             tintColor = tintColor,
             accentColor = accentColor,
             useBackdropCapture = useBackdropCapture,
+            minOpacity = effectiveMin,
             modifier = modifier
         ) {
             content()
@@ -638,15 +689,21 @@ fun GlassSurface(
                     cornerRadiusDp = radiusDp,
                     tintColor = tintColor,
                     accentColor = accentColor,
-                    useBackdropCapture = false
+                    useBackdropCapture = false,
+                    minOpacity = effectiveMin
                 )
         ) {
             content()
         }
     } else {
+        val resolvedFallback = if (effectiveMin > 0f && fallbackColor != Color.Transparent && fallbackColor.alpha >= 0.45f) {
+            fallbackColor.copy(alpha = maxOf(fallbackColor.alpha, effectiveMin))
+        } else {
+            fallbackColor
+        }
         androidx.compose.material3.Surface(
             shape = shape,
-            color = fallbackColor,
+            color = resolvedFallback,
             border = fallbackBorder,
             tonalElevation = tonalElevation,
             modifier = modifier
@@ -667,10 +724,12 @@ fun Modifier.glassContainer(
     fallbackBorder: BorderStroke? = null,
     tintColor: Color? = null,
     accentColor: Color? = null,
-    useBackdropCapture: Boolean = false
+    useBackdropCapture: Boolean = false,
+    minOpacity: Float? = null
 ): Modifier = composed {
     val glassConfig = LocalLiquidGlassConfig.current
     val aura = MaterialTheme.aura
+    val effectiveMin = (minOpacity ?: LocalMinGlassOpacity.current).coerceIn(0f, 1f)
     if (glassConfig.enabled) {
         val r = glassConfig.resolvedCornerDp(defaultRadiusDp)
         this.liquidGlassSurface(
@@ -679,11 +738,17 @@ fun Modifier.glassContainer(
             tintColor = tintColor,
             accentColor = accentColor,
             isCircle = isCircle,
-            useBackdropCapture = useBackdropCapture
+            useBackdropCapture = useBackdropCapture,
+            minOpacity = effectiveMin
         )
     } else {
         val shape: Shape = if (isCircle) CircleShape else RoundedCornerShape(defaultRadiusDp.dp)
-        val bg = if (fallbackBg == Color.Unspecified) aura.surfaceCard else fallbackBg
+        val rawBg = if (fallbackBg == Color.Unspecified) aura.surfaceCard else fallbackBg
+        val bg = if (effectiveMin > 0f && rawBg != Color.Transparent && rawBg.alpha >= 0.45f) {
+            rawBg.copy(alpha = maxOf(rawBg.alpha, effectiveMin))
+        } else {
+            rawBg
+        }
         this
             .clip(shape)
             .background(bg, shape)
@@ -711,17 +776,24 @@ fun GlassAlertDialog(
     val glassConfig = LocalLiquidGlassConfig.current
     val aura = MaterialTheme.aura
     if (!glassConfig.enabled) {
-        AlertDialog(
-            onDismissRequest = onDismissRequest,
-            confirmButton = confirmButton,
-            modifier = modifier,
-            dismissButton = dismissButton,
-            icon = icon,
-            title = title,
-            text = text,
-            containerColor = containerColor,
-            properties = properties
-        )
+        val safeContainer = if (containerColor != Color.Transparent) {
+            containerColor.copy(alpha = maxOf(containerColor.alpha, 0.95f))
+        } else {
+            containerColor
+        }
+        CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
+            AlertDialog(
+                onDismissRequest = onDismissRequest,
+                confirmButton = confirmButton,
+                modifier = modifier,
+                dismissButton = dismissButton,
+                icon = icon,
+                title = title,
+                text = text,
+                containerColor = safeContainer,
+                properties = properties
+            )
+        }
         return
     }
 
@@ -730,11 +802,15 @@ fun GlassAlertDialog(
         onDismissRequest = onDismissRequest,
         properties = properties
     ) {
-        CompositionLocalProvider(LocalLiquidGlassBackdrop provides null) {
+        CompositionLocalProvider(
+            LocalLiquidGlassBackdrop provides null,
+            LocalMinGlassOpacity provides 0.95f
+        ) {
             LiquidGlassBackdropSurface(
                 config = glassConfig,
                 cornerRadiusDp = radiusDp,
                 accentColor = accentColor ?: aura.accentCyan,
+                minOpacity = 0.95f,
                 modifier = modifier
                     .fillMaxWidth()
                     .widthIn(max = 420.dp)
@@ -813,14 +889,21 @@ fun GlassModalBottomSheet(
     val glassConfig = LocalLiquidGlassConfig.current
     val aura = MaterialTheme.aura
     if (!glassConfig.enabled) {
-        ModalBottomSheet(
-            onDismissRequest = onDismissRequest,
-            sheetState = sheetState,
-            containerColor = containerColor,
-            contentColor = contentColor,
-            modifier = modifier,
-            content = content
-        )
+        val safeContainer = if (containerColor != Color.Transparent) {
+            containerColor.copy(alpha = maxOf(containerColor.alpha, 0.95f))
+        } else {
+            containerColor
+        }
+        CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
+            ModalBottomSheet(
+                onDismissRequest = onDismissRequest,
+                sheetState = sheetState,
+                containerColor = safeContainer,
+                contentColor = contentColor,
+                modifier = modifier,
+                content = content
+            )
+        }
         return
     }
 
@@ -837,12 +920,14 @@ fun GlassModalBottomSheet(
     ) {
         CompositionLocalProvider(
             LocalLiquidGlassBackdrop provides null,
-            LocalContentColor provides contentColor
+            LocalContentColor provides contentColor,
+            LocalMinGlassOpacity provides 0.95f
         ) {
             LiquidGlassBackdropSurface(
                 config = glassConfig,
                 cornerRadiusDp = radiusDp,
                 accentColor = accentColor ?: aura.accentCyan,
+                minOpacity = 0.95f,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp)

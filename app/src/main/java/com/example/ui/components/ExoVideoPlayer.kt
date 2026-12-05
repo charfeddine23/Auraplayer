@@ -22,6 +22,8 @@ import android.view.LayoutInflater
 import android.view.TextureView
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -73,6 +75,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import com.example.ui.theme.stableStatusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -85,9 +89,12 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.FitScreen
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Lightbulb
@@ -103,6 +110,7 @@ import androidx.compose.material.icons.filled.Rotate90DegreesCw
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.StayCurrentLandscape
 import androidx.compose.material.icons.filled.StayCurrentPortrait
@@ -223,12 +231,16 @@ import com.example.data.model.PlayerSeekbarStyle
 import com.example.data.model.VaultProgressionRegistry
 import com.example.data.util.LocalMediaScanner
 import com.example.data.util.SecurityUtils
+import com.example.data.util.SubtitleCue
+import com.example.data.util.SubtitleParser
+import com.example.data.util.VideoFrameScrubberCache
 import com.example.ui.theme.Charcoal950
 import com.example.ui.theme.GlassAlertDialog
 import com.example.ui.theme.GlassModalBottomSheet
 import com.example.ui.theme.LiquidGlassBackdropSurface
 import com.example.ui.theme.LocalLiquidGlassBackdrop
 import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.LocalStableStatusBarTop
 import com.example.ui.theme.glassContainer
 import com.example.ui.theme.resolvedCornerDp
@@ -256,7 +268,7 @@ import kotlin.math.sin
 // Design Tokens for Liquid Glass Dark Mode
 val NeonCyan = Color(0xFF00FFCC)
 val NeonBlue = Color(0xFF0088FF)
-val GlassContainerBg = Color(0x99101622)
+val GlassContainerBg = Color(0xF50B111E)
 val GlassBorderStroke = Color(0x3300FFCC)
 
 @OptIn(UnstableApi::class)
@@ -304,6 +316,8 @@ fun ExoVideoPlayer(
     onPlayerPlayingChanged: (Boolean) -> Unit = {},
     onPipSourceRectChanged: (android.graphics.Rect) -> Unit = {},
     pipRemoteCommandTrigger: Pair<Int, String>? = null,
+    playlist: List<MediaItem> = emptyList(),
+    onSelectMedia: (MediaItem) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -315,6 +329,7 @@ fun ExoVideoPlayer(
     val latestOnVideoAspectChanged by rememberUpdatedState(onVideoAspectChanged)
     val latestOnPlayerPlayingChanged by rememberUpdatedState(onPlayerPlayingChanged)
     val latestOnPipSourceRectChanged by rememberUpdatedState(onPipSourceRectChanged)
+    val latestOnSelectMedia by rememberUpdatedState(onSelectMedia)
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
@@ -323,6 +338,7 @@ fun ExoVideoPlayer(
     val prefsRepo = remember { com.example.data.preferences.StreakPreferencesRepository.getInstance(context) }
     val playerAmbientViewModel: PlayerAmbientViewModel = viewModel()
     val persistentConfig by playerAmbientViewModel.config.collectAsStateWithLifecycle()
+    val subtitleStyle by playerAmbientViewModel.subtitleStyle.collectAsStateWithLifecycle()
     val isRtlLayout = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     val streakState = streakViewModel?.uiState?.collectAsState()?.value
@@ -412,6 +428,8 @@ fun ExoVideoPlayer(
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showAudioSubtitleSheet by remember { mutableStateOf(false) }
     var showAmbientModePicker by remember { mutableStateOf(false) }
+    var showSpeedPopover by remember { mutableStateOf(false) }
+    var showPlaylistDrawer by remember { mutableStateOf(false) }
     var showStrikeLockPopup by remember { mutableStateOf(false) }
     var strikeLockPopupMessage by remember { mutableStateOf("Locked until daily goal is reached.") }
     var showPremiumUnlockDialog by remember { mutableStateOf(false) }
@@ -420,6 +438,33 @@ fun ExoVideoPlayer(
     var lockedPremiumFeatureName by remember { mutableStateOf("") }
     var isBackgroundPlayActive by remember { mutableStateOf(prefsRepo.isBackgroundPlayEnabled()) }
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    // External SRT/VTT/ASS Subtitle & Live Frame Scrubber State
+    var externalSubtitleCues by remember(mediaItem.id) { mutableStateOf<List<SubtitleCue>>(emptyList()) }
+    var externalSubtitleFileName by remember(mediaItem.id) { mutableStateOf<String?>(null) }
+    val externalSubtitlePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val (fileName, cues) = SubtitleParser.loadFromUri(context, uri)
+                if (cues.isNotEmpty()) {
+                    externalSubtitleCues = cues
+                    externalSubtitleFileName = fileName
+                    uiState = uiState.copy(selectedSubtitle = "External: $fileName")
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+            }
+        }
+    }
+
+    val scrubberCache = remember { VideoFrameScrubberCache(context) }
+    var scrubbedFrameBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            scrubberCache.release()
+        }
+    }
 
     val isCompactPip = isMiniPipMode || isInSystemPipMode
 
@@ -717,7 +762,7 @@ fun ExoVideoPlayer(
         }
     }
 
-    var isClosing by remember(mediaItem.id) { mutableStateOf(false) }
+    var isClosing by remember(mediaItem.id, mediaItem.uriString) { mutableStateOf(false) }
 
     val handleClose: () -> Unit = {
         if (uiState.isScreenLocked) {
@@ -744,6 +789,30 @@ fun ExoVideoPlayer(
         }
     }
 
+    fun switchMediaInPlaylist(nextItem: MediaItem) {
+        if (nextItem.id == mediaItem.id && nextItem.uriString == mediaItem.uriString) {
+            showPlaylistDrawer = false
+            return
+        }
+        runCatching {
+            val pos = exoPlayer.currentPosition
+            val dur = exoPlayer.duration.coerceAtLeast(0L)
+            if (pos > 500L && dur > 0L) {
+                prefsRepo.saveVideoProgress(
+                    id = mediaItem.id,
+                    uri = mediaItem.uriString,
+                    title = mediaItem.title,
+                    durationMs = dur,
+                    positionMs = pos,
+                    thumbnailRes = mediaItem.posterRes
+                )
+            }
+        }
+        showPlaylistDrawer = false
+        showSpeedPopover = false
+        latestOnSelectMedia(nextItem)
+    }
+
     BackHandler(enabled = (!isClosing && !isMiniPipMode && !isInSystemPipMode) || uiState.isScreenLocked) {
         when {
             uiState.isScreenLocked -> {
@@ -753,6 +822,8 @@ fun ExoVideoPlayer(
             showStrikeLockPopup -> showStrikeLockPopup = false
             showPremiumUnlockDialog -> showPremiumUnlockDialog = false
             showAmbientModePicker -> showAmbientModePicker = false
+            showPlaylistDrawer -> showPlaylistDrawer = false
+            showSpeedPopover -> showSpeedPopover = false
             showSettingsSheet -> showSettingsSheet = false
             showAudioSubtitleSheet -> showAudioSubtitleSheet = false
             prefsRepo.isPipModeEnabled() -> {
@@ -795,7 +866,7 @@ fun ExoVideoPlayer(
         }
     }
 
-    LaunchedEffect(exoPlayer, uiState.selectedAudioTrack, uiState.selectedSubtitle) {
+    LaunchedEffect(exoPlayer, uiState.selectedAudioTrack, uiState.selectedSubtitle, externalSubtitleCues) {
         runCatching {
             val builder = exoPlayer.trackSelectionParameters.buildUpon()
             when (uiState.selectedAudioTrack) {
@@ -803,18 +874,22 @@ fun ExoVideoPlayer(
                 "Surround 5.1 (Dolby Digital)" -> builder.setMaxAudioChannelCount(6)
                 else -> builder.setMaxAudioChannelCount(Int.MAX_VALUE)
             }
-            when (uiState.selectedSubtitle) {
-                "Off" -> builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                "English [CC]" -> builder
-                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                    .setPreferredTextLanguage("en")
-                "Arabic (العربية)" -> builder
-                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                    .setPreferredTextLanguage("ar")
-                "French (Français)" -> builder
-                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                    .setPreferredTextLanguage("fr")
-                else -> builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            if (externalSubtitleCues.isNotEmpty() && uiState.selectedSubtitle.startsWith("External:")) {
+                builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            } else {
+                when (uiState.selectedSubtitle) {
+                    "Off" -> builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    "English [CC]" -> builder
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        .setPreferredTextLanguage("en")
+                    "Arabic (العربية)" -> builder
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        .setPreferredTextLanguage("ar")
+                    "French (Français)" -> builder
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        .setPreferredTextLanguage("fr")
+                    else -> builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                }
             }
             exoPlayer.trackSelectionParameters = builder.build()
         }
@@ -1129,6 +1204,16 @@ fun ExoVideoPlayer(
         }
     }
 
+    // Live frame thumbnail extraction during seekbar scrubbing (throttled ~110ms)
+    LaunchedEffect(isDraggingSeekbar, scrubbedPositionMs, mediaItem.uriString) {
+        if (!isDraggingSeekbar || uiState.isAntiCheatLocked) {
+            scrubbedFrameBitmap = null
+            return@LaunchedEffect
+        }
+        delay(95L)
+        scrubbedFrameBitmap = scrubberCache.getFrameForTimestamp(mediaItem.uriString, scrubbedPositionMs)
+    }
+
     // Auto-hide controls after configured seconds of inactivity
     LaunchedEffect(
         uiState.areControlsVisible,
@@ -1137,10 +1222,20 @@ fun ExoVideoPlayer(
         showSettingsSheet,
         showAudioSubtitleSheet,
         showAmbientModePicker,
+        showSpeedPopover,
+        showPlaylistDrawer,
         controlInteractionNonce,
         persistentConfig.controlsAutoHideSeconds
     ) {
-        if (uiState.areControlsVisible && uiState.isPlaying && !isDraggingSeekbar && !showSettingsSheet && !showAudioSubtitleSheet && !showAmbientModePicker) {
+        if (uiState.areControlsVisible &&
+            uiState.isPlaying &&
+            !isDraggingSeekbar &&
+            !showSettingsSheet &&
+            !showAudioSubtitleSheet &&
+            !showAmbientModePicker &&
+            !showSpeedPopover &&
+            !showPlaylistDrawer
+        ) {
             delay(persistentConfig.controlsAutoHideSeconds.coerceIn(3, 15) * 1000L)
             uiState = uiState.copy(areControlsVisible = false)
         }
@@ -1779,6 +1874,7 @@ fun ExoVideoPlayer(
             )
         }
 
+        CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
         // IN-APP FLOATING MINI-PIP COMPACT CONTROLS & LIVE PROGRESS
         if (isMiniPipMode && !isInSystemPipMode) {
             MiniPipControlsOverlay(
@@ -1804,6 +1900,58 @@ fun ExoVideoPlayer(
                     latestOnTriggerSystemPip()
                 }
             )
+        }
+
+        // SYNCED EXTERNAL SUBTITLE RENDERER (.srt / .vtt / .ass)
+        if (!isCompactPip && externalSubtitleCues.isNotEmpty() && uiState.selectedSubtitle != "Off") {
+            val adjustedSubMs = (smoothPositionMs - subtitleDelayOffsetMs).coerceAtLeast(0L)
+            val activeCue = remember(externalSubtitleCues, adjustedSubMs) {
+                SubtitleParser.findActiveCue(externalSubtitleCues, adjustedSubMs)
+            }
+            if (activeCue != null) {
+                val subtitleBottomClearance by animateDpAsState(
+                    targetValue = if (uiState.areControlsVisible && !uiState.isScreenLocked) 132.dp else 28.dp,
+                    animationSpec = tween(220),
+                    label = "external_subtitle_clearance"
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(
+                            start = 24.dp,
+                            end = 24.dp,
+                            bottom = subtitleBottomClearance
+                        )
+                        .then(
+                            if (subtitleStyle.bgEnabled) {
+                                Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xC8050811))
+                                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .testTag("external_subtitle_cue_overlay")
+                ) {
+                    Text(
+                        text = activeCue.text,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            color = Color(subtitleStyle.textColorHex),
+                            fontSize = subtitleStyle.fontSizeSp.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = (subtitleStyle.fontSizeSp * 1.32f).sp,
+                            textAlign = TextAlign.Center,
+                            shadow = Shadow(
+                                color = Color.Black.copy(alpha = 0.85f),
+                                offset = Offset(0f, 2f),
+                                blurRadius = 6f
+                            )
+                        )
+                    )
+                }
+            }
         }
 
         val xpNotice = activeWatchXpNotice
@@ -2569,7 +2717,8 @@ fun ExoVideoPlayer(
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             color = Color.White,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 11.5.sp
+                                            fontSize = 11.5.sp,
+                                            fontFeatureSettings = "tnum"
                                         )
                                     )
 
@@ -2646,7 +2795,8 @@ fun ExoVideoPlayer(
                                         text = formatDuration(uiState.durationMs),
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             color = Color.White.copy(alpha = 0.75f),
-                                            fontSize = 11.sp
+                                            fontSize = 11.sp,
+                                            fontFeatureSettings = "tnum"
                                         )
                                     )
                                 }
@@ -2654,77 +2804,155 @@ fun ExoVideoPlayer(
 
                                 @Composable
                                 fun BottomActionsRowView() {
-                                    // Bottom Action Row (Scrollable Speed options + Rotate + Audio/Subtitles + PiP)
+                                    val pillCorner = glassConfig.resolvedCornerDp(9f, 6f, 16f)
+                                    val nextInPlaylist = remember(playlist, mediaItem.id, mediaItem.uriString) {
+                                        if (playlist.size <= 1) null
+                                        else {
+                                            val curIdx = playlist.indexOfFirst {
+                                                it.id == mediaItem.id ||
+                                                    (!mediaItem.uriString.isNullOrBlank() && it.uriString == mediaItem.uriString)
+                                            }
+                                            if (curIdx >= 0) playlist[(curIdx + 1) % playlist.size] else playlist.firstOrNull()
+                                        }
+                                    }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        // Speed Selector Badges (horizontally scrollable on narrow screens)
+                                        // Left Cluster: Compact Speed Chip + Next + Up Next Playlist
                                         Row(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            val speedOptions = listOf(0.5f, 1.0f, 1.25f, 1.5f, 2.0f)
-                                            speedOptions.forEach { speed ->
-                                                val isSelected = uiState.playbackSpeed == speed
-                                                val speedCorner = glassConfig.resolvedCornerDp(7f, 6f, 14f)
-                                                Box(
-                                                    modifier = Modifier
-                                                        .defaultMinSize(minHeight = 36.dp)
-                                                        .glassContainer(
-                                                            defaultRadiusDp = speedCorner,
-                                                            fallbackBg = if (isSelected) NeonCyan else Color(0x22FFFFFF),
-                                                            fallbackBorder = BorderStroke(
-                                                                1.dp,
-                                                                if (isSelected) NeonCyan else Color(0x22FFFFFF)
-                                                            ),
-                                                            tintColor = if (isSelected) Color(0xFF0A4D52) else Color(0xFF0B111E),
-                                                            accentColor = if (isSelected) NeonCyan else null
-                                                        )
-                                                        .clip(RoundedCornerShape(speedCorner.dp))
-                                                        .clickable {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                            uiState = uiState.copy(playbackSpeed = speed)
-                                                            exoPlayer.playbackParameters = PlaybackParameters(speed)
-                                                            playerAmbientViewModel.setPlaybackSpeed(speed)
-                                                        }
-                                                        .testTag("speed_option_${speed}x"),
-                                                    contentAlignment = Alignment.Center
+                                            Box(
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 38.dp)
+                                                    .glassContainer(
+                                                        defaultRadiusDp = pillCorner,
+                                                        fallbackBg = if (showSpeedPopover) NeonCyan.copy(alpha = 0.24f) else Color(0x22FFFFFF),
+                                                        fallbackBorder = BorderStroke(
+                                                            1.dp,
+                                                            if (showSpeedPopover || uiState.playbackSpeed != 1.0f) NeonCyan else Color(0x33FFFFFF)
+                                                        ),
+                                                        tintColor = if (showSpeedPopover) Color(0xFF0A3A3E) else Color(0xFF0B111E),
+                                                        accentColor = if (showSpeedPopover || uiState.playbackSpeed != 1.0f) NeonCyan else null
+                                                    )
+                                                    .clip(RoundedCornerShape(pillCorner.dp))
+                                                    .clickable {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        controlInteractionNonce++
+                                                        showSpeedPopover = !showSpeedPopover
+                                                    }
+                                                    .testTag("video_player_speed_chip"),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                                 ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Speed,
+                                                        contentDescription = "Playback Speed",
+                                                        tint = NeonCyan,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
                                                     Text(
-                                                        text = "${speed}x",
-                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                        text = "${uiState.playbackSpeed}x",
                                                         style = MaterialTheme.typography.labelSmall.copy(
-                                                            color = if (isSelected && !glassConfig.enabled) Charcoal950 else Color.White,
+                                                            color = Color.White,
                                                             fontWeight = FontWeight.Bold,
-                                                            fontSize = 10.sp
+                                                            fontSize = 11.sp,
+                                                            fontFeatureSettings = "tnum"
                                                         )
                                                     )
                                                 }
                                             }
+
+                                            if (playlist.size > 1) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .defaultMinSize(minHeight = 38.dp)
+                                                        .glassContainer(
+                                                            defaultRadiusDp = pillCorner,
+                                                            fallbackBg = Color(0x22FFFFFF),
+                                                            fallbackBorder = BorderStroke(1.dp, Color(0x33FFFFFF)),
+                                                            tintColor = Color(0xFF0B111E),
+                                                            accentColor = NeonCyan
+                                                        )
+                                                        .clip(RoundedCornerShape(pillCorner.dp))
+                                                        .clickable {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            controlInteractionNonce++
+                                                            showSpeedPopover = false
+                                                            showPlaylistDrawer = true
+                                                        }
+                                                        .testTag("video_player_playlist_button"),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.FolderOpen,
+                                                            contentDescription = "Up Next Queue",
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(14.dp)
+                                                        )
+                                                        Text(
+                                                            text = if (isRtlLayout) "القائمة (${playlist.size})" else "Queue (${playlist.size})",
+                                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                                color = Color.White,
+                                                                fontWeight = FontWeight.Bold,
+                                                                fontSize = 10.5.sp,
+                                                                fontFeatureSettings = "tnum"
+                                                            ),
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                }
+
+                                                if (nextInPlaylist != null) {
+                                                    IconButton(
+                                                        onClick = {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            controlInteractionNonce++
+                                                            switchMediaInPlaylist(nextInPlaylist)
+                                                        },
+                                                        modifier = Modifier
+                                                            .size(40.dp)
+                                                            .testTag("video_player_next_button")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.SkipNext,
+                                                            contentDescription = "Next Video",
+                                                            tint = NeonCyan,
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
 
-                                        // Rotate + Audio/Subtitle + PiP actions
+                                        // Right Cluster: Rotate + Audio/Subtitle + PiP actions
                                         Row(
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            val rotateCorner = glassConfig.resolvedCornerDp(7f, 6f, 14f)
                                             Box(
                                                 modifier = Modifier
-                                                    .defaultMinSize(minHeight = 36.dp)
+                                                    .defaultMinSize(minHeight = 38.dp)
                                                     .glassContainer(
-                                                        defaultRadiusDp = rotateCorner,
+                                                        defaultRadiusDp = pillCorner,
                                                         fallbackBg = Color(0x2600FFCC),
                                                         fallbackBorder = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f)),
                                                         tintColor = Color(0xFF082224),
                                                         accentColor = NeonCyan
                                                     )
-                                                    .clip(RoundedCornerShape(rotateCorner.dp))
+                                                    .clip(RoundedCornerShape(pillCorner.dp))
                                                     .clickable {
                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                         controlInteractionNonce++
@@ -2740,7 +2968,7 @@ fun ExoVideoPlayer(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Row(
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Icon(
@@ -2765,10 +2993,11 @@ fun ExoVideoPlayer(
                                             IconButton(
                                                 onClick = {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    showSpeedPopover = false
                                                     showAudioSubtitleSheet = true
                                                 },
                                                 modifier = Modifier
-                                                    .size(48.dp)
+                                                    .size(44.dp)
                                                     .testTag("audio_subtitles_button")
                                             ) {
                                                 Icon(
@@ -2787,7 +3016,7 @@ fun ExoVideoPlayer(
                                                         latestOnEnterMiniPip()
                                                     },
                                                     modifier = Modifier
-                                                        .size(48.dp)
+                                                        .size(44.dp)
                                                         .testTag("pip_trigger_button")
                                                 ) {
                                                     Icon(
@@ -2797,6 +3026,162 @@ fun ExoVideoPlayer(
                                                         modifier = Modifier.size(19.dp)
                                                     )
                                                 }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Live Scrubbing Thumbnail Frame Preview above Bottom Seekbar
+                                AnimatedVisibility(
+                                    visible = isDraggingSeekbar && !uiState.isAntiCheatLocked,
+                                    enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.92f),
+                                    exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.92f)
+                                ) {
+                                    BoxWithConstraints(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = 8.dp)
+                                    ) {
+                                        val bubbleW = 148.dp
+                                        val ratio = if (uiState.durationMs > 0L) {
+                                            (scrubbedPositionMs.toFloat() / uiState.durationMs.toFloat()).coerceIn(0f, 1f)
+                                        } else 0f
+                                        val offsetX = ((maxWidth - bubbleW) * ratio).coerceAtLeast(0.dp)
+                                        val nearBookmark = bookmarks.any { kotlin.math.abs(it - scrubbedPositionMs) < 3500L }
+
+                                        Box(
+                                            modifier = Modifier
+                                                .offset(x = offsetX)
+                                                .width(bubbleW)
+                                                .glassContainer(
+                                                    defaultRadiusDp = 12f,
+                                                    fallbackBg = Color(0xF50A0F1A),
+                                                    fallbackBorder = BorderStroke(
+                                                        1.2.dp,
+                                                        if (nearBookmark) Color(0xFFFFD700) else NeonCyan.copy(alpha = 0.7f)
+                                                    ),
+                                                    tintColor = Color(0xFF0A0F1A),
+                                                    accentColor = if (nearBookmark) Color(0xFFFFD700) else NeonCyan
+                                                )
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .testTag("live_frame_scrubber_preview")
+                                        ) {
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                modifier = Modifier.padding(4.dp)
+                                            ) {
+                                                val bmp = scrubbedFrameBitmap
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(78.dp)
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(Color(0xFF060911)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    if (bmp != null && !bmp.isRecycled) {
+                                                        Image(
+                                                            bitmap = bmp.asImageBitmap(),
+                                                            contentDescription = "Frame preview",
+                                                            modifier = Modifier.fillMaxSize(),
+                                                            contentScale = ContentScale.Crop
+                                                        )
+                                                    } else {
+                                                        Icon(
+                                                            imageVector = Icons.Default.PlayArrow,
+                                                            contentDescription = null,
+                                                            tint = NeonCyan.copy(alpha = 0.45f),
+                                                            modifier = Modifier.size(24.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    if (nearBookmark) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.BookmarkBorder,
+                                                            contentDescription = null,
+                                                            tint = Color(0xFFFFD700),
+                                                            modifier = Modifier.size(11.dp)
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = formatDuration(scrubbedPositionMs),
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            color = if (nearBookmark) Color(0xFFFFD700) else Color.White,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            fontSize = 11.sp,
+                                                            fontFeatureSettings = "tnum"
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Floating Speed Selector Strip Popover
+                                AnimatedVisibility(
+                                    visible = showSpeedPopover && !isDraggingSeekbar,
+                                    enter = fadeIn(tween(140)) + slideInVertically { it / 3 },
+                                    exit = fadeOut(tween(120)) + slideOutVertically { it / 3 }
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = 8.dp)
+                                            .glassContainer(
+                                                defaultRadiusDp = 14f,
+                                                fallbackBg = Color(0xF50B111E),
+                                                fallbackBorder = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.45f)),
+                                                tintColor = Color(0xFF0B111E),
+                                                accentColor = NeonCyan
+                                            )
+                                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        listOf(0.5f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { speed ->
+                                            val isSelected = uiState.playbackSpeed == speed
+                                            val speedCorner = glassConfig.resolvedCornerDp(8f, 6f, 14f)
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .defaultMinSize(minHeight = 34.dp)
+                                                    .glassContainer(
+                                                        defaultRadiusDp = speedCorner,
+                                                        fallbackBg = if (isSelected) NeonCyan else Color(0x1EFFFFFF),
+                                                        fallbackBorder = BorderStroke(
+                                                            1.dp,
+                                                            if (isSelected) NeonCyan else Color(0x22FFFFFF)
+                                                        ),
+                                                        tintColor = if (isSelected) Color(0xFF0A4D52) else Color(0xFF0B111E),
+                                                        accentColor = if (isSelected) NeonCyan else null
+                                                    )
+                                                    .clip(RoundedCornerShape(speedCorner.dp))
+                                                    .clickable {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        controlInteractionNonce++
+                                                        uiState = uiState.copy(playbackSpeed = speed)
+                                                        exoPlayer.playbackParameters = PlaybackParameters(speed)
+                                                        playerAmbientViewModel.setPlaybackSpeed(speed)
+                                                        showSpeedPopover = false
+                                                    }
+                                                    .testTag("speed_option_${speed}x"),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = "${speed}x",
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        color = if (isSelected && !glassConfig.enabled) Charcoal950 else Color.White,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 10.5.sp,
+                                                        fontFeatureSettings = "tnum"
+                                                    )
+                                                )
                                             }
                                         }
                                     }
@@ -3834,14 +4219,87 @@ fun ExoVideoPlayer(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // External .srt / .vtt / .ass Subtitle Picker (zero-permission OpenDocument)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 44.dp)
+                                .glassContainer(
+                                    defaultRadiusDp = 12f,
+                                    fallbackBg = Color(0x2600FFCC),
+                                    fallbackBorder = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.65f)),
+                                    tintColor = Color(0xFF0A2A2E),
+                                    accentColor = NeonCyan
+                                )
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    externalSubtitlePicker.launch(
+                                        arrayOf("text/*", "application/x-subrip", "application/octet-stream")
+                                    )
+                                }
+                                .testTag("load_external_subtitle_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.FileOpen,
+                                    contentDescription = null,
+                                    tint = NeonCyan,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = externalSubtitleFileName
+                                        ?: if (isRtlLayout) "تحميل ملف ترجمة (.srt / .vtt / .ass)" else "Load External Subtitle (.srt / .vtt / .ass)",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                )
+                            }
+                        }
+                        if (externalSubtitleCues.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    externalSubtitleCues = emptyList()
+                                    externalSubtitleFileName = null
+                                    uiState = uiState.copy(selectedSubtitle = "Off")
+                                },
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .testTag("clear_external_subtitle_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.DeleteOutline,
+                                    contentDescription = "Clear External Subtitle",
+                                    tint = Color(0xFFFF6B6B)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     // Subtitle Sync & Delay Fine-tuning Controls
                     Text(
                         text = "SUBTITLE SYNC DELAY (${if (subtitleDelayOffsetMs >= 0) "+" else ""}${subtitleDelayOffsetMs} ms)",
                         style = MaterialTheme.typography.labelSmall.copy(
                             color = NeonCyan,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
                         )
                     )
                     Spacer(modifier = Modifier.height(6.dp))
@@ -3878,14 +4336,273 @@ fun ExoVideoPlayer(
                                         color = Color.White,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 10.sp,
-                                        textAlign = TextAlign.Center
+                                        textAlign = TextAlign.Center,
+                                        fontFeatureSettings = "tnum"
                                     )
                                 )
                             }
                         }
                     }
 
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Subtitle Appearance Studio (Font Size + Text Color + Background Box + Live Preview)
+                    Text(
+                        text = if (isRtlLayout) "تخصيص مظهر الترجمة" else "SUBTITLE APPEARANCE",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = NeonCyan,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(14f to "S", 18f to "M", 22f to "L", 26f to "XL").forEach { (sizeSp, tag) ->
+                            val isSelected = subtitleStyle.fontSizeSp == sizeSp
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 36.dp)
+                                    .glassContainer(
+                                        defaultRadiusDp = 8f,
+                                        fallbackBg = if (isSelected) NeonCyan else Color(0x22FFFFFF),
+                                        fallbackBorder = BorderStroke(1.dp, if (isSelected) NeonCyan else Color(0x33FFFFFF)),
+                                        tintColor = if (isSelected) NeonCyan else Color(0xFF0B111E),
+                                        accentColor = if (isSelected) NeonCyan else null
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        playerAmbientViewModel.setSubtitleFontSizeSp(sizeSp)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "$tag (${sizeSp.toInt()}sp)",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = if (isSelected) Charcoal950 else Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp,
+                                        fontFeatureSettings = "tnum"
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            listOf(
+                                0xFFFFFFFFL to "White",
+                                0xFFFFD54FL to "Gold",
+                                0xFF00FFCCL to "Cyan"
+                            ).forEach { (hex, label) ->
+                                val selected = subtitleStyle.textColorHex == hex
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(hex))
+                                        .border(
+                                            width = if (selected) 2.5.dp else 1.dp,
+                                            color = if (selected) NeonCyan else Color.White.copy(alpha = 0.3f),
+                                            shape = CircleShape
+                                        )
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            playerAmbientViewModel.setSubtitleColorHex(hex)
+                                        }
+                                        .testTag("subtitle_color_$label")
+                                )
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = if (isRtlLayout) "خلفية الترجمة" else "Box BG",
+                                style = MaterialTheme.typography.bodySmall.copy(color = Color.White)
+                            )
+                            Switch(
+                                checked = subtitleStyle.bgEnabled,
+                                onCheckedChange = { enabled ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    playerAmbientViewModel.setSubtitleBgEnabled(enabled)
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = NeonCyan
+                                )
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF060911))
+                            .padding(vertical = 12.dp, horizontal = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .then(
+                                    if (subtitleStyle.bgEnabled) {
+                                        Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color(0xC8050811))
+                                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                                    } else Modifier
+                                )
+                        ) {
+                            Text(
+                                text = if (isRtlLayout) "معاينة مظهر الترجمة الاحترافية" else "Live Subtitle Appearance Preview",
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    color = Color(subtitleStyle.textColorHex),
+                                    fontSize = subtitleStyle.fontSizeSp.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center
+                                )
+                            )
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(20.dp))
+                }
+            }
+        }
+
+        // =========================================================================
+        // UP NEXT / FOLDER PLAYLIST DRAWER SHEET
+        // =========================================================================
+        if (showPlaylistDrawer) {
+            GlassModalBottomSheet(
+                onDismissRequest = { showPlaylistDrawer = false },
+                containerColor = Color(0xF50B0F19),
+                accentColor = NeonCyan,
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isRtlLayout) "قائمة التشغيل (${playlist.size})" else "Up Next Queue (${playlist.size})",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                fontFeatureSettings = "tnum"
+                            )
+                        )
+                        IconButton(onClick = { showPlaylistDrawer = false }) {
+                            Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(340.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        itemsIndexed(
+                            items = playlist,
+                            key = { idx, it -> "${it.id}_${it.uriString}_$idx" }
+                        ) { index, item ->
+                            val isCurrent = item.id == mediaItem.id &&
+                                (item.uriString == mediaItem.uriString || item.uriString.isNullOrBlank())
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .glassContainer(
+                                        defaultRadiusDp = 12f,
+                                        fallbackBg = if (isCurrent) Color(0x3300FFCC) else Color(0x18FFFFFF),
+                                        fallbackBorder = BorderStroke(
+                                            1.dp,
+                                            if (isCurrent) NeonCyan else Color(0x22FFFFFF)
+                                        ),
+                                        tintColor = if (isCurrent) Color(0xFF0A3A3E) else Color(0xFF0B111E),
+                                        accentColor = if (isCurrent) NeonCyan else null
+                                    )
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        switchMediaInPlaylist(item)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    .testTag("playlist_drawer_item_$index"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = (index + 1).toString().padStart(2, '0'),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            color = if (isCurrent) NeonCyan else Color(0xFF94A3B8),
+                                            fontWeight = FontWeight.Bold,
+                                            fontFeatureSettings = "tnum"
+                                        )
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = formatDisplayTitle(item.title, uiState.hideFileExtensions),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                color = if (isCurrent) NeonCyan else Color.White,
+                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium
+                                            )
+                                        )
+                                        Text(
+                                            text = item.seasonsOrDuration,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                color = Color(0xFF94A3B8),
+                                                fontFeatureSettings = "tnum"
+                                            )
+                                        )
+                                    }
+                                }
+                                if (isCurrent) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = "Playing",
+                                        tint = NeonCyan,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.PlayArrow,
+                                        contentDescription = "Play",
+                                        tint = Color.White.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -4017,6 +4734,7 @@ fun ExoVideoPlayer(
             onLockedModeAttempt = { _ -> },
             onDismiss = { showAmbientModePicker = false }
         )
+        }
     }
     }
 }

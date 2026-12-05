@@ -11,20 +11,39 @@ import com.example.data.local.SeekbarGlowIntensity
 import com.example.data.local.SeekbarThickness
 import com.example.data.local.VideoBookmarkEntity
 import com.example.data.local.WatchDataRepository
+import com.example.data.preferences.StreakPreferencesRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+data class SubtitleStyleConfig(
+    val fontSizeSp: Float = 18f,
+    val textColorHex: Long = 0xFFFFFFFFL,
+    val bgEnabled: Boolean = true
+)
 
 class PlayerAmbientViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getInstance(application)
     private val repository = AmbientGlowRepository(db.playerAmbientSettingsDao())
+    private val prefsRepository = StreakPreferencesRepository.getInstance(application)
     private val bookmarkRepository = WatchDataRepository(
         watchSettingsDao = db.watchSettingsDao(),
         bookmarkDao = db.videoBookmarkDao()
     )
+
+    private val _subtitleStyle = MutableStateFlow(
+        SubtitleStyleConfig(
+            fontSizeSp = prefsRepository.getSubtitleFontSizeSp(),
+            textColorHex = prefsRepository.getSubtitleColorHex(),
+            bgEnabled = prefsRepository.isSubtitleBgEnabled()
+        )
+    )
+    val subtitleStyle: StateFlow<SubtitleStyleConfig> = _subtitleStyle.asStateFlow()
 
     val config: StateFlow<PlayerAmbientConfig> = repository.configFlow
         .stateIn(
@@ -132,5 +151,21 @@ class PlayerAmbientViewModel(application: Application) : AndroidViewModel(applic
 
     fun setSeekbarBelowControls(enabled: Boolean) {
         viewModelScope.launch { repository.setSeekbarBelowControls(enabled) }
+    }
+
+    fun setSubtitleFontSizeSp(sizeSp: Float) {
+        val safe = sizeSp.coerceIn(13f, 28f)
+        prefsRepository.saveSubtitleFontSizeSp(safe)
+        _subtitleStyle.value = _subtitleStyle.value.copy(fontSizeSp = safe)
+    }
+
+    fun setSubtitleColorHex(colorHex: Long) {
+        prefsRepository.saveSubtitleColorHex(colorHex)
+        _subtitleStyle.value = _subtitleStyle.value.copy(textColorHex = colorHex)
+    }
+
+    fun setSubtitleBgEnabled(enabled: Boolean) {
+        prefsRepository.saveSubtitleBgEnabled(enabled)
+        _subtitleStyle.value = _subtitleStyle.value.copy(bgEnabled = enabled)
     }
 }

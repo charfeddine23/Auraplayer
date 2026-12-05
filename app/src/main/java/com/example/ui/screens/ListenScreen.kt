@@ -782,9 +782,10 @@ fun ListenScreen(
                     .padding(start = 24.dp, top = 64.dp, end = 24.dp)
                     .glassContainer(
                         defaultRadiusDp = 14f,
-                        fallbackBg = aura.dialogBg,
+                        fallbackBg = aura.dialogBg.copy(alpha = maxOf(aura.dialogBg.alpha, 0.95f)),
                         fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
-                        useBackdropCapture = true
+                        useBackdropCapture = true,
+                        minOpacity = 0.95f
                     )
             ) {
                 Text(

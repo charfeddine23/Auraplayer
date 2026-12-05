@@ -75,6 +75,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -105,6 +106,7 @@ import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LiquidGlassBackdropSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.PulseCyan
 import com.example.ui.theme.PulseViolet
 import com.example.ui.theme.ThemeMode
@@ -274,16 +276,17 @@ internal fun SettingsDetailPageScreen(
                 )
             }
 
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 6.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                when (activeSheet) {
+            CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 6.dp, bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    when (activeSheet) {
                     ActiveSettingsSheet.EQUALIZER -> {
                         val bands = remember { mutableStateListOf(0f, 0f, 0f, 0f, 0f) }
                         var bassPercent by remember { mutableIntStateOf(30) }
@@ -1387,6 +1390,7 @@ internal fun SettingsDetailPageScreen(
                 }
             }
             }
+            }
         }
     }
 }
@@ -1578,12 +1582,14 @@ internal fun SettingsPremiumDialog(
     val glassConfig = LocalLiquidGlassConfig.current
     if (glassConfig.enabled) {
         Dialog(onDismissRequest = onDismiss) {
-            LiquidGlassBackdropSurface(
-                config = glassConfig,
-                cornerRadiusDp = glassConfig.cornerRadiusDp.coerceIn(18f, 32f),
-                accentColor = aura.accentGold,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
+                LiquidGlassBackdropSurface(
+                    config = glassConfig,
+                    cornerRadiusDp = glassConfig.cornerRadiusDp.coerceIn(18f, 32f),
+                    accentColor = aura.accentGold,
+                    minOpacity = 0.95f,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                 Column(
                     modifier = Modifier.padding(22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1677,11 +1683,12 @@ internal fun SettingsPremiumDialog(
                     }
                 }
             }
+            }
         }
     } else {
         AlertDialog(
             onDismissRequest = onDismiss,
-            containerColor = if (aura.isDark) Color(0xFF18181B) else aura.dialogBg,
+            containerColor = if (aura.isDark) Color(0xFF18181B) else aura.dialogBg.copy(alpha = maxOf(aura.dialogBg.alpha, 0.95f)),
             icon = {
                 Icon(
                     imageVector = Icons.Outlined.AutoAwesome,
@@ -1797,11 +1804,13 @@ internal fun SettingsVaultPinDialog(
     val glassConfig = LocalLiquidGlassConfig.current
     if (glassConfig.enabled) {
         Dialog(onDismissRequest = onDismiss) {
-            LiquidGlassBackdropSurface(
-                config = glassConfig,
-                cornerRadiusDp = glassConfig.cornerRadiusDp.coerceIn(18f, 32f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
+                LiquidGlassBackdropSurface(
+                    config = glassConfig,
+                    cornerRadiusDp = glassConfig.cornerRadiusDp.coerceIn(18f, 32f),
+                    minOpacity = 0.95f,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                 Column(
                     modifier = Modifier.padding(22.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1875,11 +1884,12 @@ internal fun SettingsVaultPinDialog(
                     }
                 }
             }
+            }
         }
     } else {
         AlertDialog(
             onDismissRequest = onDismiss,
-            containerColor = if (aura.isDark) Color(0xFF18181B) else aura.dialogBg,
+            containerColor = if (aura.isDark) Color(0xFF18181B) else aura.dialogBg.copy(alpha = maxOf(aura.dialogBg.alpha, 0.95f)),
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Lock, null, tint = aura.textPrimary, modifier = Modifier.size(20.dp))

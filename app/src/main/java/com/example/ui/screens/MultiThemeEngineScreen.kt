@@ -38,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -58,6 +59,7 @@ import com.example.ui.components.themeIconFor
 import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.StoreTheme
 import com.example.ui.theme.aura
 import com.example.ui.theme.auraCardBorderBrush
@@ -201,6 +203,7 @@ fun MultiThemeEngineScreen(
                 }
             }
 
+            CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -382,6 +385,7 @@ fun MultiThemeEngineScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

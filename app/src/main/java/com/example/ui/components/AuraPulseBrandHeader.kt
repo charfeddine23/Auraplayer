@@ -196,7 +196,8 @@ fun AuraPulseBrandHeader(
                                 color = if (aura.isDark) Color(0xFFE0F7FA) else Color(0xFF0C4A6E),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 10.5.sp,
-                                letterSpacing = 0.6.sp
+                                letterSpacing = 0.6.sp,
+                                fontFeatureSettings = "tnum"
                             ),
                             maxLines = 1
                         )

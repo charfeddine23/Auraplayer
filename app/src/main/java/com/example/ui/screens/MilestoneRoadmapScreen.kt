@@ -68,6 +68,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -100,6 +101,7 @@ import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.GlassAlertDialog
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.StoreTheme
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
@@ -639,7 +641,7 @@ fun MilestoneRoadmapScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(if (glassConfig.enabled) Color.Transparent else aura.background)
+                            .background(aura.background)
                     ) {
                         when (tab) {
                     RoadmapSectionTab.ROADMAP -> {
@@ -660,14 +662,15 @@ fun MilestoneRoadmapScreen(
                     }
 
                     RoadmapSectionTab.INVENTORY -> {
-                        val bottomBarPad = LocalFloatingBottomBarPadding.current
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 16.dp)
-                                .testTag("inventory_tab_list"),
-                            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp + bottomBarPad)
-                        ) {
+                        CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
+                            val bottomBarPad = LocalFloatingBottomBarPadding.current
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 16.dp)
+                                    .testTag("inventory_tab_list"),
+                                contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp + bottomBarPad)
+                            ) {
                             // Inventory Hero Summary Banner
                             item(key = "inventory_summary_banner") {
                                 GlassSurface(
@@ -1245,29 +1248,33 @@ fun MilestoneRoadmapScreen(
                                 }
                             }
                         }
+                        }
                     }
 
                     RoadmapSectionTab.FORGE -> {
-                        ForgeSectionView(
-                            shieldsCount = shieldsCount,
-                            forgeState = forgeState,
-                            isArabic = isArabic,
-                            onStartForge = { tier ->
-                                streakViewModel.startForge(tier, isArabic = isArabic)
-                            },
-                            onClaimForgeKey = { tier ->
-                                streakViewModel.claimForgeKey(tier, isArabic = isArabic)
-                            },
-                            onCancelForge = { tier ->
-                                streakViewModel.cancelForge(tier, isArabic = isArabic)
-                            },
-                            onOpenFlameShieldLabs = onOpenFlameShieldLabs,
-                            onOpenKeyWorkshops = onOpenKeyWorkshops
-                        )
+                        CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
+                            ForgeSectionView(
+                                shieldsCount = shieldsCount,
+                                forgeState = forgeState,
+                                isArabic = isArabic,
+                                onStartForge = { tier ->
+                                    streakViewModel.startForge(tier, isArabic = isArabic)
+                                },
+                                onClaimForgeKey = { tier ->
+                                    streakViewModel.claimForgeKey(tier, isArabic = isArabic)
+                                },
+                                onCancelForge = { tier ->
+                                    streakViewModel.cancelForge(tier, isArabic = isArabic)
+                                },
+                                onOpenFlameShieldLabs = onOpenFlameShieldLabs,
+                                onOpenKeyWorkshops = onOpenKeyWorkshops
+                            )
+                        }
                     }
 
                     RoadmapSectionTab.THE_SHOP -> {
-                        StoreThemeShopPage(
+                        CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
+                            StoreThemeShopPage(
                             shieldsCount = shieldsCount,
                             forgeState = forgeState,
                             currentStoreTheme = vmActiveStoreTheme,
@@ -1366,6 +1373,7 @@ fun MilestoneRoadmapScreen(
                             },
                             isPremiumActivated = isPremiumActivated
                         )
+                        }
                     }
                 }
             }

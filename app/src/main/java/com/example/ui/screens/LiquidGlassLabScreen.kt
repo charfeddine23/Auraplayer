@@ -87,6 +87,7 @@ import com.example.ui.theme.LiquidGlassBackdropHolder
 import com.example.ui.theme.LiquidGlassBackdropSurface
 import com.example.ui.theme.LiquidGlassConfig
 import com.example.ui.theme.LocalLiquidGlassBackdrop
+import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.aura
 import com.example.ui.theme.liquidGlassSurface
 import com.example.ui.theme.resolvedCornerDp
@@ -386,75 +387,77 @@ fun LiquidGlassLabScreen(
             }
 
             // 2. App-Wide Toggle Card
-            GlassSurface(
-                defaultRadiusDp = 18f,
-                fallbackColor = aura.surfaceCard,
-                fallbackBorder = BorderStroke(
-                    1.dp,
-                    if (config.enabled) aura.accentCyan.copy(alpha = 0.72f) else aura.borderSubtle
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-            ) {
-                Row(
+            CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
+                GlassSurface(
+                    defaultRadiusDp = 18f,
+                    fallbackColor = aura.surfaceCard,
+                    fallbackBorder = BorderStroke(
+                        1.dp,
+                        if (config.enabled) aura.accentCyan.copy(alpha = 0.72f) else aura.borderSubtle
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            streakViewModel.setLiquidGlassEnabled(!config.enabled)
-                        }
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(horizontal = 16.dp)
                 ) {
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                streakViewModel.setLiquidGlassEnabled(!config.enabled)
+                            }
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.BlurOn,
-                            contentDescription = null,
-                            tint = if (config.enabled) aura.accentCyan else aura.textSecondary,
-                            modifier = Modifier.size(21.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = if (isArabic) "تفعيل الزجاج على كامل التطبيق" else "Apply Liquid Glass App-Wide",
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    color = aura.textPrimary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp
-                                )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.BlurOn,
+                                contentDescription = null,
+                                tint = if (config.enabled) aura.accentCyan else aura.textSecondary,
+                                modifier = Modifier.size(21.dp)
                             )
-                            Text(
-                                text = if (config.enabled) {
-                                    if (isArabic) "مفعّل الآن • كل التطبيق زجاجي بالكامل" else "Active • Entire app is live glass"
-                                } else {
-                                    if (isArabic) "اضبط الشفافية بالأسفل ثم فعّله هنا" else "Tune optics below, toggle on when ready"
-                                },
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    color = if (config.enabled) aura.accentCyan else aura.textSecondary,
-                                    fontSize = 11.sp
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = if (isArabic) "تفعيل الزجاج على كامل التطبيق" else "Apply Liquid Glass App-Wide",
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        color = aura.textPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp
+                                    )
                                 )
-                            )
+                                Text(
+                                    text = if (config.enabled) {
+                                        if (isArabic) "مفعّل الآن • كل التطبيق زجاجي بالكامل" else "Active • Entire app is live glass"
+                                    } else {
+                                        if (isArabic) "اضبط الشفافية بالأسفل ثم فعّله هنا" else "Tune optics below, toggle on when ready"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = if (config.enabled) aura.accentCyan else aura.textSecondary,
+                                        fontSize = 11.sp
+                                    )
+                                )
+                            }
                         }
+                        Switch(
+                            checked = config.enabled,
+                            onCheckedChange = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                streakViewModel.setLiquidGlassEnabled(it)
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = aura.accentCyan,
+                                uncheckedThumbColor = aura.textSecondary,
+                                uncheckedTrackColor = aura.surfaceSubtle
+                            ),
+                            modifier = Modifier.testTag("lab_global_glass_switch")
+                        )
                     }
-                    Switch(
-                        checked = config.enabled,
-                        onCheckedChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            streakViewModel.setLiquidGlassEnabled(it)
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = aura.accentCyan,
-                            uncheckedThumbColor = aura.textSecondary,
-                            uncheckedTrackColor = aura.surfaceSubtle
-                        ),
-                        modifier = Modifier.testTag("lab_global_glass_switch")
-                    )
                 }
             }
 
@@ -587,6 +590,8 @@ fun LiquidGlassLabScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
             // 4. Quick Presets Strip + Filter Tabs
+            CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
+            Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -643,7 +648,7 @@ fun LiquidGlassLabScreen(
                     val selected = selectedTab == tab
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (selected) aura.accentCyan.copy(alpha = 0.22f) else aura.surfaceSubtle,
+                        color = if (selected) aura.accentCyan.copy(alpha = 0.22f) else aura.surfaceCard.copy(alpha = maxOf(aura.surfaceCard.alpha, 0.95f)),
                         border = BorderStroke(
                             1.dp,
                             if (selected) aura.accentCyan else aura.borderMuted
@@ -877,7 +882,9 @@ fun LiquidGlassLabScreen(
                 }
             }
         }
+        }
     }
+}
 }
 
 @Composable

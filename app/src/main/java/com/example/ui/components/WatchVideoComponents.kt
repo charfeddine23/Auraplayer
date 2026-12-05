@@ -50,6 +50,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -82,6 +83,7 @@ import com.example.data.util.LocalMediaScanner
 import com.example.data.util.ParsedEpisodeInfo
 import com.example.ui.theme.GlassAlertDialog
 import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.TextDark
 import com.example.ui.theme.aura
 import com.example.ui.theme.glassContainer
@@ -303,12 +305,14 @@ fun WatchInlineSelectionActionBar(
             .fillMaxWidth()
             .glassContainer(
                 defaultRadiusDp = 14f,
-                fallbackBg = aura.surfaceCard,
+                fallbackBg = aura.surfaceCard.copy(alpha = maxOf(aura.surfaceCard.alpha, 0.95f)),
                 fallbackBorder = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.55f)),
-                accentColor = aura.accentCyan
+                accentColor = aura.accentCyan,
+                minOpacity = 0.95f
             )
             .testTag("watch_inline_selection_action_bar")
     ) {
+        CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -350,6 +354,7 @@ fun WatchInlineSelectionActionBar(
             actions.forEach { action ->
                 WatchInlineActionButton(action = action)
             }
+        }
         }
     }
 }

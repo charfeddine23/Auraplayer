@@ -1330,8 +1330,9 @@ internal fun ListenNowPlayingOverlay(
                                     .height(44.dp)
                                     .glassContainer(
                                         defaultRadiusDp = 22f,
-                                        fallbackBg = Color.White.copy(alpha = 0.14f),
-                                        fallbackBorder = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.16f))
+                                        fallbackBg = Color(0xF2141B29),
+                                        fallbackBorder = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.16f)),
+                                        minOpacity = 0.95f
                                     ),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -1648,7 +1649,8 @@ private fun FloatingPlayerMoreOptionsMenu(
             Modifier.glassContainer(
                 defaultRadiusDp = 28f,
                 tintColor = palette.topMesh,
-                accentColor = palette.vibrantPrimary
+                accentColor = palette.vibrantPrimary,
+                minOpacity = 0.95f
             )
         } else {
             Modifier
@@ -1656,9 +1658,9 @@ private fun FloatingPlayerMoreOptionsMenu(
                 .background(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            palette.topMesh.copy(alpha = 0.84f),
-                            palette.centerMesh.copy(alpha = 0.80f),
-                            palette.deepShadowTint.copy(alpha = 0.88f)
+                            palette.topMesh.copy(alpha = 0.95f),
+                            palette.centerMesh.copy(alpha = 0.95f),
+                            palette.deepShadowTint.copy(alpha = 0.97f)
                         )
                     )
                 )
@@ -2711,7 +2713,8 @@ private fun InlineQueueStage(
                     .padding(top = 6.dp, bottom = 2.dp)
                     .glassContainer(
                         defaultRadiusDp = 12f,
-                        fallbackBg = Color.White.copy(alpha = 0.12f)
+                        fallbackBg = Color(0xF2141B29),
+                        minOpacity = 0.95f
                     )
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -3310,7 +3313,8 @@ private fun InlineSyncedLyricsStage(
                                 .glassContainer(
                                     defaultRadiusDp = 24f,
                                     isCircle = true,
-                                    fallbackBg = Color.White.copy(alpha = 0.20f)
+                                    fallbackBg = Color(0xF2141B29),
+                                    minOpacity = 0.95f
                                 )
                                 .clickable(onClick = onOpenLyricsSearch)
                         ) {
@@ -3586,7 +3590,8 @@ private fun FrostedActionCircle(
                 .size(34.dp)
                 .glassContainer(
                     isCircle = true,
-                    fallbackBg = Color.White.copy(alpha = 0.16f)
+                    fallbackBg = Color(0xF2161C2B),
+                    minOpacity = 0.95f
                 ),
             contentAlignment = Alignment.Center
         ) {
@@ -3650,13 +3655,14 @@ private fun BottomDockModeButton(
                         Modifier
                             .glassContainer(
                                 defaultRadiusDp = 12f,
-                                fallbackBg = if (isActive) Color.White.copy(alpha = 0.88f) else Color.Transparent,
+                                fallbackBg = if (isActive) Color.White.copy(alpha = 0.95f) else Color.Transparent,
                                 tintColor = if (isActive) Color.White else null,
-                                accentColor = if (isActive) Color.White else null
+                                accentColor = if (isActive) Color.White else null,
+                                minOpacity = 0.95f
                             )
                             .then(
                                 if (isActive && glassConfig.enabled) {
-                                    Modifier.background(Color.White.copy(alpha = 0.88f))
+                                    Modifier.background(Color.White.copy(alpha = 0.95f))
                                 } else {
                                     Modifier
                                 }

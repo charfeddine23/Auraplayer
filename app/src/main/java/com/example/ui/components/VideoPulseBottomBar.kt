@@ -24,12 +24,15 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Home
@@ -123,6 +126,7 @@ fun VideoPulseBottomBar(
             LiquidGlassBackdropSurface(
                 config = glassConfig,
                 isCircle = true,
+                minOpacity = 0.95f,
                 modifier = barContainerModifier
             ) {
                 VideoPulseBottomBarInner(
@@ -139,7 +143,7 @@ fun VideoPulseBottomBar(
             Box(
                 modifier = barContainerModifier
                     .clip(CircleShape)
-                    .background(Color(0xFF0B0B0D).copy(alpha = 0.75f))
+                    .background(Color(0xFF0B0B0D).copy(alpha = 0.95f))
                     .border(
                         width = 1.2.dp,
                         brush = Brush.verticalGradient(
@@ -463,6 +467,198 @@ fun BottomEdgeFadeInGlass(
                     )
                 )
         )
+    }
+}
+
+@Composable
+fun VideoPulseNavigationRail(
+    currentDestination: NavDestination,
+    onDestinationSelected: (NavDestination) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
+    val haptic = LocalHapticFeedback.current
+    val destinations = remember { NavDestination.entries }
+    val selectedIndex = destinations.indexOf(currentDestination).coerceAtLeast(0)
+    val railRadiusDp = 28f
+    val railShape = RoundedCornerShape(railRadiusDp.dp)
+    val isLightGlass = !aura.isDark && currentDestination != NavDestination.SHORT && glassConfig.enabled
+
+    val railContainerModifier = modifier
+        .statusBarsPadding()
+        .navigationBarsPadding()
+        .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
+        .width(86.dp)
+        .fillMaxHeight()
+
+    if (glassConfig.enabled) {
+        LiquidGlassBackdropSurface(
+            config = glassConfig,
+            cornerRadiusDp = railRadiusDp,
+            isCircle = false,
+            minOpacity = 0.95f,
+            modifier = railContainerModifier
+        ) {
+            VideoPulseNavigationRailInner(
+                currentDestination = currentDestination,
+                destinations = destinations,
+                selectedIndex = selectedIndex,
+                isLightGlass = isLightGlass,
+                haptic = haptic,
+                onDestinationSelected = onDestinationSelected
+            )
+        }
+    } else {
+        Box(
+            modifier = railContainerModifier
+                .clip(railShape)
+                .background(Color(0xFF0B0B0D).copy(alpha = 0.95f))
+                .border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        0.0f to Color.White.copy(alpha = 0.38f),
+                        0.5f to Color.White.copy(alpha = 0.08f),
+                        1.0f to Color.White.copy(alpha = 0.22f)
+                    ),
+                    shape = railShape
+                )
+        ) {
+            VideoPulseNavigationRailInner(
+                currentDestination = currentDestination,
+                destinations = destinations,
+                selectedIndex = selectedIndex,
+                isLightGlass = false,
+                haptic = haptic,
+                onDestinationSelected = onDestinationSelected
+            )
+        }
+    }
+}
+
+@Composable
+private fun VideoPulseNavigationRailInner(
+    currentDestination: NavDestination,
+    destinations: List<NavDestination>,
+    selectedIndex: Int,
+    isLightGlass: Boolean,
+    haptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
+    onDestinationSelected: (NavDestination) -> Unit
+) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 6.dp, vertical = 10.dp)
+    ) {
+        val itemHeight = (maxHeight / destinations.size).coerceAtLeast(52.dp)
+        val indicatorOffsetY by animateDpAsState(
+            targetValue = itemHeight * selectedIndex,
+            animationSpec = spring(
+                dampingRatio = 0.82f,
+                stiffness = Spring.StiffnessMediumLow
+            ),
+            label = "liquid_glass_rail_offset"
+        )
+        val pillShape = RoundedCornerShape(18.dp)
+
+        Box(
+            modifier = Modifier
+                .offset(y = indicatorOffsetY)
+                .fillMaxWidth()
+                .height(itemHeight)
+                .padding(vertical = 3.dp)
+                .clip(pillShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.19f),
+                            Color.White.copy(alpha = 0.10f)
+                        )
+                    )
+                )
+                .border(
+                    width = 0.8.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.34f),
+                            Color.White.copy(alpha = 0.06f)
+                        )
+                    ),
+                    shape = pillShape
+                )
+        )
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceEvenly,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            destinations.forEach { destination ->
+                val isSelected = destination == currentDestination
+                val interactionSource = remember { MutableInteractionSource() }
+                val contentBase = if (isLightGlass) Color(0xFF0F172A) else Color.White
+                val contentColor by animateColorAsState(
+                    targetValue = if (isSelected) contentBase else contentBase.copy(alpha = 0.65f),
+                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                    label = "rail_tab_content_color"
+                )
+                val iconScale by animateFloatAsState(
+                    targetValue = if (isSelected) 1.06f else 1.0f,
+                    animationSpec = spring(
+                        dampingRatio = 0.78f,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "rail_tab_icon_scale"
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .heightIn(min = 52.dp)
+                        .clip(pillShape)
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null
+                        ) {
+                            if (!isSelected) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onDestinationSelected(destination)
+                            }
+                        }
+                        .testTag("nav_item_${destination.name.lowercase()}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .scale(iconScale)
+                            .padding(horizontal = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isSelected) destination.selectedIcon else destination.unselectedIcon,
+                            contentDescription = destination.label,
+                            tint = contentColor,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = destination.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = FontFamily.SansSerif,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                fontSize = 10.5.sp,
+                                color = contentColor
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -73,6 +73,7 @@ import com.example.data.update.PlayUpdateCheckOutcome
 import com.example.ui.theme.LiquidGlassBackdropSurface
 import com.example.ui.theme.LocalLiquidGlassBackdrop
 import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.aura
 import com.example.ui.theme.glassContainer
 import com.example.ui.theme.resolvedCornerDp
@@ -889,34 +890,40 @@ fun AppUpdateDialog(
             }
 
             if (glassConfig.enabled) {
-                CompositionLocalProvider(LocalLiquidGlassBackdrop provides null) {
+                CompositionLocalProvider(
+                    LocalLiquidGlassBackdrop provides null,
+                    LocalMinGlassOpacity provides 0.95f
+                ) {
                     LiquidGlassBackdropSurface(
                         config = glassConfig,
                         cornerRadiusDp = dialogRadius,
                         accentColor = crimsonBright,
+                        minOpacity = 0.95f,
                         modifier = cardModifier
                     ) {
                         cardInner()
                     }
                 }
             } else {
-                Surface(
-                    modifier = cardModifier.border(
-                        width = 1.1.dp,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                crimsonBright.copy(alpha = 0.5f),
-                                aura.borderSubtle,
-                                aura.borderMuted
-                            )
+                CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
+                    Surface(
+                        modifier = cardModifier.border(
+                            width = 1.1.dp,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    crimsonBright.copy(alpha = 0.5f),
+                                    aura.borderSubtle,
+                                    aura.borderMuted
+                                )
+                            ),
+                            shape = RoundedCornerShape(28.dp)
                         ),
-                        shape = RoundedCornerShape(28.dp)
-                    ),
-                    shape = RoundedCornerShape(28.dp),
-                    color = aura.dialogBg,
-                    shadowElevation = 24.dp
-                ) {
-                    cardInner()
+                        shape = RoundedCornerShape(28.dp),
+                        color = aura.dialogBg.copy(alpha = maxOf(aura.dialogBg.alpha, 0.95f)),
+                        shadowElevation = 24.dp
+                    ) {
+                        cardInner()
+                    }
                 }
             }
         }

@@ -69,6 +69,7 @@ import com.example.data.util.SecurityUtils
 import com.example.ui.theme.LiquidGlassBackdropSurface
 import com.example.ui.theme.LocalLiquidGlassBackdrop
 import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.aura
 import com.example.ui.theme.glassContainer
 import com.example.ui.theme.resolvedCornerDp
@@ -743,33 +744,39 @@ fun AccountRankAndRedeemDialog(
             .padding(horizontal = 20.dp)
             .testTag("account_rank_redeem_dialog")
         if (glassConfig.enabled) {
-            CompositionLocalProvider(LocalLiquidGlassBackdrop provides null) {
+            CompositionLocalProvider(
+                LocalLiquidGlassBackdrop provides null,
+                LocalMinGlassOpacity provides 0.95f
+            ) {
                 LiquidGlassBackdropSurface(
                     config = glassConfig,
                     cornerRadiusDp = dialogRadius,
                     accentColor = dialogAccent,
+                    minOpacity = 0.95f,
                     modifier = dialogContainerModifier
                 ) {
                     dialogContent()
                 }
             }
         } else {
-            Surface(
-                shape = RoundedCornerShape(26.dp),
-                color = aura.dialogBg,
-                border = BorderStroke(
-                    1.2.dp,
-                    Brush.linearGradient(
-                        listOf(
-                            dialogAccent,
-                            currentRank.secondaryColor,
-                            aura.accentCyan
+            CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = aura.dialogBg.copy(alpha = maxOf(aura.dialogBg.alpha, 0.95f)),
+                    border = BorderStroke(
+                        1.2.dp,
+                        Brush.linearGradient(
+                            listOf(
+                                dialogAccent,
+                                currentRank.secondaryColor,
+                                aura.accentCyan
+                            )
                         )
-                    )
-                ),
-                modifier = dialogContainerModifier
-            ) {
-                dialogContent()
+                    ),
+                    modifier = dialogContainerModifier
+                ) {
+                    dialogContent()
+                }
             }
         }
     }

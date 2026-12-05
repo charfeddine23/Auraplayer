@@ -50,12 +50,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -140,6 +142,7 @@ import com.example.ui.components.BottomEdgeFadeInGlass
 import com.example.ui.components.LocalFloatingBottomBarPadding
 import com.example.ui.components.NavDestination
 import com.example.ui.components.VideoPulseBottomBar
+import com.example.ui.components.VideoPulseNavigationRail
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MilestoneRoadmapScreen
 import com.example.ui.screens.MySpaceScreen
@@ -489,6 +492,7 @@ fun VideoPulseApp(
     val tabBackStack = remember { mutableStateListOf(NavDestination.HOME) }
     val currentDestination = tabBackStack.lastOrNull() ?: NavDestination.HOME
     var activePlayerMedia by remember { mutableStateOf<MediaItem?>(null) }
+    var activePlayerPlaylist by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var isPlayerInMiniPip by remember { mutableStateOf(false) }
     var isPlayerScreenLocked by remember { mutableStateOf(false) }
     var playerAspectWidth by remember { mutableIntStateOf(16) }
@@ -544,6 +548,7 @@ fun VideoPulseApp(
                 }
                 isPlayerScreenLocked = false
                 isPlayerInMiniPip = false
+                activePlayerPlaylist = emptyList()
                 activePlayerMedia = MediaItem(
                     id = localVideo.id,
                     title = localVideo.title,
@@ -567,6 +572,7 @@ fun VideoPulseApp(
             isPlayerInMiniPip = false
             isPlayerCurrentlyPlaying = false
             playerPipSourceRect = null
+            activePlayerPlaylist = emptyList()
         }
     }
     LaunchedEffect(isInSystemPipMode) {
@@ -902,13 +908,42 @@ fun VideoPulseApp(
         if (glassConfig.enabled) {
             AuraAtmosphericLayer()
         }
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .clipToBounds()
         ) {
+            val useNavigationRail = maxWidth >= 600.dp && !isInSystemPipMode
+            val effectiveBottomBarPad = if (useNavigationRail) 0.dp else bottomBarHeightDp
             val tabStateHolder = rememberSaveableStateHolder()
+            val onTabSelected: (NavDestination) -> Unit = { dest ->
+                if (dest != currentDestination) {
+                    if (dest == NavDestination.HOME) {
+                        tabBackStack.clear()
+                        tabBackStack.add(NavDestination.HOME)
+                    } else {
+                        tabBackStack.remove(dest)
+                        tabBackStack.add(dest)
+                    }
+                }
+            }
 
+            CompositionLocalProvider(LocalFloatingBottomBarPadding provides effectiveBottomBarPad) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (useNavigationRail) {
+                    AnimatedVisibility(visible = effectiveBottomBarHideProgress < 0.99f) {
+                        VideoPulseNavigationRail(
+                            currentDestination = currentDestination,
+                            onDestinationSelected = onTabSelected
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                ) {
             CompositionLocalProvider(LocalLiquidGlassBackdrop provides null) {
                 Box(
                     modifier = Modifier
@@ -987,6 +1022,7 @@ fun VideoPulseApp(
                                     },
                                     onPlayMedia = { media ->
                                         isPlayerInMiniPip = false
+                                        activePlayerPlaylist = emptyList()
                                         activePlayerMedia = media
                                     },
                                     onNavigateToWatch = {
@@ -1004,11 +1040,17 @@ fun VideoPulseApp(
                                 WatchScreen(
                                     onPlayMedia = { media ->
                                         isPlayerInMiniPip = false
+                                        activePlayerPlaylist = emptyList()
+                                        activePlayerMedia = media
+                                    },
+                                    onPlayMediaWithQueue = { media, queue ->
+                                        isPlayerInMiniPip = false
+                                        activePlayerPlaylist = queue
                                         activePlayerMedia = media
                                     },
                                     isArabic = isArabic,
                                     streakViewModel = streakViewModel,
-                                    bottomBarPadding = bottomBarHeightDp,
+                                    bottomBarPadding = effectiveBottomBarPad,
                                     onBottomBarHiddenChange = { hidden ->
                                         isWatchBottomBarHidden = hidden
                                     }
@@ -1055,7 +1097,7 @@ fun VideoPulseApp(
                                     isActiveTab = isShortActive,
                                     streakViewModel = streakViewModel,
                                     isArabic = isArabic,
-                                    bottomBarPadding = bottomBarHeightDp,
+                                    bottomBarPadding = effectiveBottomBarPad,
                                     onShowMessage = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }
                                     },
@@ -1095,6 +1137,7 @@ fun VideoPulseApp(
                                     isCheckingForUpdates = isCheckingForUpdates,
                                     onPlayMedia = { media ->
                                         isPlayerInMiniPip = false
+                                        activePlayerPlaylist = emptyList()
                                         activePlayerMedia = media
                                     },
                                     onNavigateToWatch = {
@@ -1114,73 +1157,68 @@ fun VideoPulseApp(
                 }
             }
 
-            val bottomFadeHeight = (bottomBarHeightDp - 18.dp).coerceAtLeast(62.dp)
-            val bottomFadeGlassAlpha by animateFloatAsState(
-                targetValue = if (currentDestination == NavDestination.WATCH ||
-                    currentDestination == NavDestination.LISTEN ||
-                    currentDestination == NavDestination.SHORT
-                ) {
-                    (1f - effectiveBottomBarHideProgress).coerceIn(0f, 1f)
-                } else {
-                    1f
-                },
-                animationSpec = tween(
-                    durationMillis = if (isListenFullPlayerOpen && currentDestination == NavDestination.LISTEN) 90 else 280,
-                    easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-                ),
-                label = "bottom_fade_glass_alpha"
-            )
-            if (bottomFadeGlassAlpha > 0.01f) {
-                val resolvedBottomBase = when (currentDestination) {
-                    NavDestination.SHORT -> Color.Black
-                    NavDestination.LISTEN -> listenDynamicBg ?: aura.background
-                    else -> aura.background
-                }
-                val resolvedBottomElevated = when (currentDestination) {
-                    NavDestination.SHORT -> Color(0xFF141418)
-                    NavDestination.LISTEN -> listenDynamicElevated ?: aura.surfaceElevated
-                    else -> aura.surfaceElevated
-                }
-                BottomEdgeFadeInGlass(
-                    height = bottomFadeHeight,
-                    baseBackgroundColor = resolvedBottomBase,
-                    frostedSurfaceColor = resolvedBottomElevated,
-                    isDark = if (currentDestination == NavDestination.SHORT) true else aura.isDark,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .graphicsLayer {
-                            alpha = bottomFadeGlassAlpha
-                        }
-                )
-            }
-
-            // Overlaid bottom navigation bar; smoothly slides away during Listen full player, Watch scrolling, and Short Clear Screen
-            if (effectiveBottomBarHideProgress < 0.99f) {
-                VideoPulseBottomBar(
-                    currentDestination = currentDestination,
-                    onDestinationSelected = { dest ->
-                        if (dest != currentDestination) {
-                            if (dest == NavDestination.HOME) {
-                                tabBackStack.clear()
-                                tabBackStack.add(NavDestination.HOME)
-                            } else {
-                                tabBackStack.remove(dest)
-                                tabBackStack.add(dest)
-                            }
-                        }
+            if (!useNavigationRail) {
+                val bottomFadeHeight = (bottomBarHeightDp - 18.dp).coerceAtLeast(62.dp)
+                val bottomFadeGlassAlpha by animateFloatAsState(
+                    targetValue = if (currentDestination == NavDestination.WATCH ||
+                        currentDestination == NavDestination.LISTEN ||
+                        currentDestination == NavDestination.SHORT
+                    ) {
+                        (1f - effectiveBottomBarHideProgress).coerceIn(0f, 1f)
+                    } else {
+                        1f
                     },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .onSizeChanged { size ->
-                            if (size.height > 0 && bottomBarHeightPx != size.height) {
-                                bottomBarHeightPx = size.height
-                            }
-                        }
-                        .graphicsLayer {
-                            translationY = effectiveBottomBarHideProgress * (size.height + 32f)
-                            alpha = (1f - effectiveBottomBarHideProgress * 1.15f).coerceIn(0f, 1f)
-                        }
+                    animationSpec = tween(
+                        durationMillis = if (isListenFullPlayerOpen && currentDestination == NavDestination.LISTEN) 90 else 280,
+                        easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                    ),
+                    label = "bottom_fade_glass_alpha"
                 )
+                if (bottomFadeGlassAlpha > 0.01f) {
+                    val resolvedBottomBase = when (currentDestination) {
+                        NavDestination.SHORT -> Color.Black
+                        NavDestination.LISTEN -> listenDynamicBg ?: aura.background
+                        else -> aura.background
+                    }
+                    val resolvedBottomElevated = when (currentDestination) {
+                        NavDestination.SHORT -> Color(0xFF141418)
+                        NavDestination.LISTEN -> listenDynamicElevated ?: aura.surfaceElevated
+                        else -> aura.surfaceElevated
+                    }
+                    BottomEdgeFadeInGlass(
+                        height = bottomFadeHeight,
+                        baseBackgroundColor = resolvedBottomBase,
+                        frostedSurfaceColor = resolvedBottomElevated,
+                        isDark = if (currentDestination == NavDestination.SHORT) true else aura.isDark,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .graphicsLayer {
+                                alpha = bottomFadeGlassAlpha
+                            }
+                    )
+                }
+
+                // Overlaid bottom navigation bar; smoothly slides away during Listen full player, Watch scrolling, and Short Clear Screen
+                if (effectiveBottomBarHideProgress < 0.99f) {
+                    VideoPulseBottomBar(
+                        currentDestination = currentDestination,
+                        onDestinationSelected = onTabSelected,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .onSizeChanged { size ->
+                                if (size.height > 0 && bottomBarHeightPx != size.height) {
+                                    bottomBarHeightPx = size.height
+                                }
+                            }
+                            .graphicsLayer {
+                                translationY = effectiveBottomBarHideProgress * (size.height + 32f)
+                                alpha = (1f - effectiveBottomBarHideProgress * 1.15f).coerceIn(0f, 1f)
+                            }
+                    )
+                }
+            }
+                }
+            }
             }
         }
 
@@ -1290,8 +1328,15 @@ fun VideoPulseApp(
             exit = overlayExitSpec
         ) {
             VaultScreen(
+                streakViewModel = streakViewModel,
                 onBack = {
                     isVaultOpen = false
+                },
+                onPlayMedia = { media ->
+                    isVaultOpen = false
+                    activePlayerPlaylist = emptyList()
+                    isPlayerInMiniPip = false
+                    activePlayerMedia = media
                 },
                 isArabic = isArabic
             )
@@ -1368,9 +1413,15 @@ fun VideoPulseApp(
         ) {
             val playerMedia = activePlayerMedia ?: lastPlayerMedia
             if (playerMedia != null) {
+                val playerBottomBarPad = if (configuration.screenWidthDp >= 600 && !isInSystemPipMode) 0.dp else bottomBarHeightDp
                 ExoVideoPlayer(
                     mediaItem = playerMedia,
                     streakViewModel = streakViewModel,
+                    playlist = activePlayerPlaylist,
+                    onSelectMedia = { nextMedia ->
+                        isPlayerInMiniPip = false
+                        activePlayerMedia = nextMedia
+                    },
                     onClose = {
                         if (!isPlayerScreenLocked) {
                             isPlayerScreenLocked = false
@@ -1383,7 +1434,7 @@ fun VideoPulseApp(
                     },
                     isMiniPipMode = isPlayerInMiniPip,
                     isInSystemPipMode = isInSystemPipMode,
-                    bottomBarPadding = bottomBarHeightDp,
+                    bottomBarPadding = playerBottomBarPad,
                     onEnterMiniPip = {
                         if (!isPlayerScreenLocked && prefsRepo.isPipModeEnabled()) {
                             isPlayerInMiniPip = true
@@ -1485,7 +1536,8 @@ fun VideoPulseApp(
                     .fillMaxWidth()
                     .liquidGlassSurface(
                         config = liquidGlassConfig,
-                        cornerRadiusDp = bannerRadiusDp
+                        cornerRadiusDp = bannerRadiusDp,
+                        minOpacity = 0.95f
                     )
                     .clickable(enabled = isGithubBanner && availableUpdate != null) {
                         showUpdateDialog = true
@@ -1683,10 +1735,11 @@ fun VideoPulseApp(
                     .widthIn(max = 248.dp)
                     .liquidGlassSurface(
                         config = liquidGlassConfig,
-                        isCircle = true
+                        isCircle = true,
+                        minOpacity = 0.95f
                     ),
                 shape = RoundedCornerShape(50),
-                color = if (liquidGlassConfig.enabled) Color.Transparent else aura.surfaceElevated.copy(alpha = 0.92f),
+                color = if (liquidGlassConfig.enabled) Color.Transparent else aura.surfaceElevated.copy(alpha = maxOf(aura.surfaceElevated.alpha, 0.95f)),
                 border = if (liquidGlassConfig.enabled) null else BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.55f)),
                 shadowElevation = if (liquidGlassConfig.enabled) 0.dp else 6.dp
             ) {
@@ -1744,8 +1797,10 @@ fun VideoPulseApp(
                         .widthIn(max = 520.dp)
                         .glassContainer(
                             defaultRadiusDp = radiusDp,
+                            fallbackBg = aura.dialogBg.copy(alpha = maxOf(aura.dialogBg.alpha, 0.95f)),
                             accentColor = aura.accentCyan,
-                            useBackdropCapture = true
+                            useBackdropCapture = true,
+                            minOpacity = 0.95f
                         )
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {

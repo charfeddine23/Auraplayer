@@ -51,6 +51,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -78,6 +79,7 @@ import com.example.ui.components.CyberAvatarPortraitCanvas
 import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.PulseCyan
 import com.example.ui.theme.PulseViolet
 import com.example.ui.theme.TextDark
@@ -284,6 +286,7 @@ fun EditProfileScreen(
                 )
             }
 
+            CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
@@ -650,8 +653,8 @@ fun EditProfileScreen(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = aura.accentCyan,
                                 unfocusedBorderColor = aura.borderSubtle,
-                                focusedContainerColor = aura.surfaceCard,
-                                unfocusedContainerColor = aura.surfaceCard,
+                                focusedContainerColor = aura.surfaceCard.copy(alpha = maxOf(aura.surfaceCard.alpha, 0.95f)),
+                                unfocusedContainerColor = aura.surfaceCard.copy(alpha = maxOf(aura.surfaceCard.alpha, 0.95f)),
                                 focusedTextColor = aura.textPrimary,
                                 unfocusedTextColor = aura.textPrimary
                             )
@@ -740,6 +743,7 @@ fun EditProfileScreen(
                         )
                     }
                 }
+            }
             }
         }
     }

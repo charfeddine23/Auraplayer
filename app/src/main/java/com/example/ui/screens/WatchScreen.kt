@@ -44,6 +44,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -77,8 +78,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.FileOpen
@@ -93,8 +98,10 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -109,6 +116,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -193,6 +201,7 @@ import com.example.data.util.LocalMediaScanner
 import com.example.ui.components.SmartFallbackCover
 import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.PulseCyan
 import com.example.ui.theme.TextDark
 import com.example.ui.theme.aura
@@ -290,6 +299,7 @@ fun WatchScreen(
     streakViewModel: StreakViewModel? = null,
     bottomBarPadding: Dp = 0.dp,
     onBottomBarHiddenChange: (Boolean) -> Unit = {},
+    onPlayMediaWithQueue: ((MediaItem, List<MediaItem>) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -303,6 +313,11 @@ fun WatchScreen(
     val playerConfig by playerAmbientViewModel.config.collectAsStateWithLifecycle()
     val bookmarkGroups by watchViewModel.bookmarkGroups.collectAsStateWithLifecycle()
     val cachedFolderCovers by watchViewModel.cachedFolderCovers.collectAsStateWithLifecycle()
+
+    var localFallbackVaultIds by remember { mutableStateOf(prefsRepo.getVaultMediaIds()) }
+    val vmVaultIdsState = streakViewModel?.vaultMediaIds?.collectAsStateWithLifecycle()
+    val vaultMediaIds: Set<String> = vmVaultIdsState?.value ?: localFallbackVaultIds
+    var showUnwatchedOnly by remember { mutableStateOf(false) }
 
     var showWatchSettings by remember { mutableStateOf(false) }
     val isPremiumActivatedState by (streakViewModel?.isPremiumActivated?.collectAsStateWithLifecycle()
@@ -372,13 +387,14 @@ fun WatchScreen(
         }
     }
 
-    var contextMenuVideo by remember { mutableStateOf<LocalDeviceVideo?>(null) }
-    var contextMenuFolder by remember { mutableStateOf<VideoFolder?>(null) }
-    val hasInlineSelection = contextMenuVideo != null || contextMenuFolder != null
+    var selectedVideoKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedFolderNames by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var batchVideosToDelete by remember { mutableStateOf<List<LocalDeviceVideo>>(emptyList()) }
+    val hasInlineSelection = selectedVideoKeys.isNotEmpty() || selectedFolderNames.isNotEmpty()
 
     LaunchedEffect(selectedCategory, activeFolderId, showWatchSettings) {
-        contextMenuVideo = null
-        contextMenuFolder = null
+        selectedVideoKeys = emptySet()
+        selectedFolderNames = emptySet()
     }
 
     // Guarantee system Back steps back 1 level inside Watch (Selection -> Search -> Folder -> previous tab)
@@ -387,8 +403,8 @@ fun WatchScreen(
     ) {
         when {
             hasInlineSelection -> {
-                contextMenuVideo = null
-                contextMenuFolder = null
+                selectedVideoKeys = emptySet()
+                selectedFolderNames = emptySet()
             }
             searchQuery.isNotEmpty() -> searchQuery = ""
             activeFolderId != null -> activeFolderId = null
@@ -545,6 +561,17 @@ fun WatchScreen(
     var pinnedVideoKeys by remember { mutableStateOf(prefsRepo.getPinnedVideoKeys()) }
     var pinnedFolderNames by remember { mutableStateOf(prefsRepo.getPinnedFolderNames()) }
 
+    val isVideoVaulted: (LocalDeviceVideo) -> Boolean = { video ->
+        vaultMediaIds.contains(prefsRepo.canonicalVideoKey(video.id, video.uriString)) ||
+            vaultMediaIds.contains(video.id)
+    }
+
+    val visibleVideos by remember(vaultMediaIds) {
+        derivedStateOf {
+            localVideos.filterNot(isVideoVaulted)
+        }
+    }
+
     val isVideoPinned: (LocalDeviceVideo) -> Boolean = { video ->
         pinnedVideoKeys.contains(prefsRepo.canonicalVideoKey(video.id, video.uriString))
     }
@@ -552,10 +579,10 @@ fun WatchScreen(
         pinnedFolderNames.contains(prefsRepo.canonicalFolderPinKey(folder.name))
     }
 
-    // Dynamic folders grouped strictly from actual local videos found on the phone, with pinned folders on top
+    // Dynamic folders grouped strictly from visible local videos found on the phone, with pinned folders on top
     val folders by remember {
         derivedStateOf {
-            val grouped = localVideos.groupBy { it.folderName.ifBlank { "Internal Storage" } }.map { (folderName, videos) ->
+            val grouped = visibleVideos.groupBy { it.folderName.ifBlank { "Internal Storage" } }.map { (folderName, videos) ->
                 val safeFolderName = folderName.ifBlank { "Internal Storage" }
                 VideoFolder(
                     id = "folder_${safeFolderName.hashCode()}_${videos.size}",
@@ -586,12 +613,39 @@ fun WatchScreen(
         }
     }
 
+    var openedVideoKeys by remember { mutableStateOf(prefsRepo.getOpenedVideoKeys()) }
+    val videoProgressByKey = remember { mutableStateMapOf<String, VideoProgressInfo>() }
+    var progressRefreshTick by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                progressRefreshTick += 1
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(localVideos.size, progressRefreshTick) {
+        val indexed = withContext(Dispatchers.IO) {
+            val history = prefsRepo.getWatchHistory()
+            buildMap<String, VideoProgressInfo>(history.size * 2) {
+                for (item in history) {
+                    put(prefsRepo.canonicalVideoKey(item.id, item.uriString), item)
+                    put("raw_id:${item.id}", item)
+                }
+            }
+        }
+        videoProgressByKey.clear()
+        videoProgressByKey.putAll(indexed)
+    }
+
     val filteredVideos by remember {
         derivedStateOf {
             val baseList = if (activeFolderId != null) {
-                folders.find { it.id == activeFolderId }?.videos ?: localVideos
+                folders.find { it.id == activeFolderId }?.videos ?: visibleVideos
             } else {
-                localVideos
+                visibleVideos
             }
             val searched = if (searchQuery.isBlank()) baseList
             else baseList.filter { it.title.contains(searchQuery, ignoreCase = true) }
@@ -605,7 +659,17 @@ fun WatchScreen(
                 searched
             }
 
-            val deduped = lengthFiltered.distinctBy { it.id }
+            val unwatchedFiltered = if (showUnwatchedOnly) {
+                lengthFiltered.filter { video ->
+                    val prog = videoProgressByKey[prefsRepo.canonicalVideoKey(video.id, video.uriString)]
+                        ?: videoProgressByKey["raw_id:${video.id}"]
+                    (prog?.progress ?: 0f) < 0.85f
+                }
+            } else {
+                lengthFiltered
+            }
+
+            val deduped = unwatchedFiltered.distinctBy { it.id }
             val ascending = watchSettings.sortDirection == WatchSortDirection.ASCENDING
             val sorted = when (watchSettings.sortBy) {
                 WatchSortBy.DEFAULT -> deduped
@@ -640,36 +704,46 @@ fun WatchScreen(
         }
     }
 
-    var openedVideoKeys by remember { mutableStateOf(prefsRepo.getOpenedVideoKeys()) }
-    val videoProgressByKey = remember { mutableStateMapOf<String, VideoProgressInfo>() }
-    var progressRefreshTick by remember { mutableIntStateOf(0) }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                progressRefreshTick += 1
+    val selectedVideos by remember(selectedVideoKeys, filteredVideos, visibleVideos) {
+        derivedStateOf {
+            if (selectedVideoKeys.isEmpty()) emptyList()
+            else visibleVideos.filter {
+                selectedVideoKeys.contains(prefsRepo.canonicalVideoKey(it.id, it.uriString))
             }
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(localVideos.size, progressRefreshTick) {
-        val indexed = withContext(Dispatchers.IO) {
-            val history = prefsRepo.getWatchHistory()
-            buildMap<String, VideoProgressInfo>(history.size * 2) {
-                for (item in history) {
-                    put(prefsRepo.canonicalVideoKey(item.id, item.uriString), item)
-                    put("raw_id:${item.id}", item)
-                }
-            }
+    val selectedFolders by remember(selectedFolderNames, folders) {
+        derivedStateOf {
+            if (selectedFolderNames.isEmpty()) emptyList()
+            else folders.filter { selectedFolderNames.contains(it.name) }
         }
-        videoProgressByKey.clear()
-        videoProgressByKey.putAll(indexed)
+    }
+    val toggleVideoSelection: (LocalDeviceVideo) -> Unit = { video ->
+        val key = prefsRepo.canonicalVideoKey(video.id, video.uriString)
+        selectedFolderNames = emptySet()
+        selectedVideoKeys = if (selectedVideoKeys.contains(key)) {
+            selectedVideoKeys - key
+        } else {
+            selectedVideoKeys + key
+        }
+    }
+    val toggleFolderSelection: (VideoFolder) -> Unit = { folder ->
+        selectedVideoKeys = emptySet()
+        selectedFolderNames = if (selectedFolderNames.contains(folder.name)) {
+            selectedFolderNames - folder.name
+        } else {
+            selectedFolderNames + folder.name
+        }
     }
 
     val openVideoForPlayback: (MediaItem) -> Unit = { media ->
         openedVideoKeys = prefsRepo.markVideoOpened(media.id, media.uriString)
-        onPlayMedia(media)
+        val queue = filteredVideos.map { it.toMediaItem() }
+        if (onPlayMediaWithQueue != null) {
+            onPlayMediaWithQueue(media, queue)
+        } else {
+            onPlayMedia(media)
+        }
     }
 
     val nowMs = remember(localVideos.size, watchSettings.showNewVideoBadge, watchSettings.newVideoBadgeDays) {
@@ -1165,10 +1239,20 @@ fun WatchScreen(
                         .clipToBounds(),
                     label = "watch_view_mode_transition"
                 ) { stateKey ->
-                    Box(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
                     ) {
+                        val adaptiveGridColumns = when {
+                            maxWidth >= 840.dp -> 4
+                            maxWidth >= 600.dp -> 3
+                            else -> 2
+                        }
+                        val adaptiveGalleryColumns = when {
+                            maxWidth >= 840.dp -> 5
+                            maxWidth >= 600.dp -> 4
+                            else -> 3
+                        }
                         if (stateKey.category == WatchCategory.FOLDERS && stateKey.folderId == null) {
                         when (stateKey.fileDisplayMode) {
                             WatchFileDisplayMode.LIST -> {
@@ -1202,19 +1286,20 @@ fun WatchScreen(
                                         FolderItemCard(
                                             folder = folder,
                                             isPinned = isFolderPinned(folder),
-                                            isSelected = contextMenuFolder?.id == folder.id,
+                                            isSelected = selectedFolderNames.contains(folder.name),
                                             coverFilePath = coverPath,
                                             leadThumbnailImage = leadThumb,
                                             onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                contextMenuVideo = null
-                                                contextMenuFolder = null
-                                                activeFolderId = folder.id
+                                                if (selectedFolderNames.isNotEmpty() || selectedVideoKeys.isNotEmpty()) {
+                                                    toggleFolderSelection(folder)
+                                                } else {
+                                                    activeFolderId = folder.id
+                                                }
                                             },
                                             onLongPress = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                contextMenuVideo = null
-                                                contextMenuFolder = if (contextMenuFolder?.id == folder.id) null else folder
+                                                toggleFolderSelection(folder)
                                             }
                                         )
                                     }
@@ -1233,7 +1318,7 @@ fun WatchScreen(
                                 }
                                 LazyVerticalGrid(
                                     state = gridState,
-                                    columns = GridCells.Fixed(2),
+                                    columns = GridCells.Fixed(adaptiveGridColumns),
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .testTag("watch_folders_grid_list"),
@@ -1261,19 +1346,20 @@ fun WatchScreen(
                                         FolderGridCard(
                                             folder = folder,
                                             isPinned = isFolderPinned(folder),
-                                            isSelected = contextMenuFolder?.id == folder.id,
+                                            isSelected = selectedFolderNames.contains(folder.name),
                                             coverFilePath = coverPath,
                                             leadThumbnailImage = leadThumb,
                                             onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                contextMenuVideo = null
-                                                contextMenuFolder = null
-                                                activeFolderId = folder.id
+                                                if (selectedFolderNames.isNotEmpty() || selectedVideoKeys.isNotEmpty()) {
+                                                    toggleFolderSelection(folder)
+                                                } else {
+                                                    activeFolderId = folder.id
+                                                }
                                             },
                                             onLongPress = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                contextMenuVideo = null
-                                                contextMenuFolder = if (contextMenuFolder?.id == folder.id) null else folder
+                                                toggleFolderSelection(folder)
                                             }
                                         )
                                     }
@@ -1320,19 +1406,20 @@ fun WatchScreen(
                                             issueNumber = index + 1,
                                             isArabic = isArabic,
                                             isPinned = isFolderPinned(folder),
-                                            isSelected = contextMenuFolder?.id == folder.id,
+                                            isSelected = selectedFolderNames.contains(folder.name),
                                             coverFilePath = coverPath,
                                             leadThumbnailImage = leadThumb,
                                             onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                contextMenuVideo = null
-                                                contextMenuFolder = null
-                                                activeFolderId = folder.id
+                                                if (selectedFolderNames.isNotEmpty() || selectedVideoKeys.isNotEmpty()) {
+                                                    toggleFolderSelection(folder)
+                                                } else {
+                                                    activeFolderId = folder.id
+                                                }
                                             },
                                             onLongPress = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                contextMenuVideo = null
-                                                contextMenuFolder = if (contextMenuFolder?.id == folder.id) null else folder
+                                                toggleFolderSelection(folder)
                                             }
                                         )
                                     }
@@ -1351,7 +1438,7 @@ fun WatchScreen(
                                 }
                                 LazyVerticalGrid(
                                     state = gridState,
-                                    columns = GridCells.Fixed(3),
+                                    columns = GridCells.Fixed(adaptiveGalleryColumns),
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .testTag("watch_folders_gallery_grid"),
@@ -1380,19 +1467,20 @@ fun WatchScreen(
                                             folder = folder,
                                             isArabic = isArabic,
                                             isPinned = isFolderPinned(folder),
-                                            isSelected = contextMenuFolder?.id == folder.id,
+                                            isSelected = selectedFolderNames.contains(folder.name),
                                             coverFilePath = coverPath,
                                             leadThumbnailImage = leadThumb,
                                             onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                contextMenuVideo = null
-                                                contextMenuFolder = null
-                                                activeFolderId = folder.id
+                                                if (selectedFolderNames.isNotEmpty() || selectedVideoKeys.isNotEmpty()) {
+                                                    toggleFolderSelection(folder)
+                                                } else {
+                                                    activeFolderId = folder.id
+                                                }
                                             },
                                             onLongPress = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                contextMenuVideo = null
-                                                contextMenuFolder = if (contextMenuFolder?.id == folder.id) null else folder
+                                                toggleFolderSelection(folder)
                                             }
                                         )
                                     }
@@ -1426,7 +1514,8 @@ fun WatchScreen(
                                         Spacer(modifier = Modifier.height(headerTopPaddingDp))
                                     }
                                     items(filteredVideos, key = { it.id }, contentType = { "video_list" }) { video ->
-                                        val savedProg = videoProgressByKey[prefsRepo.canonicalVideoKey(video.id, video.uriString)]
+                                        val vidKey = prefsRepo.canonicalVideoKey(video.id, video.uriString)
+                                        val savedProg = videoProgressByKey[vidKey]
                                             ?: videoProgressByKey["raw_id:${video.id}"]
                                         FileListItemCard(
                                             video = video,
@@ -1436,17 +1525,18 @@ fun WatchScreen(
                                             hideFileExtensions = hideFileExtensions,
                                             isNewVideo = isVideoNew(video),
                                             isPinned = isVideoPinned(video),
-                                            isSelected = contextMenuVideo?.id == video.id,
+                                            isSelected = selectedVideoKeys.contains(vidKey),
                                             onPlay = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                contextMenuVideo = null
-                                                contextMenuFolder = null
-                                                openVideoForPlayback(video.toMediaItem())
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                if (selectedVideoKeys.isNotEmpty() || selectedFolderNames.isNotEmpty()) {
+                                                    toggleVideoSelection(video)
+                                                } else {
+                                                    openVideoForPlayback(video.toMediaItem())
+                                                }
                                             },
                                             onLongPress = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                contextMenuFolder = null
-                                                contextMenuVideo = if (contextMenuVideo?.id == video.id) null else video
+                                                toggleVideoSelection(video)
                                             }
                                         )
                                     }
@@ -1465,7 +1555,7 @@ fun WatchScreen(
                                 }
                                 LazyVerticalGrid(
                                     state = gridState,
-                                    columns = GridCells.Fixed(2),
+                                    columns = GridCells.Fixed(adaptiveGridColumns),
                                     modifier = Modifier.fillMaxSize(),
                                     contentPadding = PaddingValues(
                                         start = 20.dp,
@@ -1484,7 +1574,8 @@ fun WatchScreen(
                                         Spacer(modifier = Modifier.height(headerTopPaddingDp))
                                     }
                                     items(filteredVideos, key = { it.id }, contentType = { "video_grid" }) { video ->
-                                        val savedProg = videoProgressByKey[prefsRepo.canonicalVideoKey(video.id, video.uriString)]
+                                        val vidKey = prefsRepo.canonicalVideoKey(video.id, video.uriString)
+                                        val savedProg = videoProgressByKey[vidKey]
                                             ?: videoProgressByKey["raw_id:${video.id}"]
                                         MagazineGridItemCard(
                                             video = video,
@@ -1494,17 +1585,18 @@ fun WatchScreen(
                                             hideFileExtensions = hideFileExtensions,
                                             isNewVideo = isVideoNew(video),
                                             isPinned = isVideoPinned(video),
-                                            isSelected = contextMenuVideo?.id == video.id,
+                                            isSelected = selectedVideoKeys.contains(vidKey),
                                             onPlay = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                contextMenuVideo = null
-                                                contextMenuFolder = null
-                                                openVideoForPlayback(video.toMediaItem())
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                if (selectedVideoKeys.isNotEmpty() || selectedFolderNames.isNotEmpty()) {
+                                                    toggleVideoSelection(video)
+                                                } else {
+                                                    openVideoForPlayback(video.toMediaItem())
+                                                }
                                             },
                                             onLongPress = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                contextMenuFolder = null
-                                                contextMenuVideo = if (contextMenuVideo?.id == video.id) null else video
+                                                toggleVideoSelection(video)
                                             }
                                         )
                                     }
@@ -1550,7 +1642,8 @@ fun WatchScreen(
                                     ) { row ->
                                         when (row) {
                                             is MagazineFeedRow.HeroSpread -> {
-                                                val savedProg = videoProgressByKey[prefsRepo.canonicalVideoKey(row.video.id, row.video.uriString)]
+                                                val vidKey = prefsRepo.canonicalVideoKey(row.video.id, row.video.uriString)
+                                                val savedProg = videoProgressByKey[vidKey]
                                                     ?: videoProgressByKey["raw_id:${row.video.id}"]
                                                 MagazineEditorialHeroCard(
                                                     video = row.video,
@@ -1561,17 +1654,18 @@ fun WatchScreen(
                                                     hideFileExtensions = hideFileExtensions,
                                                     isNewVideo = isVideoNew(row.video),
                                                     isPinned = isVideoPinned(row.video),
-                                                    isSelected = contextMenuVideo?.id == row.video.id,
+                                                    isSelected = selectedVideoKeys.contains(vidKey),
                                                     onPlay = {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        contextMenuVideo = null
-                                                        contextMenuFolder = null
-                                                        openVideoForPlayback(row.video.toMediaItem())
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        if (selectedVideoKeys.isNotEmpty() || selectedFolderNames.isNotEmpty()) {
+                                                            toggleVideoSelection(row.video)
+                                                        } else {
+                                                            openVideoForPlayback(row.video.toMediaItem())
+                                                        }
                                                     },
                                                     onLongPress = {
                                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        contextMenuFolder = null
-                                                        contextMenuVideo = if (contextMenuVideo?.id == row.video.id) null else row.video
+                                                        toggleVideoSelection(row.video)
                                                     }
                                                 )
                                             }
@@ -1582,7 +1676,8 @@ fun WatchScreen(
                                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                                 ) {
                                                     Box(modifier = Modifier.weight(1f)) {
-                                                        val leftProg = videoProgressByKey[prefsRepo.canonicalVideoKey(row.left.id, row.left.uriString)]
+                                                        val leftKey = prefsRepo.canonicalVideoKey(row.left.id, row.left.uriString)
+                                                        val leftProg = videoProgressByKey[leftKey]
                                                             ?: videoProgressByKey["raw_id:${row.left.id}"]
                                                         MagazinePortraitCoverCard(
                                                             video = row.left,
@@ -1593,23 +1688,25 @@ fun WatchScreen(
                                                             hideFileExtensions = hideFileExtensions,
                                                             isNewVideo = isVideoNew(row.left),
                                                             isPinned = isVideoPinned(row.left),
-                                                            isSelected = contextMenuVideo?.id == row.left.id,
+                                                            isSelected = selectedVideoKeys.contains(leftKey),
                                                             onPlay = {
-                                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                contextMenuVideo = null
-                                                                contextMenuFolder = null
-                                                                openVideoForPlayback(row.left.toMediaItem())
+                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                if (selectedVideoKeys.isNotEmpty() || selectedFolderNames.isNotEmpty()) {
+                                                                    toggleVideoSelection(row.left)
+                                                                } else {
+                                                                    openVideoForPlayback(row.left.toMediaItem())
+                                                                }
                                                             },
                                                             onLongPress = {
                                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                contextMenuFolder = null
-                                                                contextMenuVideo = if (contextMenuVideo?.id == row.left.id) null else row.left
+                                                                toggleVideoSelection(row.left)
                                                             }
                                                         )
                                                     }
                                                     if (row.right != null && row.rightIssue != null) {
                                                         Box(modifier = Modifier.weight(1f)) {
-                                                            val rightProg = videoProgressByKey[prefsRepo.canonicalVideoKey(row.right.id, row.right.uriString)]
+                                                            val rightKey = prefsRepo.canonicalVideoKey(row.right.id, row.right.uriString)
+                                                            val rightProg = videoProgressByKey[rightKey]
                                                                 ?: videoProgressByKey["raw_id:${row.right.id}"]
                                                             MagazinePortraitCoverCard(
                                                                 video = row.right,
@@ -1620,17 +1717,18 @@ fun WatchScreen(
                                                                 hideFileExtensions = hideFileExtensions,
                                                                 isNewVideo = isVideoNew(row.right),
                                                                 isPinned = isVideoPinned(row.right),
-                                                                isSelected = contextMenuVideo?.id == row.right.id,
+                                                                isSelected = selectedVideoKeys.contains(rightKey),
                                                                 onPlay = {
-                                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                    contextMenuVideo = null
-                                                                    contextMenuFolder = null
-                                                                    openVideoForPlayback(row.right.toMediaItem())
+                                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                    if (selectedVideoKeys.isNotEmpty() || selectedFolderNames.isNotEmpty()) {
+                                                                        toggleVideoSelection(row.right)
+                                                                    } else {
+                                                                        openVideoForPlayback(row.right.toMediaItem())
+                                                                    }
                                                                 },
                                                                 onLongPress = {
                                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                    contextMenuFolder = null
-                                                                    contextMenuVideo = if (contextMenuVideo?.id == row.right.id) null else row.right
+                                                                    toggleVideoSelection(row.right)
                                                                 }
                                                             )
                                                         }
@@ -1641,7 +1739,8 @@ fun WatchScreen(
                                             }
 
                                             is MagazineFeedRow.SpotlightStrip -> {
-                                                val savedProg = videoProgressByKey[prefsRepo.canonicalVideoKey(row.video.id, row.video.uriString)]
+                                                val spotKey = prefsRepo.canonicalVideoKey(row.video.id, row.video.uriString)
+                                                val savedProg = videoProgressByKey[spotKey]
                                                     ?: videoProgressByKey["raw_id:${row.video.id}"]
                                                 MagazineSpotlightCard(
                                                     video = row.video,
@@ -1652,17 +1751,18 @@ fun WatchScreen(
                                                     hideFileExtensions = hideFileExtensions,
                                                     isNewVideo = isVideoNew(row.video),
                                                     isPinned = isVideoPinned(row.video),
-                                                    isSelected = contextMenuVideo?.id == row.video.id,
+                                                    isSelected = selectedVideoKeys.contains(spotKey),
                                                     onPlay = {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        contextMenuVideo = null
-                                                        contextMenuFolder = null
-                                                        openVideoForPlayback(row.video.toMediaItem())
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        if (selectedVideoKeys.isNotEmpty() || selectedFolderNames.isNotEmpty()) {
+                                                            toggleVideoSelection(row.video)
+                                                        } else {
+                                                            openVideoForPlayback(row.video.toMediaItem())
+                                                        }
                                                     },
                                                     onLongPress = {
                                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        contextMenuFolder = null
-                                                        contextMenuVideo = if (contextMenuVideo?.id == row.video.id) null else row.video
+                                                        toggleVideoSelection(row.video)
                                                     }
                                                 )
                                             }
@@ -1706,7 +1806,8 @@ fun WatchScreen(
                                         ) {
                                             row.videos.forEachIndexed { index, video ->
                                                 val tileWeight = row.weights.getOrElse(index) { 1f }
-                                                val savedProg = videoProgressByKey[prefsRepo.canonicalVideoKey(video.id, video.uriString)]
+                                                val vidKey = prefsRepo.canonicalVideoKey(video.id, video.uriString)
+                                                val savedProg = videoProgressByKey[vidKey]
                                                     ?: videoProgressByKey["raw_id:${video.id}"]
                                                 GalleryMosaicTileCard(
                                                     video = video,
@@ -1715,17 +1816,18 @@ fun WatchScreen(
                                                     savedProgress = savedProg,
                                                     isNewVideo = isVideoNew(video),
                                                     isPinned = isVideoPinned(video),
-                                                    isSelected = contextMenuVideo?.id == video.id,
+                                                    isSelected = selectedVideoKeys.contains(vidKey),
                                                     onPlay = {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        contextMenuVideo = null
-                                                        contextMenuFolder = null
-                                                        openVideoForPlayback(video.toMediaItem())
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        if (selectedVideoKeys.isNotEmpty() || selectedFolderNames.isNotEmpty()) {
+                                                            toggleVideoSelection(video)
+                                                        } else {
+                                                            openVideoForPlayback(video.toMediaItem())
+                                                        }
                                                     },
                                                     onLongPress = {
                                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        contextMenuFolder = null
-                                                        contextMenuVideo = if (contextMenuVideo?.id == video.id) null else video
+                                                        toggleVideoSelection(video)
                                                     },
                                                     modifier = Modifier
                                                         .weight(tileWeight)
@@ -1890,9 +1992,9 @@ fun WatchScreen(
                     .background(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to aura.background.copy(alpha = 0.78f * fadeGlassScale),
-                                0.65f to aura.background.copy(alpha = 0.68f * fadeGlassScale),
-                                0.90f to aura.background.copy(alpha = 0.34f * fadeGlassScale),
+                                0.0f to aura.background.copy(alpha = 0.96f),
+                                0.65f to aura.background.copy(alpha = 0.95f),
+                                0.90f to aura.background.copy(alpha = 0.72f),
                                 1.0f to Color.Transparent
                             )
                         )
@@ -1980,7 +2082,7 @@ fun WatchScreen(
                         label = "watch_header_title_transition"
                     ) { folderKey ->
                         val activeFolder = folderKey?.let { id -> folders.find { it.id == id } }
-                        val shownCount = activeFolder?.count ?: localVideos.size
+                        val shownCount = activeFolder?.count ?: visibleVideos.size
                         Column {
                             Text(
                                 text = activeFolder?.name ?: if (isArabic) "فيديوهات" else "Videos",
@@ -1995,7 +2097,8 @@ fun WatchScreen(
                                 text = if (isArabic) "$shownCount فيديو" else "$shownCount videos",
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     color = aura.textSecondary,
-                                    fontSize = 11.sp
+                                    fontSize = 11.sp,
+                                    fontFeatureSettings = "tnum"
                                 )
                             )
                         }
@@ -2125,15 +2228,16 @@ fun WatchScreen(
             }
 
             // Classification & File Display Selector: Folder | Files | Display Cycler (List / Grid / Magazine / Gallery View)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                 // 1. Folder Chip (no double-tap layout switching)
                 val isFolderSelected = selectedCategory == WatchCategory.FOLDERS && activeFolderId == null
                 val chipRadiusDp = resolvedCornerDp(12f)
@@ -2300,10 +2404,133 @@ fun WatchScreen(
                 }
             }
 
-            // Compact / Slim Search Bar OR Inline Side-by-Side Long-Press Action Buttons
+            // Quick Sort & Unwatched Filter Bar (when not in multi-select)
+            AnimatedVisibility(visible = !hasInlineSelection) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val sortLabel = when (watchSettings.sortBy) {
+                        WatchSortBy.DEFAULT -> if (isArabic) "ترتيب: افتراضي" else "Sort: Default"
+                        WatchSortBy.NAME -> if (isArabic) "ترتيب: الاسم" else "Sort: Name"
+                        WatchSortBy.DURATION -> if (isArabic) "ترتيب: المدة" else "Sort: Length"
+                        WatchSortBy.SIZE -> if (isArabic) "ترتيب: الحجم" else "Sort: Size"
+                    }
+                    Surface(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val entries = WatchSortBy.entries
+                            val next = entries[(watchSettings.sortBy.ordinal + 1) % entries.size]
+                            watchViewModel.setSortBy(next)
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (watchSettings.sortBy != WatchSortBy.DEFAULT) aura.accentCyanSoft else aura.unselectedChipBg,
+                        border = BorderStroke(
+                            0.8.dp,
+                            if (watchSettings.sortBy != WatchSortBy.DEFAULT) aura.accentCyan.copy(alpha = 0.55f) else aura.borderSubtle
+                        ),
+                        modifier = Modifier
+                            .height(32.dp)
+                            .testTag("watch_quick_sort_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Sort,
+                                contentDescription = null,
+                                tint = if (watchSettings.sortBy != WatchSortBy.DEFAULT) aura.accentCyan else aura.textSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = sortLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = if (watchSettings.sortBy != WatchSortBy.DEFAULT) aura.accentCyan else aura.textPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 10.5.sp
+                                )
+                            )
+                        }
+                    }
+
+                    val isAsc = watchSettings.sortDirection == WatchSortDirection.ASCENDING
+                    Surface(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            watchViewModel.setSortDirection(
+                                if (isAsc) WatchSortDirection.DESCENDING else WatchSortDirection.ASCENDING
+                            )
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        color = aura.unselectedChipBg,
+                        border = BorderStroke(0.8.dp, aura.borderSubtle),
+                        modifier = Modifier
+                            .height(32.dp)
+                            .testTag("watch_quick_sort_dir_button")
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isAsc) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+                                contentDescription = if (isAsc) "Ascending" else "Descending",
+                                tint = aura.accentCyan,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showUnwatchedOnly = !showUnwatchedOnly
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (showUnwatchedOnly) aura.accentCyanSoft else aura.unselectedChipBg,
+                        border = BorderStroke(
+                            0.8.dp,
+                            if (showUnwatchedOnly) aura.accentCyan.copy(alpha = 0.7f) else aura.borderSubtle
+                        ),
+                        modifier = Modifier
+                            .height(32.dp)
+                            .testTag("watch_quick_unwatched_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (showUnwatchedOnly) {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = aura.accentCyan,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                            Text(
+                                text = if (isArabic) "غير مشاهد" else "Unwatched",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = if (showUnwatchedOnly) aura.accentCyan else aura.textPrimary,
+                                    fontWeight = if (showUnwatchedOnly) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 10.5.sp
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Compact / Slim Search Bar OR Inline Side-by-Side Single & Multi-Select Action Buttons
             val inlineSlotState = when {
-                contextMenuVideo != null -> 1
-                contextMenuFolder != null -> 2
+                selectedVideos.isNotEmpty() -> 1
+                selectedFolders.isNotEmpty() -> 2
                 else -> 0
             }
             AnimatedVisibility(visible = hasInlineSelection || watchSettings.showSearchBar) {
@@ -2318,8 +2545,24 @@ fun WatchScreen(
                 ) { slotState ->
                     when (slotState) {
                         1 -> {
-                            val selectedVideo = contextMenuVideo
-                            if (selectedVideo != null) {
+                            val hideSelectedToVault: (List<LocalDeviceVideo>) -> Unit = { targets ->
+                                val keys = targets.flatMap { vid ->
+                                    listOf(prefsRepo.canonicalVideoKey(vid.id, vid.uriString), vid.id)
+                                }.distinct()
+                                if (streakViewModel != null) {
+                                    streakViewModel.setVideosVaulted(keys, vaulted = true)
+                                } else {
+                                    localFallbackVaultIds = prefsRepo.setVaultMediaHidden(keys, hidden = true)
+                                }
+                                selectedVideoKeys = emptySet()
+                                mediaOpFeedback = if (isArabic) {
+                                    "تم إخفاء ${targets.size} فيديو في الخزينة"
+                                } else {
+                                    "Hidden ${targets.size} video(s) to Private Vault"
+                                }
+                            }
+                            if (selectedVideos.size == 1) {
+                                val selectedVideo = selectedVideos.first()
                                 val videoPinned = isVideoPinned(selectedVideo)
                                 val videoActions = listOf(
                                     WatchInlineActionItem(
@@ -2329,7 +2572,7 @@ fun WatchScreen(
                                         testTag = "video_action_delete",
                                         isDestructive = true,
                                         onClick = {
-                                            contextMenuVideo = null
+                                            selectedVideoKeys = emptySet()
                                             videoToDelete = selectedVideo
                                         }
                                     ),
@@ -2339,7 +2582,7 @@ fun WatchScreen(
                                         accent = aura.accentCyan,
                                         testTag = "video_action_rename",
                                         onClick = {
-                                            contextMenuVideo = null
+                                            selectedVideoKeys = emptySet()
                                             videoToRename = selectedVideo
                                         }
                                     ),
@@ -2349,8 +2592,17 @@ fun WatchScreen(
                                         accent = aura.accentGold,
                                         testTag = "video_action_move",
                                         onClick = {
-                                            contextMenuVideo = null
+                                            selectedVideoKeys = emptySet()
                                             videoToMove = selectedVideo
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.VisibilityOff,
+                                        label = if (isArabic) "خزينة" else "Vault",
+                                        accent = aura.accentViolet,
+                                        testTag = "video_action_vault",
+                                        onClick = {
+                                            hideSelectedToVault(listOf(selectedVideo))
                                         }
                                     ),
                                     WatchInlineActionItem(
@@ -2359,7 +2611,7 @@ fun WatchScreen(
                                         accent = aura.accentViolet,
                                         testTag = "video_action_share",
                                         onClick = {
-                                            contextMenuVideo = null
+                                            selectedVideoKeys = emptySet()
                                             val shared = LocalMediaScanner.shareVideo(context, selectedVideo)
                                             if (!shared) {
                                                 mediaOpFeedback = if (isArabic) "تعذر مشاركة هذا الفيديو." else "Unable to share this video."
@@ -2377,7 +2629,7 @@ fun WatchScreen(
                                         testTag = "video_action_pin_to_top",
                                         isHighlighted = videoPinned,
                                         onClick = {
-                                            contextMenuVideo = null
+                                            selectedVideoKeys = emptySet()
                                             pinnedVideoKeys = prefsRepo.togglePinnedVideo(selectedVideo.id, selectedVideo.uriString)
                                             mediaOpFeedback = if (videoPinned) {
                                                 if (isArabic) "تم إلغاء تثبيت الفيديو" else "Video unpinned"
@@ -2392,7 +2644,7 @@ fun WatchScreen(
                                         accent = aura.textPrimary,
                                         testTag = "video_action_info",
                                         onClick = {
-                                            contextMenuVideo = null
+                                            selectedVideoKeys = emptySet()
                                             scope.launch {
                                                 val details = withContext(Dispatchers.IO) {
                                                     LocalMediaScanner.resolveVideoDetails(context, selectedVideo)
@@ -2407,7 +2659,7 @@ fun WatchScreen(
                                         accent = aura.accentCyan,
                                         testTag = "sheet_play_video_button",
                                         onClick = {
-                                            contextMenuVideo = null
+                                            selectedVideoKeys = emptySet()
                                             openVideoForPlayback(selectedVideo.toMediaItem())
                                         }
                                     )
@@ -2420,15 +2672,110 @@ fun WatchScreen(
                                     WatchInlineSelectionActionBar(
                                         isArabic = isArabic,
                                         actions = videoActions,
-                                        onClose = { contextMenuVideo = null }
+                                        onClose = { selectedVideoKeys = emptySet() }
+                                    )
+                                }
+                            } else if (selectedVideos.size > 1) {
+                                val allKeys = filteredVideos.map { prefsRepo.canonicalVideoKey(it.id, it.uriString) }.toSet()
+                                val batchVideoActions = listOf(
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.DoneAll,
+                                        label = if (selectedVideoKeys.containsAll(allKeys)) {
+                                            if (isArabic) "إلغاء الكل (${selectedVideos.size})" else "None (${selectedVideos.size})"
+                                        } else {
+                                            if (isArabic) "تحديد الكل (${selectedVideos.size})" else "All (${selectedVideos.size})"
+                                        },
+                                        accent = aura.accentCyan,
+                                        testTag = "video_action_select_all",
+                                        isHighlighted = true,
+                                        onClick = {
+                                            selectedVideoKeys = if (selectedVideoKeys.containsAll(allKeys)) {
+                                                emptySet()
+                                            } else {
+                                                allKeys
+                                            }
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.PushPin,
+                                        label = if (isArabic) "تثبيت" else "Pin",
+                                        accent = aura.accentGold,
+                                        testTag = "video_action_pin_to_top",
+                                        onClick = {
+                                            selectedVideos.forEach { vid ->
+                                                pinnedVideoKeys = prefsRepo.togglePinnedVideo(vid.id, vid.uriString)
+                                            }
+                                            selectedVideoKeys = emptySet()
+                                            mediaOpFeedback = if (isArabic) "تم تحديث التثبيت" else "Updated pin status"
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.VisibilityOff,
+                                        label = if (isArabic) "خزينة" else "Vault",
+                                        accent = aura.accentViolet,
+                                        testTag = "video_action_vault",
+                                        onClick = { hideSelectedToVault(selectedVideos) }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.Share,
+                                        label = if (isArabic) "مشاركة" else "Share",
+                                        accent = aura.accentCyan,
+                                        testTag = "video_action_share",
+                                        onClick = {
+                                            val targets = selectedVideos
+                                            selectedVideoKeys = emptySet()
+                                            val shared = LocalMediaScanner.shareFolderVideos(context, "Videos", targets)
+                                            if (!shared) {
+                                                mediaOpFeedback = if (isArabic) "تعذر مشاركة الفيديوهات." else "Unable to share videos."
+                                            }
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.DeleteOutline,
+                                        label = if (isArabic) "حذف (${selectedVideos.size})" else "Delete (${selectedVideos.size})",
+                                        accent = Color(0xFFFF5C77),
+                                        testTag = "video_action_delete",
+                                        isDestructive = true,
+                                        onClick = {
+                                            batchVideosToDelete = selectedVideos
+                                            selectedVideoKeys = emptySet()
+                                        }
+                                    )
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 4.dp)
+                                ) {
+                                    WatchInlineSelectionActionBar(
+                                        isArabic = isArabic,
+                                        actions = batchVideoActions,
+                                        onClose = { selectedVideoKeys = emptySet() }
                                     )
                                 }
                             }
                         }
 
                         2 -> {
-                            val selectedFolder = contextMenuFolder
-                            if (selectedFolder != null) {
+                            val hideFolderVideosToVault: (List<VideoFolder>) -> Unit = { targetFolders ->
+                                val vids = targetFolders.flatMap { it.videos }
+                                val keys = vids.flatMap { vid ->
+                                    listOf(prefsRepo.canonicalVideoKey(vid.id, vid.uriString), vid.id)
+                                }.distinct()
+                                if (streakViewModel != null) {
+                                    streakViewModel.setVideosVaulted(keys, vaulted = true)
+                                } else {
+                                    localFallbackVaultIds = prefsRepo.setVaultMediaHidden(keys, hidden = true)
+                                }
+                                selectedFolderNames = emptySet()
+                                mediaOpFeedback = if (isArabic) {
+                                    "تم إخفاء ${vids.size} فيديو في الخزينة"
+                                } else {
+                                    "Moved ${vids.size} folder video(s) to Vault"
+                                }
+                            }
+                            if (selectedFolders.size == 1) {
+                                val selectedFolder = selectedFolders.first()
                                 val folderPinned = isFolderPinned(selectedFolder)
                                 val folderActions = listOf(
                                     WatchInlineActionItem(
@@ -2438,7 +2785,7 @@ fun WatchScreen(
                                         testTag = "folder_action_delete",
                                         isDestructive = true,
                                         onClick = {
-                                            contextMenuFolder = null
+                                            selectedFolderNames = emptySet()
                                             folderToDelete = selectedFolder
                                         }
                                     ),
@@ -2448,9 +2795,16 @@ fun WatchScreen(
                                         accent = aura.accentCyan,
                                         testTag = "folder_action_rename",
                                         onClick = {
-                                            contextMenuFolder = null
+                                            selectedFolderNames = emptySet()
                                             folderToRename = selectedFolder
                                         }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.VisibilityOff,
+                                        label = if (isArabic) "خزينة" else "Vault",
+                                        accent = aura.accentViolet,
+                                        testTag = "folder_action_vault",
+                                        onClick = { hideFolderVideosToVault(listOf(selectedFolder)) }
                                     ),
                                     WatchInlineActionItem(
                                         icon = Icons.Default.Share,
@@ -2458,7 +2812,7 @@ fun WatchScreen(
                                         accent = aura.accentViolet,
                                         testTag = "folder_action_share",
                                         onClick = {
-                                            contextMenuFolder = null
+                                            selectedFolderNames = emptySet()
                                             val shared = LocalMediaScanner.shareFolderVideos(context, selectedFolder.name, selectedFolder.videos)
                                             if (!shared) {
                                                 mediaOpFeedback = if (isArabic) "تعذر مشاركة هذا المجلد." else "Unable to share this folder."
@@ -2476,7 +2830,7 @@ fun WatchScreen(
                                         testTag = "folder_action_pin_to_top",
                                         isHighlighted = folderPinned,
                                         onClick = {
-                                            contextMenuFolder = null
+                                            selectedFolderNames = emptySet()
                                             pinnedFolderNames = prefsRepo.togglePinnedFolder(selectedFolder.name)
                                             mediaOpFeedback = if (folderPinned) {
                                                 if (isArabic) "تم إلغاء تثبيت المجلد" else "Folder unpinned"
@@ -2491,7 +2845,7 @@ fun WatchScreen(
                                         accent = aura.textPrimary,
                                         testTag = "folder_action_info",
                                         onClick = {
-                                            contextMenuFolder = null
+                                            selectedFolderNames = emptySet()
                                             val details = LocalMediaScanner.resolveFolderDetails(selectedFolder.name, selectedFolder.videos)
                                             folderDetailsPair = selectedFolder to details
                                         }
@@ -2502,7 +2856,7 @@ fun WatchScreen(
                                         accent = aura.accentCyan,
                                         testTag = "sheet_open_folder_button",
                                         onClick = {
-                                            contextMenuFolder = null
+                                            selectedFolderNames = emptySet()
                                             activeFolderId = selectedFolder.id
                                         }
                                     )
@@ -2515,7 +2869,81 @@ fun WatchScreen(
                                     WatchInlineSelectionActionBar(
                                         isArabic = isArabic,
                                         actions = folderActions,
-                                        onClose = { contextMenuFolder = null }
+                                        onClose = { selectedFolderNames = emptySet() }
+                                    )
+                                }
+                            } else if (selectedFolders.size > 1) {
+                                val allFolderNames = folders.map { it.name }.toSet()
+                                val combinedVideos = selectedFolders.flatMap { it.videos }
+                                val batchFolderActions = listOf(
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.DoneAll,
+                                        label = if (selectedFolderNames.containsAll(allFolderNames)) {
+                                            if (isArabic) "إلغاء (${selectedFolders.size})" else "None (${selectedFolders.size})"
+                                        } else {
+                                            if (isArabic) "الكل (${selectedFolders.size})" else "All (${selectedFolders.size})"
+                                        },
+                                        accent = aura.accentCyan,
+                                        testTag = "folder_action_select_all",
+                                        isHighlighted = true,
+                                        onClick = {
+                                            selectedFolderNames = if (selectedFolderNames.containsAll(allFolderNames)) {
+                                                emptySet()
+                                            } else {
+                                                allFolderNames
+                                            }
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.PushPin,
+                                        label = if (isArabic) "تثبيت" else "Pin",
+                                        accent = aura.accentGold,
+                                        testTag = "folder_action_pin_to_top",
+                                        onClick = {
+                                            selectedFolders.forEach { folder ->
+                                                pinnedFolderNames = prefsRepo.togglePinnedFolder(folder.name)
+                                            }
+                                            selectedFolderNames = emptySet()
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.VisibilityOff,
+                                        label = if (isArabic) "خزينة" else "Vault",
+                                        accent = aura.accentViolet,
+                                        testTag = "folder_action_vault",
+                                        onClick = { hideFolderVideosToVault(selectedFolders) }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.Share,
+                                        label = if (isArabic) "مشاركة" else "Share",
+                                        accent = aura.accentCyan,
+                                        testTag = "folder_action_share",
+                                        onClick = {
+                                            selectedFolderNames = emptySet()
+                                            LocalMediaScanner.shareFolderVideos(context, "Folders", combinedVideos)
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.DeleteOutline,
+                                        label = if (isArabic) "حذف (${combinedVideos.size})" else "Delete (${combinedVideos.size})",
+                                        accent = Color(0xFFFF5C77),
+                                        testTag = "folder_action_delete",
+                                        isDestructive = true,
+                                        onClick = {
+                                            batchVideosToDelete = combinedVideos
+                                            selectedFolderNames = emptySet()
+                                        }
+                                    )
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp, vertical = 4.dp)
+                                ) {
+                                    WatchInlineSelectionActionBar(
+                                        isArabic = isArabic,
+                                        actions = batchFolderActions,
+                                        onClose = { selectedFolderNames = emptySet() }
                                     )
                                 }
                             }
@@ -2566,8 +2994,8 @@ fun WatchScreen(
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedBorderColor = aura.accentCyan,
                                         unfocusedBorderColor = if (searchGlassEnabled) Color.Transparent else aura.borderSubtle,
-                                        focusedContainerColor = if (searchGlassEnabled) Color.Transparent else aura.surfaceCard,
-                                        unfocusedContainerColor = if (searchGlassEnabled) Color.Transparent else aura.surfaceSubtle,
+                                        focusedContainerColor = if (searchGlassEnabled) Color.Transparent else aura.surfaceCard.copy(alpha = maxOf(aura.surfaceCard.alpha, 0.95f)),
+                                        unfocusedContainerColor = if (searchGlassEnabled) Color.Transparent else aura.surfaceSubtle.copy(alpha = maxOf(aura.surfaceSubtle.alpha, 0.95f)),
                                         focusedTextColor = aura.textPrimary,
                                         unfocusedTextColor = aura.textPrimary
                                     )
@@ -2577,10 +3005,11 @@ fun WatchScreen(
                     }
                 }
             }
+            }
 
             // Production-ready "Continue Watching" Section (متابعة المشاهدة)
             ContinueWatchingSection(
-                localVideos = localVideos,
+                localVideos = visibleVideos,
                 onPlayMedia = { media ->
                     isContinueWatchingDismissed = false
                     openVideoForPlayback(media)
@@ -2592,7 +3021,8 @@ fun WatchScreen(
                     !hasInlineSelection,
                 isDismissed = isContinueWatchingDismissed,
                 onDismiss = { isContinueWatchingDismissed = true },
-                hideFileExtensions = hideFileExtensions
+                hideFileExtensions = hideFileExtensions,
+                vaultedKeys = vaultMediaIds
             )
             }
         }
@@ -2870,6 +3300,26 @@ fun WatchScreen(
             )
         }
 
+        // Batch Delete Confirmation Dialog (for Multi-Select)
+        if (batchVideosToDelete.isNotEmpty()) {
+            DeleteFolderConfirmationDialog(
+                folderName = if (isArabic) "${batchVideosToDelete.size} عناصر محددة" else "${batchVideosToDelete.size} Selected Items",
+                videoCount = batchVideosToDelete.size,
+                isArabic = isArabic,
+                onConfirmDelete = {
+                    val targets = batchVideosToDelete
+                    batchVideosToDelete = emptyList()
+                    dispatchMediaOp(
+                        LocalMediaScanner.PendingMediaOp.DeleteFolder(
+                            folderName = targets.firstOrNull()?.folderName ?: "Videos",
+                            videos = targets
+                        )
+                    )
+                },
+                onDismiss = { batchVideosToDelete = emptyList() }
+            )
+        }
+
         // Video Info / Details Dialog
         videoDetailsPair?.let { (target, details) ->
             val episodeInfo = remember(target.id, target.title, target.folderName, target.relativePath, target.uriString) {
@@ -3009,6 +3459,13 @@ fun FolderGridCard(
                             .padding(8.dp)
                     )
                 }
+                if (isSelected) {
+                    SelectionCheckBadge(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                    )
+                }
             }
 
             Column(modifier = Modifier.padding(12.dp)) {
@@ -3044,7 +3501,8 @@ fun FolderGridCard(
                             style = MaterialTheme.typography.labelSmall.copy(
                                 color = aura.accentCyan,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 9.5.sp
+                                fontSize = 9.5.sp,
+                                fontFeatureSettings = "tnum"
                             )
                         )
                     }
@@ -3054,7 +3512,8 @@ fun FolderGridCard(
                             text = folder.totalSize,
                             style = MaterialTheme.typography.bodySmall.copy(
                                 color = aura.textSecondary,
-                                fontSize = 10.sp
+                                fontSize = 10.sp,
+                                fontFeatureSettings = "tnum"
                             )
                         )
                     }
@@ -3101,17 +3560,11 @@ private fun FolderMagazineCard(
                         .background(aura.surfaceCard)
                         .border(
                             BorderStroke(
-                                if (isSelected) 2.2.dp else 1.1.dp,
-                                if (isSelected) {
-                                    Brush.linearGradient(listOf(aura.accentCyan, aura.accentCyan))
-                                } else {
-                                    Brush.linearGradient(
-                                        listOf(
-                                            aura.accentGold.copy(alpha = 0.65f),
-                                            aura.accentCyan.copy(alpha = 0.55f),
-                                            aura.accentViolet.copy(alpha = 0.45f)
-                                        )
-                                    )
+                                if (isSelected) 2.2.dp else 1.dp,
+                                when {
+                                    isSelected -> aura.accentCyan
+                                    isPinned -> aura.accentGold.copy(alpha = 0.65f)
+                                    else -> aura.borderSubtle
                                 }
                             ),
                             cardShape
@@ -3197,24 +3650,33 @@ private fun FolderMagazineCard(
                 }
             }
 
-            Box(
-                modifier = Modifier.glassContainer(
-                    defaultRadiusDp = 8f,
-                    fallbackBg = Color(0xA60B101B),
-                    fallbackBorder = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.2f)),
-                    tintColor = Color(0xA60B101B),
-                    useBackdropCapture = false
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = if (isArabic) "${folder.count} فيديو" else "${folder.count} Clips",
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        color = aura.accentCyan,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 9.5.sp
+                Box(
+                    modifier = Modifier.glassContainer(
+                        defaultRadiusDp = 8f,
+                        fallbackBg = Color(0xA60B101B),
+                        fallbackBorder = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.2f)),
+                        tintColor = Color(0xA60B101B),
+                        useBackdropCapture = false
                     )
-                )
+                ) {
+                    Text(
+                        text = if (isArabic) "${folder.count} فيديو" else "${folder.count} Clips",
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = aura.accentCyan,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.5.sp,
+                            fontFeatureSettings = "tnum"
+                        )
+                    )
+                }
+                if (isSelected) {
+                    SelectionCheckBadge()
+                }
             }
         }
 
@@ -3255,7 +3717,8 @@ private fun FolderMagazineCard(
                     style = MaterialTheme.typography.bodySmall.copy(
                         color = Color.White.copy(alpha = 0.78f),
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        fontFeatureSettings = "tnum"
                     )
                 )
 
@@ -3358,37 +3821,46 @@ private fun FolderGalleryTileCard(
             )
         }
 
-        // Top-end folder count pill
-        Box(
+        // Top-end folder count pill & selection mark
+        Row(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(5.dp)
-                .glassContainer(
+                .padding(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Box(
+                modifier = Modifier.glassContainer(
                     defaultRadiusDp = 6f,
                     fallbackBg = Color(0xAA060A12),
                     tintColor = Color(0xAA060A12),
                     useBackdropCapture = false
                 )
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Default.Folder,
-                    contentDescription = null,
-                    tint = aura.accentCyan,
-                    modifier = Modifier.size(11.dp)
-                )
-                Spacer(modifier = Modifier.width(3.dp))
-                Text(
-                    text = "${folder.count}",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp
+                Row(
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Folder,
+                        contentDescription = null,
+                        tint = aura.accentCyan,
+                        modifier = Modifier.size(11.dp)
                     )
-                )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = "${folder.count}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            fontFeatureSettings = "tnum"
+                        )
+                    )
+                }
+            }
+            if (isSelected) {
+                SelectionCheckBadge(compact = true)
             }
         }
 
@@ -3580,6 +4052,14 @@ fun FolderItemCard(
                             .padding(3.dp)
                     )
                 }
+                if (isSelected) {
+                    SelectionCheckBadge(
+                        compact = true,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(3.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.width(14.dp))
@@ -3623,7 +4103,8 @@ fun FolderItemCard(
                             style = MaterialTheme.typography.labelSmall.copy(
                                 color = aura.accentCyan,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp
+                                fontSize = 10.sp,
+                                fontFeatureSettings = "tnum"
                             )
                         )
                     }
@@ -3634,7 +4115,8 @@ fun FolderItemCard(
                         text = folder.totalSize,
                         style = MaterialTheme.typography.bodySmall.copy(
                             color = aura.textSecondary,
-                            fontSize = 11.sp
+                            fontSize = 11.sp,
+                            fontFeatureSettings = "tnum"
                         )
                     )
                 }
@@ -3689,6 +4171,30 @@ private fun NewVideoBadgePill(
                 letterSpacing = 0.7.sp,
                 fontSize = if (compact) 7.5.sp else 9.sp
             )
+        )
+    }
+}
+
+@Composable
+private fun SelectionCheckBadge(
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
+) {
+    val aura = MaterialTheme.aura
+    val sizeDp = if (compact) 18.dp else 22.dp
+    Box(
+        modifier = modifier
+            .size(sizeDp)
+            .clip(CircleShape)
+            .background(Color(0xDD070C16))
+            .border(1.dp, aura.accentCyan, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Default.CheckCircle,
+            contentDescription = "Selected",
+            tint = aura.accentCyan,
+            modifier = Modifier.size(if (compact) 14.dp else 18.dp)
         )
     }
 }
@@ -3811,6 +4317,15 @@ fun FileListItemCard(
                     )
                 }
 
+                if (isSelected) {
+                    SelectionCheckBadge(
+                        compact = true,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(3.dp)
+                    )
+                }
+
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -3828,7 +4343,8 @@ fun FileListItemCard(
                         style = MaterialTheme.typography.labelSmall.copy(
                             color = Color.White,
                             fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
                         )
                     )
                 }
@@ -3905,7 +4421,8 @@ fun FileListItemCard(
                         text = video.sizeText,
                         style = MaterialTheme.typography.bodySmall.copy(
                             color = aura.textSecondary,
-                            fontSize = 11.sp
+                            fontSize = 11.sp,
+                            fontFeatureSettings = "tnum"
                         )
                     )
                 }
@@ -4048,15 +4565,25 @@ fun MagazineGridItemCard(
                     }
                 }
 
-                if (episodeInfo != null) {
-                    LuxuryEpisodeThumbnailBadge(
-                        episodeInfo = episodeInfo,
-                        isArabic = isArabic,
-                        compact = true,
+                if (episodeInfo != null || isSelected) {
+                    Row(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(6.dp)
-                    )
+                            .padding(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (episodeInfo != null) {
+                            LuxuryEpisodeThumbnailBadge(
+                                episodeInfo = episodeInfo,
+                                isArabic = isArabic,
+                                compact = true
+                            )
+                        }
+                        if (isSelected) {
+                            SelectionCheckBadge(compact = true)
+                        }
+                    }
                 }
 
                 // Play icon pill in center
@@ -4093,7 +4620,8 @@ fun MagazineGridItemCard(
                         style = MaterialTheme.typography.labelSmall.copy(
                             color = Color.White,
                             fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
                         )
                     )
                 }
@@ -4161,7 +4689,8 @@ fun MagazineGridItemCard(
                         text = video.sizeText,
                         style = MaterialTheme.typography.bodySmall.copy(
                             color = aura.textSecondary,
-                            fontSize = 10.sp
+                            fontSize = 10.sp,
+                            fontFeatureSettings = "tnum"
                         )
                     )
                 }
@@ -4327,17 +4856,11 @@ private fun MagazineEditorialHeroCard(
                         .background(aura.surfaceCard)
                         .border(
                             BorderStroke(
-                                if (isSelected) 2.2.dp else 1.2.dp,
-                                if (isSelected) {
-                                    Brush.linearGradient(listOf(aura.accentCyan, aura.accentCyan))
-                                } else {
-                                    Brush.linearGradient(
-                                        listOf(
-                                            aura.accentGold.copy(alpha = 0.7f),
-                                            aura.accentCyan.copy(alpha = 0.55f),
-                                            aura.accentViolet.copy(alpha = 0.45f)
-                                        )
-                                    )
+                                if (isSelected) 2.2.dp else 1.dp,
+                                when {
+                                    isSelected -> aura.accentCyan
+                                    isPinned -> aura.accentGold.copy(alpha = 0.65f)
+                                    else -> aura.borderSubtle
                                 }
                             ),
                             heroShape
@@ -4424,24 +4947,33 @@ private fun MagazineEditorialHeroCard(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Box(
-                    modifier = Modifier.glassContainer(
-                        defaultRadiusDp = 8f,
-                        fallbackBg = Color(0xA60B101B),
-                        fallbackBorder = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.2f)),
-                        tintColor = Color(0xA60B101B),
-                        useBackdropCapture = false
-                    )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = "${video.resolutionText} • ${video.durationText}",
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 9.5.sp
+                    Box(
+                        modifier = Modifier.glassContainer(
+                            defaultRadiusDp = 8f,
+                            fallbackBg = Color(0xA60B101B),
+                            fallbackBorder = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.2f)),
+                            tintColor = Color(0xA60B101B),
+                            useBackdropCapture = false
                         )
-                    )
+                    ) {
+                        Text(
+                            text = "${video.resolutionText} • ${video.durationText}",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.5.sp,
+                                fontFeatureSettings = "tnum"
+                            )
+                        )
+                    }
+                    if (isSelected) {
+                        SelectionCheckBadge()
+                    }
                 }
                 if (episodeInfo != null) {
                     LuxuryEpisodeThumbnailBadge(
@@ -4495,7 +5027,8 @@ private fun MagazineEditorialHeroCard(
                     style = MaterialTheme.typography.bodySmall.copy(
                         color = Color.White.copy(alpha = 0.78f),
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        fontFeatureSettings = "tnum"
                     )
                 )
 
@@ -4664,20 +5197,24 @@ private fun MagazinePortraitCoverCard(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(Color(0x99000000))
-                    .border(0.8.dp, Color.White.copy(alpha = 0.45f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.PlayArrow,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp)
-                )
+            if (isSelected) {
+                SelectionCheckBadge(compact = true)
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x99000000))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.45f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
 
@@ -4722,7 +5259,8 @@ private fun MagazinePortraitCoverCard(
                 text = "${video.durationText} • ${video.sizeText}",
                 style = MaterialTheme.typography.bodySmall.copy(
                     color = Color.White.copy(alpha = 0.72f),
-                    fontSize = 10.sp
+                    fontSize = 10.sp,
+                    fontFeatureSettings = "tnum"
                 ),
                 maxLines = 1
             )
@@ -4778,15 +5316,10 @@ private fun MagazineSpotlightCard(
                 fallbackBg = aura.surfaceCard,
                 fallbackBorder = BorderStroke(
                     if (isSelected) 2.dp else 1.dp,
-                    if (isSelected) {
-                        Brush.horizontalGradient(listOf(aura.accentCyan, aura.accentCyan))
-                    } else {
-                        Brush.horizontalGradient(
-                            listOf(
-                                if (isPinned) aura.accentGold.copy(alpha = 0.72f) else aura.accentViolet.copy(alpha = 0.55f),
-                                aura.borderSubtle
-                            )
-                        )
+                    when {
+                        isSelected -> aura.accentCyan
+                        isPinned -> aura.accentGold.copy(alpha = 0.65f)
+                        else -> aura.borderSubtle
                     }
                 ),
                 accentColor = if (isSelected) aura.accentCyan else aura.accentViolet,
@@ -4858,7 +5391,8 @@ private fun MagazineSpotlightCard(
                         style = MaterialTheme.typography.labelSmall.copy(
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 9.sp
+                            fontSize = 9.sp,
+                            fontFeatureSettings = "tnum"
                         )
                     )
                 }
@@ -4899,27 +5433,36 @@ private fun MagazineSpotlightCard(
                             color = aura.accentGold,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = 0.8.sp,
-                            fontSize = 9.5.sp
+                            fontSize = 9.5.sp,
+                            fontFeatureSettings = "tnum"
                         )
                     )
-                    Box(
-                        modifier = Modifier.glassContainer(
-                            defaultRadiusDp = 5f,
-                            fallbackBg = aura.accentCyanSoft,
-                            tintColor = aura.accentCyanSoft,
-                            accentColor = aura.accentCyan,
-                            useBackdropCapture = false
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text(
-                            text = video.resolutionText,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = aura.accentCyan,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 8.5.sp
+                        Box(
+                            modifier = Modifier.glassContainer(
+                                defaultRadiusDp = 5f,
+                                fallbackBg = aura.accentCyanSoft,
+                                tintColor = aura.accentCyanSoft,
+                                accentColor = aura.accentCyan,
+                                useBackdropCapture = false
                             )
-                        )
+                        ) {
+                            Text(
+                                text = video.resolutionText,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = aura.accentCyan,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 8.5.sp
+                                )
+                            )
+                        }
+                        if (isSelected) {
+                            SelectionCheckBadge(compact = true)
+                        }
                     }
                 }
 
@@ -4941,7 +5484,8 @@ private fun MagazineSpotlightCard(
                         text = video.sizeText,
                         style = MaterialTheme.typography.bodySmall.copy(
                             color = aura.textSecondary,
-                            fontSize = 10.5.sp
+                            fontSize = 10.5.sp,
+                            fontFeatureSettings = "tnum"
                         )
                     )
                     Box(
@@ -5018,15 +5562,25 @@ private fun GalleryMosaicTileCard(
             }
         }
 
-        if (episodeInfo != null) {
-            LuxuryEpisodeThumbnailBadge(
-                episodeInfo = episodeInfo,
-                isArabic = isArabic,
-                compact = true,
+        if (episodeInfo != null || isSelected) {
+            Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(5.dp)
-            )
+                    .padding(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (episodeInfo != null) {
+                    LuxuryEpisodeThumbnailBadge(
+                        episodeInfo = episodeInfo,
+                        isArabic = isArabic,
+                        compact = true
+                    )
+                }
+                if (isSelected) {
+                    SelectionCheckBadge(compact = true)
+                }
+            }
         }
 
         // Subtle bottom contrast gradient so white play glyph & timestamp stay legible on bright scenes
@@ -5061,7 +5615,8 @@ private fun GalleryMosaicTileCard(
                 style = MaterialTheme.typography.labelSmall.copy(
                     color = Color.White,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.sp
+                    fontSize = 11.sp,
+                    fontFeatureSettings = "tnum"
                 ),
                 maxLines = 1
             )

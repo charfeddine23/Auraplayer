@@ -126,7 +126,6 @@ fun VideoPulseBottomBar(
             LiquidGlassBackdropSurface(
                 config = glassConfig,
                 isCircle = true,
-                minOpacity = 0.95f,
                 modifier = barContainerModifier
             ) {
                 VideoPulseBottomBarInner(
@@ -143,7 +142,7 @@ fun VideoPulseBottomBar(
             Box(
                 modifier = barContainerModifier
                     .clip(CircleShape)
-                    .background(Color(0xFF0B0B0D).copy(alpha = 0.95f))
+                    .background(Color(0xFF0B0B0D).copy(alpha = 0.54f))
                     .border(
                         width = 1.2.dp,
                         brush = Brush.verticalGradient(
@@ -427,7 +426,7 @@ fun BottomEdgeFadeInGlass(
     isDark: Boolean = MaterialTheme.aura.isDark
 ) {
     val glassEnabled = LocalLiquidGlassConfig.current.enabled
-    val alphaScale = if (glassEnabled) 0.42f else 1f
+    val alphaScale = if (glassEnabled) 0.36f else 0.62f
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -497,7 +496,6 @@ fun VideoPulseNavigationRail(
             config = glassConfig,
             cornerRadiusDp = railRadiusDp,
             isCircle = false,
-            minOpacity = 0.95f,
             modifier = railContainerModifier
         ) {
             VideoPulseNavigationRailInner(
@@ -513,7 +511,7 @@ fun VideoPulseNavigationRail(
         Box(
             modifier = railContainerModifier
                 .clip(railShape)
-                .background(Color(0xFF0B0B0D).copy(alpha = 0.95f))
+                .background(Color(0xFF0B0B0D).copy(alpha = 0.54f))
                 .border(
                     width = 1.dp,
                     brush = Brush.verticalGradient(

@@ -600,7 +600,7 @@ fun applyLiquidGlassToPalette(
     val elevatedAlpha = (0.16f + tint * 0.86f).coerceIn(0.12f, 0.82f)
     val subtleAlpha = (0.07f + tint * 0.56f).coerceIn(0.05f, 0.52f)
     val dialogAlpha = (0.95f + tint * 0.05f).coerceIn(0.95f, 0.99f)
-    val bottomAlpha = (0.95f + tint * 0.05f).coerceIn(0.95f, 0.99f)
+    val bottomAlpha = (0.18f + tint * 0.80f).coerceIn(0.14f, 0.78f)
     val borderAlpha = (0.18f + rim * 0.54f).coerceIn(0.14f, 0.78f)
 
     val cardBase = if (base.isDark) Color(0xFF0E1729) else Color(0xFFFFFFFF)

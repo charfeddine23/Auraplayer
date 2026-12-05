@@ -191,8 +191,7 @@ fun MyApplicationTheme(
 
     val rawAuraPalette = auraPaletteFor(storeTheme, isDark)
     val baseAuraPalette = rawAuraPalette.copy(
-        dialogBg = if (rawAuraPalette.dialogBg.alpha < 0.95f) rawAuraPalette.dialogBg.copy(alpha = 0.95f) else rawAuraPalette.dialogBg,
-        bottomBarBg = if (rawAuraPalette.bottomBarBg.alpha < 0.95f) rawAuraPalette.bottomBarBg.copy(alpha = 0.95f) else rawAuraPalette.bottomBarBg
+        dialogBg = if (rawAuraPalette.dialogBg.alpha < 0.95f) rawAuraPalette.dialogBg.copy(alpha = 0.95f) else rawAuraPalette.dialogBg
     )
     val auraPalette = applyLiquidGlassToPalette(baseAuraPalette, liquidGlassConfig)
     val baseScheme = if (storeTheme == StoreTheme.DEFAULT) {

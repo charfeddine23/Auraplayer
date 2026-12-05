@@ -5,7 +5,10 @@ import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -17,27 +20,38 @@ class VideoFrameScrubberCache(
     private val cache = object : LruCache<Long, Bitmap>(maxFrames) {
         override fun sizeOf(key: Long, value: Bitmap): Int = 1
     }
+    private val cacheLock = Any()
     private val retrieverLock = Mutex()
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var retriever: MediaMetadataRetriever? = null
     private var activeUri: String? = null
+    @Volatile
+    private var isReleased: Boolean = false
 
     suspend fun getFrameForTimestamp(uriString: String?, positionMs: Long): Bitmap? {
-        if (uriString.isNullOrBlank() || positionMs < 0L) return null
+        if (isReleased || uriString.isNullOrBlank() || positionMs < 0L) return null
         val bucketMs = (positionMs / 2000L) * 2000L
 
-        if (activeUri == uriString) {
-            cache.get(bucketMs)?.takeIf { !it.isRecycled }?.let { return it }
+        synchronized(cacheLock) {
+            if (!isReleased && activeUri == uriString) {
+                cache.get(bucketMs)?.takeIf { !it.isRecycled }?.let { return it }
+            }
         }
 
         return withContext(Dispatchers.IO) {
             retrieverLock.withLock {
-                if (activeUri != uriString) {
-                    releaseRetrieverLocked()
-                    cache.evictAll()
-                    activeUri = uriString
+                if (isReleased) return@withLock null
+                synchronized(cacheLock) {
+                    if (activeUri != uriString) {
+                        cache.evictAll()
+                        activeUri = uriString
+                        releaseRetrieverLocked()
+                    } else {
+                        cache.get(bucketMs)?.takeIf { !it.isRecycled }?.let { return@withLock it }
+                    }
                 }
-                cache.get(bucketMs)?.takeIf { !it.isRecycled }?.let { return@withLock it }
 
+                if (isReleased) return@withLock null
                 val mr = ensureRetrieverLocked(uriString) ?: return@withLock null
                 val raw = runCatching {
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
@@ -60,14 +74,19 @@ class VideoFrameScrubberCache(
                 }.getOrNull()
 
                 if (raw != null && !raw.isRecycled) {
-                    cache.put(bucketMs, raw)
+                    synchronized(cacheLock) {
+                        if (!isReleased && activeUri == uriString) {
+                            cache.put(bucketMs, raw)
+                        }
+                    }
                 }
-                raw
+                if (isReleased) null else raw
             }
         }
     }
 
     private fun ensureRetrieverLocked(uriString: String): MediaMetadataRetriever? {
+        if (isReleased) return null
         retriever?.let { return it }
         return runCatching {
             val instance = MediaMetadataRetriever()
@@ -83,8 +102,15 @@ class VideoFrameScrubberCache(
     }
 
     fun release() {
-        runCatching { retriever?.release() }
-        retriever = null
-        cache.evictAll()
+        isReleased = true
+        synchronized(cacheLock) {
+            activeUri = null
+            cache.evictAll()
+        }
+        cleanupScope.launch {
+            retrieverLock.withLock {
+                releaseRetrieverLocked()
+            }
+        }
     }
 }

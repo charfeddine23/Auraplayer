@@ -579,37 +579,19 @@ fun WatchScreen(
         pinnedFolderNames.contains(prefsRepo.canonicalFolderPinKey(folder.name))
     }
 
-    // Dynamic folders grouped strictly from visible local videos found on the phone, with pinned folders on top
-    val folders by remember {
+    // Unfiltered dynamic folders with deterministic name-based IDs so opening a folder stays stable on edits
+    val allFolders by remember {
         derivedStateOf {
-            val grouped = visibleVideos.groupBy { it.folderName.ifBlank { "Internal Storage" } }.map { (folderName, videos) ->
+            visibleVideos.groupBy { it.folderName.ifBlank { "Internal Storage" } }.map { (folderName, videos) ->
                 val safeFolderName = folderName.ifBlank { "Internal Storage" }
                 VideoFolder(
-                    id = "folder_${safeFolderName.hashCode()}_${videos.size}",
+                    id = "folder_${safeFolderName.lowercase().hashCode()}",
                     name = safeFolderName,
                     count = videos.size,
                     totalSize = calculateTotalFolderSize(videos),
                     videos = videos
                 )
             }.distinctBy { it.id }
-
-            val pinOrder = pinnedFolderNames
-            val pinned = grouped
-                .filter { pinOrder.contains(prefsRepo.canonicalFolderPinKey(it.name)) }
-                .sortedBy { pinOrder.indexOf(prefsRepo.canonicalFolderPinKey(it.name)) }
-            val unpinned = grouped
-                .filterNot { pinOrder.contains(prefsRepo.canonicalFolderPinKey(it.name)) }
-                .sortedByDescending { it.count }
-            pinned + unpinned
-        }
-    }
-
-    LaunchedEffect(folders, watchSettings.autoFetchOnlineFolderCovers) {
-        if (watchSettings.autoFetchOnlineFolderCovers && folders.isNotEmpty()) {
-            watchViewModel.syncFolderCovers(
-                folderNames = folders.map { it.name },
-                isMusicFolder = false
-            )
         }
     }
 
@@ -640,10 +622,85 @@ fun WatchScreen(
         videoProgressByKey.putAll(indexed)
     }
 
+    // Dynamic folders grouped strictly from visible local videos matching active search/filters/sort, with pinned folders on top
+    val folders by remember {
+        derivedStateOf {
+            val filtered = allFolders.mapNotNull { folder ->
+                val folderMatchesQuery = searchQuery.isNotBlank() &&
+                    folder.name.contains(searchQuery, ignoreCase = true)
+                val step1 = if (searchQuery.isBlank() || folderMatchesQuery) {
+                    folder.videos
+                } else {
+                    folder.videos.filter { it.title.contains(searchQuery, ignoreCase = true) }
+                }
+                val step2 = if (watchSettings.hideShortClips) {
+                    step1.filter { video ->
+                        val secs = parseDurationSeconds(video.durationText)
+                        secs == 0L || secs >= 5L
+                    }
+                } else step1
+                val step3 = if (showUnwatchedOnly) {
+                    step2.filter { video ->
+                        val prog = videoProgressByKey[prefsRepo.canonicalVideoKey(video.id, video.uriString)]
+                            ?: videoProgressByKey["raw_id:${video.id}"]
+                        (prog?.progress ?: 0f) < 0.85f
+                    }
+                } else step2
+                val dedupedVideos = step3.distinctBy { it.id }
+                if (dedupedVideos.isEmpty()) null
+                else folder.copy(
+                    count = dedupedVideos.size,
+                    totalSize = calculateTotalFolderSize(dedupedVideos),
+                    videos = dedupedVideos
+                )
+            }
+
+            val pinOrder = pinnedFolderNames
+            val pinned = filtered
+                .filter { pinOrder.contains(prefsRepo.canonicalFolderPinKey(it.name)) }
+                .sortedBy { pinOrder.indexOf(prefsRepo.canonicalFolderPinKey(it.name)) }
+            val unpinnedRaw = filtered
+                .filterNot { pinOrder.contains(prefsRepo.canonicalFolderPinKey(it.name)) }
+            val ascending = watchSettings.sortDirection == WatchSortDirection.ASCENDING
+            val unpinned = when (watchSettings.sortBy) {
+                WatchSortBy.DEFAULT -> if (ascending) {
+                    unpinnedRaw.sortedBy { it.count }
+                } else {
+                    unpinnedRaw.sortedByDescending { it.count }
+                }
+                WatchSortBy.NAME -> if (ascending) {
+                    unpinnedRaw.sortedBy { it.name.lowercase() }
+                } else {
+                    unpinnedRaw.sortedByDescending { it.name.lowercase() }
+                }
+                WatchSortBy.DURATION -> if (ascending) {
+                    unpinnedRaw.sortedBy { f -> f.videos.sumOf { parseDurationSeconds(it.durationText) } }
+                } else {
+                    unpinnedRaw.sortedByDescending { f -> f.videos.sumOf { parseDurationSeconds(it.durationText) } }
+                }
+                WatchSortBy.SIZE -> if (ascending) {
+                    unpinnedRaw.sortedBy { f -> f.videos.sumOf { parseSizeBytes(it.sizeText) } }
+                } else {
+                    unpinnedRaw.sortedByDescending { f -> f.videos.sumOf { parseSizeBytes(it.sizeText) } }
+                }
+            }
+            pinned + unpinned
+        }
+    }
+
+    LaunchedEffect(folders, watchSettings.autoFetchOnlineFolderCovers) {
+        if (watchSettings.autoFetchOnlineFolderCovers && folders.isNotEmpty()) {
+            watchViewModel.syncFolderCovers(
+                folderNames = folders.map { it.name },
+                isMusicFolder = false
+            )
+        }
+    }
+
     val filteredVideos by remember {
         derivedStateOf {
             val baseList = if (activeFolderId != null) {
-                folders.find { it.id == activeFolderId }?.videos ?: visibleVideos
+                allFolders.find { it.id == activeFolderId }?.videos ?: emptyList()
             } else {
                 visibleVideos
             }
@@ -937,8 +994,18 @@ fun WatchScreen(
         onDispose { onBottomBarHiddenChange(false) }
     }
 
-    LaunchedEffect(showWatchSettings, filteredVideos.isEmpty()) {
-        if (filteredVideos.isEmpty()) {
+    val isActiveCollectionEmpty by remember {
+        derivedStateOf {
+            if (selectedCategory == WatchCategory.FOLDERS && activeFolderId == null) {
+                folders.isEmpty()
+            } else {
+                filteredVideos.isEmpty()
+            }
+        }
+    }
+
+    LaunchedEffect(showWatchSettings, isActiveCollectionEmpty) {
+        if (isActiveCollectionEmpty) {
             activeScrollTracker = null
             isBottomBarHidden = false
         } else if (showWatchSettings) {
@@ -1030,7 +1097,7 @@ fun WatchScreen(
                 .clipToBounds()
         ) {
             // 1. Scrollable Content Area at FIXED full height (never remeasures on scroll!)
-            if (!isLoading && filteredVideos.isEmpty()) {
+            if (!isLoading && isActiveCollectionEmpty) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -2081,7 +2148,7 @@ fun WatchScreen(
                         },
                         label = "watch_header_title_transition"
                     ) { folderKey ->
-                        val activeFolder = folderKey?.let { id -> folders.find { it.id == id } }
+                        val activeFolder = folderKey?.let { id -> allFolders.find { it.id == id } }
                         val shownCount = activeFolder?.count ?: visibleVideos.size
                         Column {
                             Text(
@@ -2677,6 +2744,7 @@ fun WatchScreen(
                                 }
                             } else if (selectedVideos.size > 1) {
                                 val allKeys = filteredVideos.map { prefsRepo.canonicalVideoKey(it.id, it.uriString) }.toSet()
+                                val allSelectedVideosPinned = selectedVideos.isNotEmpty() && selectedVideos.all { isVideoPinned(it) }
                                 val batchVideoActions = listOf(
                                     WatchInlineActionItem(
                                         icon = Icons.Default.DoneAll,
@@ -2698,15 +2766,33 @@ fun WatchScreen(
                                     ),
                                     WatchInlineActionItem(
                                         icon = Icons.Default.PushPin,
-                                        label = if (isArabic) "تثبيت" else "Pin",
+                                        label = if (allSelectedVideosPinned) {
+                                            if (isArabic) "إلغاء التثبيت" else "Unpin"
+                                        } else {
+                                            if (isArabic) "تثبيت" else "Pin"
+                                        },
                                         accent = aura.accentGold,
+                                        isHighlighted = allSelectedVideosPinned,
                                         testTag = "video_action_pin_to_top",
                                         onClick = {
                                             selectedVideos.forEach { vid ->
-                                                pinnedVideoKeys = prefsRepo.togglePinnedVideo(vid.id, vid.uriString)
+                                                val currentlyPinned = isVideoPinned(vid)
+                                                if (allSelectedVideosPinned) {
+                                                    if (currentlyPinned) {
+                                                        pinnedVideoKeys = prefsRepo.removePinnedVideo(vid.id, vid.uriString)
+                                                    }
+                                                } else {
+                                                    if (!currentlyPinned) {
+                                                        pinnedVideoKeys = prefsRepo.togglePinnedVideo(vid.id, vid.uriString)
+                                                    }
+                                                }
                                             }
                                             selectedVideoKeys = emptySet()
-                                            mediaOpFeedback = if (isArabic) "تم تحديث التثبيت" else "Updated pin status"
+                                            mediaOpFeedback = if (allSelectedVideosPinned) {
+                                                if (isArabic) "تم إلغاء تثبيت الفيديوهات المحددة" else "Unpinned selected videos"
+                                            } else {
+                                                if (isArabic) "تم تثبيت الفيديوهات المحددة في الأعلى" else "Pinned selected videos to top"
+                                            }
                                         }
                                     ),
                                     WatchInlineActionItem(
@@ -2875,6 +2961,7 @@ fun WatchScreen(
                             } else if (selectedFolders.size > 1) {
                                 val allFolderNames = folders.map { it.name }.toSet()
                                 val combinedVideos = selectedFolders.flatMap { it.videos }
+                                val allSelectedFoldersPinned = selectedFolders.isNotEmpty() && selectedFolders.all { isFolderPinned(it) }
                                 val batchFolderActions = listOf(
                                     WatchInlineActionItem(
                                         icon = Icons.Default.DoneAll,
@@ -2896,14 +2983,33 @@ fun WatchScreen(
                                     ),
                                     WatchInlineActionItem(
                                         icon = Icons.Default.PushPin,
-                                        label = if (isArabic) "تثبيت" else "Pin",
+                                        label = if (allSelectedFoldersPinned) {
+                                            if (isArabic) "إلغاء التثبيت" else "Unpin"
+                                        } else {
+                                            if (isArabic) "تثبيت" else "Pin"
+                                        },
                                         accent = aura.accentGold,
+                                        isHighlighted = allSelectedFoldersPinned,
                                         testTag = "folder_action_pin_to_top",
                                         onClick = {
                                             selectedFolders.forEach { folder ->
-                                                pinnedFolderNames = prefsRepo.togglePinnedFolder(folder.name)
+                                                val currentlyPinned = isFolderPinned(folder)
+                                                if (allSelectedFoldersPinned) {
+                                                    if (currentlyPinned) {
+                                                        pinnedFolderNames = prefsRepo.removePinnedFolder(folder.name)
+                                                    }
+                                                } else {
+                                                    if (!currentlyPinned) {
+                                                        pinnedFolderNames = prefsRepo.togglePinnedFolder(folder.name)
+                                                    }
+                                                }
                                             }
                                             selectedFolderNames = emptySet()
+                                            mediaOpFeedback = if (allSelectedFoldersPinned) {
+                                                if (isArabic) "تم إلغاء تثبيت المجلدات المحددة" else "Unpinned selected folders"
+                                            } else {
+                                                if (isArabic) "تم تثبيت المجلدات المحددة في الأعلى" else "Pinned selected folders to top"
+                                            }
                                         }
                                     ),
                                     WatchInlineActionItem(

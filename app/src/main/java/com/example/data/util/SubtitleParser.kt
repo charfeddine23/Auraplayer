@@ -4,9 +4,10 @@ import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.BufferedReader
 import java.io.InputStream
-import java.io.InputStreamReader
+import java.nio.ByteBuffer
+import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
 
 data class SubtitleCue(
     val startMs: Long,
@@ -28,8 +29,9 @@ object SubtitleParser {
         }
 
     fun parseStream(inputStream: InputStream, fileNameHint: String = ""): List<SubtitleCue> {
-        val rawText = BufferedReader(InputStreamReader(inputStream, Charsets.UTF_8)).use { it.readText() }
-        val cleanText = rawText.removePrefix("\uFEFF")
+        val rawBytes = inputStream.readBytes()
+        if (rawBytes.isEmpty()) return emptyList()
+        val cleanText = decodeSubtitleBytes(rawBytes).removePrefix("\uFEFF")
         val lowerName = fileNameHint.lowercase()
         return when {
             lowerName.endsWith(".ass") || lowerName.endsWith(".ssa") || cleanText.contains("[Events]") ->
@@ -41,20 +43,74 @@ object SubtitleParser {
         }
     }
 
+    private fun decodeSubtitleBytes(bytes: ByteArray): String {
+        if (bytes.size >= 3 &&
+            bytes[0] == 0xEF.toByte() &&
+            bytes[1] == 0xBB.toByte() &&
+            bytes[2] == 0xBF.toByte()
+        ) {
+            return String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
+        }
+        if (bytes.size >= 2) {
+            if (bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) {
+                return String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+            }
+            if (bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) {
+                return String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
+            }
+        }
+        val utf8Strict = runCatching {
+            val decoder = Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+            decoder.decode(ByteBuffer.wrap(bytes)).toString()
+        }.getOrNull()
+        if (utf8Strict != null) return utf8Strict
+
+        val cp1256 = runCatching { Charset.forName("windows-1256") }.getOrNull()
+        if (cp1256 != null) {
+            return String(bytes, cp1256)
+        }
+        return String(bytes, Charsets.ISO_8859_1)
+    }
+
     fun findActiveCue(cues: List<SubtitleCue>, positionMs: Long): SubtitleCue? {
         if (cues.isEmpty()) return null
         var low = 0
         var high = cues.lastIndex
+        var upperIdx = -1
         while (low <= high) {
             val mid = (low + high) ushr 1
-            val cue = cues[mid]
-            when {
-                positionMs < cue.startMs -> high = mid - 1
-                positionMs > cue.endMs -> low = mid + 1
-                else -> return cue
+            if (cues[mid].startMs <= positionMs) {
+                upperIdx = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
             }
         }
-        return null
+        if (upperIdx < 0) return null
+
+        val activeCues = ArrayList<SubtitleCue>(2)
+        val scanLimit = (upperIdx - 64).coerceAtLeast(0)
+        for (i in upperIdx downTo scanLimit) {
+            val cue = cues[i]
+            if (positionMs in cue.startMs..cue.endMs) {
+                activeCues.add(cue)
+            }
+        }
+        if (activeCues.isEmpty()) return null
+        if (activeCues.size == 1) return activeCues[0]
+
+        val ordered = activeCues.asReversed()
+        val combinedText = ordered
+            .map { it.text }
+            .distinct()
+            .joinToString("\n")
+        return SubtitleCue(
+            startMs = ordered.minOf { it.startMs },
+            endMs = ordered.maxOf { it.endMs },
+            text = combinedText
+        )
     }
 
     private fun parseSrtOrVtt(raw: String): List<SubtitleCue> {

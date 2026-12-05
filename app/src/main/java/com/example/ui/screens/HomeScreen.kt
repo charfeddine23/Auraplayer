@@ -111,7 +111,6 @@ fun HomeScreen(
     val isAnyMediaPlaying by streakViewModel.isAnyMediaPlaying.collectAsState()
     var showDailyGoalSheet by remember { mutableStateOf(false) }
 
-    val heroSpotlightTint = if (uiState.streakDays > 0) aura.accentFlame else aura.accentCyan
     val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
 
     Box(
@@ -123,23 +122,11 @@ fun HomeScreen(
         // Active Store Theme Atmospheric Backdrop
         AuraAtmosphericLayer()
 
-        // Cinema-grade vertical spotlight vignette behind the upper Hero stage
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                heroSpotlightTint.copy(alpha = if (aura.isDark) 0.14f else 0.08f),
-                                aura.accentViolet.copy(alpha = if (aura.isDark) 0.06f else 0.03f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.5f, size.height * 0.32f),
-                            radius = size.width * 0.85f
-                        )
-                    )
-                    if (!glassConfig.enabled) {
+        if (!glassConfig.enabled) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawBehind {
                         drawRect(
                             brush = Brush.verticalGradient(
                                 colors = listOf(
@@ -152,8 +139,8 @@ fun HomeScreen(
                             )
                         )
                     }
-                }
-        )
+            )
+        }
 
         // Realistic VSync-locked multi-depth snowfall across the Home screen when frozen (streak == 0)
         HomeSnowfallLayer(

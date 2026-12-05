@@ -143,32 +143,6 @@ fun KeyWorkshopsScreen(
     ) {
         AuraAtmosphericLayer()
 
-        // Atmospheric Molten Gold & Furnace Backdrop Glow
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val activeIntensity = when {
-                activeWorkshopsCount >= 2 -> 1.0f
-                activeWorkshopsCount == 1 -> 0.72f
-                readyWorkshopsCount > 0 -> 0.62f
-                else -> 0.28f
-            }
-            val topGlowColor = when {
-                readyWorkshopsCount > 0 -> Color(0xFF10B981)
-                activeWorkshopsCount > 0 -> Color(0xFFFF7A1A)
-                else -> Color(0xFFFFD700)
-            }
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        topGlowColor.copy(alpha = 0.22f * activeIntensity * furnacePulse),
-                        Color(0xFFFFD700).copy(alpha = 0.11f * activeIntensity),
-                        Color.Transparent
-                    ),
-                    radius = size.width * 0.92f
-                ),
-                center = Offset(size.width * 0.5f, size.height * 0.14f)
-            )
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxSize()

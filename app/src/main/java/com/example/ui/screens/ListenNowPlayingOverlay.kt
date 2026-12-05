@@ -1327,9 +1327,9 @@ internal fun ListenNowPlayingOverlay(
                             val pillShape = RoundedCornerShape(22.dp)
                             Row(
                                 modifier = Modifier
-                                    .height(44.dp)
+                                    .height(48.dp)
                                     .glassContainer(
-                                        defaultRadiusDp = 22f,
+                                        defaultRadiusDp = 24f,
                                         fallbackBg = Color(0xF2141B29),
                                         fallbackBorder = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.16f)),
                                         minOpacity = 0.95f
@@ -2923,7 +2923,7 @@ private fun InlineQueueStage(
                     // Minimalist two-line drag handle ("=") on the right for real reordering
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .pointerInput(listPos, upcomingIndexed.size) {
                                 detectVerticalDragGestures(

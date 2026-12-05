@@ -210,6 +210,9 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
     private var isManualPlayTrackTransition = false
     @Volatile
     private var isCrossfadeAutoTransition = false
+    private var pendingShuffleOverride: Boolean? = null
+    private var pendingShuffleSetAtMs: Long = 0L
+    private var unshuffledPlaylistBackup: List<LocalAudioTrack>? = null
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(playing: Boolean) {
@@ -329,6 +332,19 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            val target = pendingShuffleOverride
+            val withinGrace = target != null && (SystemClock.elapsedRealtime() - pendingShuffleSetAtMs) < 1500L
+            if (withinGrace && shuffleModeEnabled != target) {
+                mediaController?.let { ctrl ->
+                    if (ctrl.isConnected) {
+                        ctrl.shuffleModeEnabled = target!!
+                    }
+                }
+                return
+            }
+            if (shuffleModeEnabled == target) {
+                pendingShuffleOverride = null
+            }
             _isShuffleEnabled.value = shuffleModeEnabled
         }
 
@@ -419,7 +435,15 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
                 _currentDurationMs.value = dur.toFloat()
             }
             MediaPlaybackActivityBus.setAudioPlaying(controller.isPlaying)
-            _isShuffleEnabled.value = controller.shuffleModeEnabled
+            val target = pendingShuffleOverride
+            val withinGrace = target != null && (SystemClock.elapsedRealtime() - pendingShuffleSetAtMs) < 1500L
+            if (withinGrace && controller.shuffleModeEnabled != target) {
+                controller.shuffleModeEnabled = target!!
+                _isShuffleEnabled.value = target
+            } else {
+                pendingShuffleOverride = null
+                _isShuffleEnabled.value = controller.shuffleModeEnabled
+            }
             _repeatMode.value = controller.repeatMode
             if (controller.isPlaying) {
                 startActiveLoopers()
@@ -866,6 +890,8 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
             if (queueMatches) {
                 suppressNextAutoTransitionTelemetry = true
                 isManualPlayTrackTransition = true
+                controller.shuffleModeEnabled = _isShuffleEnabled.value
+                controller.repeatMode = _repeatMode.value
                 if (targetArtBytes != null && index != controller.currentMediaItemIndex) {
                     val uri = resolvePlayableTrackUri(track)
                     controller.replaceMediaItem(index, buildMediaItem(track, uri, targetArtBytes))
@@ -989,19 +1015,93 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
         playTrack(prevIndex, isArabic)
     }
 
-    fun toggleShuffleMode(isArabic: Boolean = false) {
-        val next = !_isShuffleEnabled.value
-        _isShuffleEnabled.value = next
+    fun setShuffleEnabled(
+        enabled: Boolean,
+        isArabic: Boolean = false,
+        showToast: Boolean = true
+    ) {
+        pendingShuffleOverride = enabled
+        pendingShuffleSetAtMs = SystemClock.elapsedRealtime()
+        _isShuffleEnabled.value = enabled
+
         val ctrl = mediaController
         if (ctrl != null && ctrl.isConnected) {
-            ctrl.shuffleModeEnabled = next
-        }
-        showMessage(
-            if (next) {
-                if (isArabic) "تم تفعيل التشغيل العشوائي" else "Shuffle on"
-            } else {
-                if (isArabic) "تم إيقاف التشغيل العشوائي" else "Shuffle off"
+            ctrl.shuffleModeEnabled = enabled
+        } else {
+            scope.launch {
+                val connected = ensureController()
+                if (connected != null && connected.isConnected) {
+                    connected.shuffleModeEnabled = _isShuffleEnabled.value
+                }
             }
+        }
+
+        if (!enabled) {
+            val backup = unshuffledPlaylistBackup
+            unshuffledPlaylistBackup = null
+            if (backup != null && backup.isNotEmpty()) {
+                val activeTrack = getCurrentTrack()
+                val restoredIdx = backup.indexOfFirst { it.id == activeTrack.id }
+                if (restoredIdx >= 0) {
+                    _playlist.value = backup
+                    _currentTrackIndex.value = restoredIdx
+                    val controller = mediaController
+                    if (controller != null && controller.isConnected) {
+                        scope.launch {
+                            val (beforeItems, afterItems) = withContext(Dispatchers.IO) {
+                                val before = backup.take(restoredIdx).map { t ->
+                                    val uri = resolvePlayableTrackUri(t)
+                                    val art = resolveTrackArtworkBytes(t)
+                                    buildMediaItem(t, uri, art)
+                                }
+                                val after = backup.drop(restoredIdx + 1).map { t ->
+                                    val uri = resolvePlayableTrackUri(t)
+                                    val art = resolveTrackArtworkBytes(t)
+                                    buildMediaItem(t, uri, art)
+                                }
+                                before to after
+                            }
+                            if (_isShuffleEnabled.value || !controller.isConnected) return@launch
+                            val currentMediaIdx = controller.currentMediaItemIndex
+                            if (currentMediaIdx in 0 until controller.mediaItemCount &&
+                                controller.getMediaItemAt(currentMediaIdx).mediaId == activeTrack.id
+                            ) {
+                                if (currentMediaIdx + 1 < controller.mediaItemCount) {
+                                    controller.removeMediaItems(currentMediaIdx + 1, controller.mediaItemCount)
+                                }
+                                if (currentMediaIdx > 0) {
+                                    controller.removeMediaItems(0, currentMediaIdx)
+                                }
+                                if (beforeItems.isNotEmpty()) {
+                                    controller.addMediaItems(0, beforeItems)
+                                }
+                                if (afterItems.isNotEmpty()) {
+                                    controller.addMediaItems(afterItems)
+                                }
+                            }
+                            controller.shuffleModeEnabled = false
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showToast) {
+            showMessage(
+                if (enabled) {
+                    if (isArabic) "تم تفعيل التشغيل العشوائي" else "Shuffle on"
+                } else {
+                    if (isArabic) "تم إيقاف التشغيل العشوائي" else "Shuffle off"
+                }
+            )
+        }
+    }
+
+    fun toggleShuffleMode(isArabic: Boolean = false) {
+        setShuffleEnabled(
+            enabled = !_isShuffleEnabled.value,
+            isArabic = isArabic,
+            showToast = true
         )
     }
 
@@ -1184,14 +1284,21 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
         val remaining = others.filterNot { it.id in relatedIds }.shuffled()
         val mixedQueue = listOf(seedTrack) + related + remaining
 
+        if (unshuffledPlaylistBackup == null) {
+            unshuffledPlaylistBackup = list
+        }
         val currentTrack = list.getOrNull(_currentTrackIndex.value)
         val keepCurrentPlaying = currentTrack?.id == seedTrack.id
         _playlist.value = mixedQueue
         _currentTrackIndex.value = 0
+        pendingShuffleOverride = true
+        pendingShuffleSetAtMs = SystemClock.elapsedRealtime()
+        _isShuffleEnabled.value = true
 
         if (keepCurrentPlaying) {
             val controller = mediaController
             if (controller != null && controller.isConnected) {
+                controller.shuffleModeEnabled = true
                 scope.launch {
                     val currentMediaIdx = controller.currentMediaItemIndex
                     if (currentMediaIdx in 0 until controller.mediaItemCount) {
@@ -1232,6 +1339,8 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
             return
         }
 
+        val removedId = list[index].id
+        unshuffledPlaylistBackup = unshuffledPlaylistBackup?.filterNot { it.id == removedId }
         val mutable = list.toMutableList()
         mutable.removeAt(index)
         val newCurrentIdx = if (index < currentIdx) (currentIdx - 1).coerceAtLeast(0) else currentIdx
@@ -1247,6 +1356,7 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
     fun moveQueueItem(fromIndex: Int, toIndex: Int) {
         val list = _playlist.value
         if (fromIndex !in list.indices || toIndex !in list.indices || fromIndex == toIndex) return
+        unshuffledPlaylistBackup = null
         val currentIdx = _currentTrackIndex.value
         val currentId = list.getOrNull(currentIdx)?.id
         val mutable = list.toMutableList()
@@ -1272,6 +1382,8 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
         if (indices.isEmpty() || list.size <= 1) return
         val currentIdx = _currentTrackIndex.value
         val currentTrackId = list.getOrNull(currentIdx)?.id
+        val removedIds = list.filterIndexed { idx, _ -> idx in indices && idx != currentIdx }.map { it.id }.toSet()
+        unshuffledPlaylistBackup = unshuffledPlaylistBackup?.filterNot { it.id in removedIds }
         val filtered = list.filterIndexed { idx, _ -> idx !in indices || idx == currentIdx }
         if (filtered.size == list.size) return
         _playlist.value = filtered

@@ -158,45 +158,6 @@ fun FlameShieldLabsScreen(
     ) {
         AuraAtmosphericLayer()
 
-        // Imperial Obsidian & Molten Thermal Backdrop Aura when labs are working
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val activeIntensity = when {
-                activeLabsCount >= 2 -> 1.0f
-                activeLabsCount == 1 -> 0.72f
-                readyLabsCount > 0 -> 0.62f
-                else -> 0.25f
-            }
-            val topGlowColor = when {
-                activeLabsCount > 0 -> Color(0xFFFF4D00)
-                readyLabsCount > 0 -> Color(0xFF10B981)
-                else -> Color(0xFFFF7A1A)
-            }
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        topGlowColor.copy(alpha = 0.24f * activeIntensity * ambientPulse),
-                        Color(0xFFFFD700).copy(alpha = 0.11f * activeIntensity),
-                        Color.Transparent
-                    ),
-                    radius = size.width * 0.92f
-                ),
-                center = Offset(size.width * 0.5f, size.height * 0.14f)
-            )
-            if (activeLabsCount > 0) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFFFF6D00).copy(alpha = 0.14f * activeIntensity * ambientPulse),
-                            Color(0xFFD50000).copy(alpha = 0.08f * activeIntensity),
-                            Color.Transparent
-                        ),
-                        radius = size.width * 0.85f
-                    ),
-                    center = Offset(size.width * 0.5f, size.height * 0.65f)
-                )
-            }
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxSize()

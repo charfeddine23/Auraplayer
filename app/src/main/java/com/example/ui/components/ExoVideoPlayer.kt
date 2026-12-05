@@ -440,19 +440,33 @@ fun ExoVideoPlayer(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     // External SRT/VTT/ASS Subtitle & Live Frame Scrubber State
-    var externalSubtitleCues by remember(mediaItem.id) { mutableStateOf<List<SubtitleCue>>(emptyList()) }
-    var externalSubtitleFileName by remember(mediaItem.id) { mutableStateOf<String?>(null) }
+    var externalSubtitleCues by remember(mediaItem.id, mediaItem.uriString) { mutableStateOf<List<SubtitleCue>>(emptyList()) }
+    var externalSubtitleFileName by remember(mediaItem.id, mediaItem.uriString) { mutableStateOf<String?>(null) }
+    var subtitleLoadError by remember(mediaItem.id, mediaItem.uriString) { mutableStateOf<String?>(null) }
     val externalSubtitlePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
             scope.launch {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
                 val (fileName, cues) = SubtitleParser.loadFromUri(context, uri)
                 if (cues.isNotEmpty()) {
+                    subtitleLoadError = null
                     externalSubtitleCues = cues
                     externalSubtitleFileName = fileName
                     uiState = uiState.copy(selectedSubtitle = "External: $fileName")
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                } else {
+                    subtitleLoadError = if (isRtlLayout) {
+                        "تعذر قراءة ملف الترجمة أو أنه فارغ ($fileName)"
+                    } else {
+                        "Could not parse subtitle file or no cues found ($fileName)"
+                    }
                 }
             }
         }
@@ -615,7 +629,7 @@ fun ExoVideoPlayer(
     val bookmarks = remember(videoBookmarks) { videoBookmarks.map { it.timestampMs } }
     var isAutoCropBlackBars by remember { mutableStateOf(persistentConfig.isAutoCropBlackBars) }
     var audioBoostMultiplier by remember { mutableFloatStateOf(persistentConfig.audioBoostMultiplier) }
-    var subtitleDelayOffsetMs by remember { mutableLongStateOf(persistentConfig.subtitleDelayOffsetMs.coerceIn(0L, 5000L)) }
+    var subtitleDelayOffsetMs by remember { mutableLongStateOf(persistentConfig.subtitleDelayOffsetMs.coerceIn(-5000L, 5000L)) }
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
 
     fun takeFrameSnapshot() {
@@ -840,16 +854,18 @@ fun ExoVideoPlayer(
             it.name == persistentConfig.resizeModeName
         } ?: VideoResizeMode.FIT
         val restoredSpeed = persistentConfig.playbackSpeed.coerceIn(0.5f, 2.0f)
+        val keepExternalSubtitle = externalSubtitleCues.isNotEmpty() &&
+            uiState.selectedSubtitle.startsWith("External:")
         uiState = uiState.copy(
             isAmbientGlowEnabled = persistentConfig.isAmbientGlowEnabled,
             playbackSpeed = restoredSpeed,
             resizeMode = restoredResizeMode,
             selectedAudioTrack = persistentConfig.selectedAudioTrack,
-            selectedSubtitle = persistentConfig.selectedSubtitle
+            selectedSubtitle = if (keepExternalSubtitle) uiState.selectedSubtitle else persistentConfig.selectedSubtitle
         )
         isAutoCropBlackBars = persistentConfig.isAutoCropBlackBars
         audioBoostMultiplier = persistentConfig.audioBoostMultiplier.coerceIn(1.0f, 2.0f)
-        subtitleDelayOffsetMs = persistentConfig.subtitleDelayOffsetMs.coerceIn(0L, 5000L)
+        subtitleDelayOffsetMs = persistentConfig.subtitleDelayOffsetMs.coerceIn(-5000L, 5000L)
         isLeftToolbarCollapsed = persistentConfig.isToolbarCollapsed
         if (!toolbarCollapseProgress.isRunning) {
             toolbarCollapseProgress.snapTo(if (persistentConfig.isToolbarCollapsed) 1f else 0f)
@@ -1001,11 +1017,11 @@ fun ExoVideoPlayer(
             }
 
             override fun onCues(cueGroup: CueGroup) {
-                val delayMs = subtitleDelayOffsetMs.coerceIn(0L, 5000L)
+                val delayMs = subtitleDelayOffsetMs.coerceIn(-5000L, 5000L)
                 val subtitleView = playerViewRef?.subtitleView ?: return
+                delayedCueJob?.cancel()
                 if (delayMs > 0L) {
                     subtitleView.setCues(emptyList())
-                    delayedCueJob?.cancel()
                     delayedCueJob = scope.launch {
                         delay(delayMs)
                         playerViewRef?.subtitleView?.setCues(cueGroup.cues)
@@ -2923,7 +2939,7 @@ fun ExoVideoPlayer(
                                                             switchMediaInPlaylist(nextInPlaylist)
                                                         },
                                                         modifier = Modifier
-                                                            .size(40.dp)
+                                                            .size(48.dp)
                                                             .testTag("video_player_next_button")
                                                     ) {
                                                         Icon(
@@ -2997,7 +3013,7 @@ fun ExoVideoPlayer(
                                                     showAudioSubtitleSheet = true
                                                 },
                                                 modifier = Modifier
-                                                    .size(44.dp)
+                                                    .size(48.dp)
                                                     .testTag("audio_subtitles_button")
                                             ) {
                                                 Icon(
@@ -3016,7 +3032,7 @@ fun ExoVideoPlayer(
                                                         latestOnEnterMiniPip()
                                                     },
                                                     modifier = Modifier
-                                                        .size(44.dp)
+                                                        .size(48.dp)
                                                         .testTag("pip_trigger_button")
                                                 ) {
                                                     Icon(
@@ -4230,7 +4246,7 @@ fun ExoVideoPlayer(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .defaultMinSize(minHeight = 44.dp)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .glassContainer(
                                     defaultRadiusDp = 12f,
                                     fallbackBg = Color(0x2600FFCC),
@@ -4276,10 +4292,12 @@ fun ExoVideoPlayer(
                                 onClick = {
                                     externalSubtitleCues = emptyList()
                                     externalSubtitleFileName = null
+                                    subtitleLoadError = null
                                     uiState = uiState.copy(selectedSubtitle = "Off")
+                                    playerAmbientViewModel.setSelectedSubtitle("Off")
                                 },
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(48.dp)
                                     .testTag("clear_external_subtitle_button")
                             ) {
                                 Icon(
@@ -4289,6 +4307,17 @@ fun ExoVideoPlayer(
                                 )
                             }
                         }
+                    }
+
+                    subtitleLoadError?.let { err ->
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = Color(0xFFFF8A8E),
+                                fontSize = 11.5.sp
+                            )
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
@@ -4308,11 +4337,15 @@ fun ExoVideoPlayer(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         listOf(-500L, -100L, 0L, 100L, 500L).forEach { delta ->
-                            val isEnabled = delta > 0L || subtitleDelayOffsetMs > 0L
+                            val isEnabled = when {
+                                delta < 0L -> subtitleDelayOffsetMs > -5000L
+                                delta > 0L -> subtitleDelayOffsetMs < 5000L
+                                else -> subtitleDelayOffsetMs != 0L
+                            }
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .defaultMinSize(minHeight = 40.dp)
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .graphicsLayer { alpha = if (isEnabled) 1f else 0.38f }
                                     .glassContainer(
                                         defaultRadiusDp = 8f,
@@ -4323,7 +4356,7 @@ fun ExoVideoPlayer(
                                     )
                                     .clickable(enabled = isEnabled) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        val nextOffset = if (delta == 0L) 0L else (subtitleDelayOffsetMs + delta).coerceIn(0L, 5000L)
+                                        val nextOffset = if (delta == 0L) 0L else (subtitleDelayOffsetMs + delta).coerceIn(-5000L, 5000L)
                                         subtitleDelayOffsetMs = nextOffset
                                         playerAmbientViewModel.setSubtitleDelayOffsetMs(nextOffset)
                                     },
@@ -4398,7 +4431,7 @@ fun ExoVideoPlayer(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             listOf(
                                 0xFFFFFFFFL to "White",
                                 0xFFFFD54FL to "Gold",
@@ -4407,20 +4440,27 @@ fun ExoVideoPlayer(
                                 val selected = subtitleStyle.textColorHex == hex
                                 Box(
                                     modifier = Modifier
-                                        .size(34.dp)
+                                        .size(48.dp)
                                         .clip(CircleShape)
-                                        .background(Color(hex))
-                                        .border(
-                                            width = if (selected) 2.5.dp else 1.dp,
-                                            color = if (selected) NeonCyan else Color.White.copy(alpha = 0.3f),
-                                            shape = CircleShape
-                                        )
                                         .clickable {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             playerAmbientViewModel.setSubtitleColorHex(hex)
                                         }
-                                        .testTag("subtitle_color_$label")
-                                )
+                                        .testTag("subtitle_color_$label"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(hex))
+                                            .border(
+                                                width = if (selected) 2.5.dp else 1.dp,
+                                                color = if (selected) NeonCyan else Color.White.copy(alpha = 0.3f),
+                                                shape = CircleShape
+                                            )
+                                    )
+                                }
                             }
                         }
 

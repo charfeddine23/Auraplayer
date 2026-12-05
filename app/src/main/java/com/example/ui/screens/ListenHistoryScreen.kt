@@ -123,6 +123,7 @@ internal fun ListenHistoryScreen(
     favoriteIds: Set<String>,
     onBack: () -> Unit,
     onPlayTrack: (LocalAudioTrack) -> Unit,
+    onPlaySequential: (List<LocalAudioTrack>) -> Unit = { list -> list.firstOrNull()?.let(onPlayTrack) },
     onShufflePlay: (List<LocalAudioTrack>) -> Unit,
     onToggleDownload: (LocalAudioTrack) -> Unit,
     onToggleBatchDownload: (List<LocalAudioTrack>, Boolean) -> Unit,
@@ -380,7 +381,7 @@ internal fun ListenHistoryScreen(
                             .clip(RoundedCornerShape(14.dp))
                             .clickable(enabled = filteredSortedTracks.isNotEmpty()) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                filteredSortedTracks.firstOrNull()?.let { onPlayTrack(it) }
+                                onPlaySequential(filteredSortedTracks)
                             }
                             .testTag("history_play_button"),
                         verticalAlignment = Alignment.CenterVertically,

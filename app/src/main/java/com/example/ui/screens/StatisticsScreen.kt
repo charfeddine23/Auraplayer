@@ -96,19 +96,6 @@ fun StatisticsScreen(
         if (glassConfig.enabled) {
             AuraAtmosphericLayer()
         }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            listOf(aura.accentCyan.copy(alpha = 0.12f), aura.accentViolet.copy(alpha = 0.08f), Color.Transparent),
-                            radius = size.width * 0.95f
-                        ),
-                        center = Offset(size.width * 0.5f, size.height * 0.16f)
-                    )
-                }
-        )
 
         Column(
             modifier = Modifier

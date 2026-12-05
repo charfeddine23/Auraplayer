@@ -231,20 +231,6 @@ fun EditProfileScreen(
             .testTag("edit_profile_screen")
     ) {
         AuraAtmosphericLayer()
-        // Ambient glass background glow
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            listOf(aura.accentCyan.copy(alpha = 0.12f), aura.accentViolet.copy(alpha = 0.06f), Color.Transparent),
-                            radius = size.width * 0.9f
-                        ),
-                        center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.15f)
-                    )
-                }
-        )
 
         Column(
             modifier = Modifier

@@ -1146,132 +1146,30 @@ fun AuraAtmosphericLayer(
         val w = size.width
         val h = size.height
 
-        if (glassConfig.enabled) {
-            val glowBoost = 0.75f + glassConfig.accentGlow * 0.55f
-            val dispBoost = glassConfig.dispersion
-            drawCircle(
-                brush = Brush.radialGradient(
+        if (glassConfig.enabled || aura.isNeumorphic) {
+            drawRect(
+                brush = Brush.verticalGradient(
                     colors = listOf(
-                        aura.accentCyan.copy(alpha = (0.34f * glowBoost).coerceIn(0.18f, 0.58f)),
-                        aura.accentViolet.copy(alpha = (0.20f * glowBoost).coerceIn(0.10f, 0.36f)),
-                        Color.Transparent
-                    ),
-                    radius = w * 0.96f
-                ),
-                center = Offset(w * 0.16f, h * 0.12f)
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        aura.accentViolet.copy(alpha = (0.32f * glowBoost).coerceIn(0.16f, 0.54f)),
-                        Color(0xFFFB7185).copy(alpha = (0.14f + dispBoost * 0.65f).coerceIn(0.10f, 0.36f)),
-                        Color.Transparent
-                    ),
-                    radius = w * 0.90f
-                ),
-                center = Offset(w * 0.88f, h * 0.46f)
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        aura.accentEmerald.copy(alpha = (0.26f * glowBoost).coerceIn(0.12f, 0.46f)),
-                        aura.accentFlame.copy(alpha = (0.14f + dispBoost * 0.45f).coerceIn(0.08f, 0.32f)),
-                        Color.Transparent
-                    ),
-                    radius = w * 0.84f
-                ),
-                center = Offset(w * 0.28f, h * 0.86f)
+                        aura.background,
+                        aura.backgroundAlt
+                    )
+                )
             )
             return@Canvas
         }
 
-        if (aura.isNeumorphic) {
-            // Soft sculpted top highlight & bottom subtle depth for Soft UI Neumorphism
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        aura.ambientPrimary.copy(alpha = 0.72f),
-                        Color.Transparent
-                    ),
-                    radius = w * 0.9f
-                ),
-                center = Offset(w * 0.15f, h * 0.08f)
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    aura.background,
+                    aura.backgroundAlt
+                )
             )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        aura.ambientSecondary.copy(alpha = 0.38f),
-                        Color.Transparent
-                    ),
-                    radius = w * 0.95f
-                ),
-                center = Offset(w * 0.88f, h * 0.88f)
-            )
-            return@Canvas
-        }
-
-        val primaryAlpha = when {
-            aura.isGlassStyle && aura.isDark -> 0.28f
-            aura.isGlassStyle -> 0.22f
-            aura.isDark -> 0.18f
-            else -> 0.12f
-        }
-        val secondaryAlpha = when {
-            aura.isGlassStyle && aura.isDark -> 0.24f
-            aura.isGlassStyle -> 0.18f
-            aura.isDark -> 0.14f
-            else -> 0.09f
-        }
-
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    aura.ambientPrimary.copy(alpha = primaryAlpha),
-                    aura.ambientSecondary.copy(alpha = secondaryAlpha * 0.6f),
-                    Color.Transparent
-                ),
-                radius = w * 0.92f
-            ),
-            center = Offset(w * 0.22f, h * 0.14f)
-        )
-
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    aura.ambientSecondary.copy(alpha = secondaryAlpha),
-                    aura.ambientTertiary.copy(alpha = secondaryAlpha * 0.5f),
-                    Color.Transparent
-                ),
-                radius = w * 0.85f
-            ),
-            center = Offset(w * 0.85f, h * 0.55f)
-        )
-
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    aura.ambientTertiary.copy(alpha = secondaryAlpha * 0.85f),
-                    Color.Transparent
-                ),
-                radius = w * 0.78f
-            ),
-            center = Offset(w * 0.35f, h * 0.92f)
         )
 
         if (aura.hasGridBackdrop) {
             if (aura.storeTheme == StoreTheme.SYNTHWAVE) {
                 val horizonY = h * 0.74f
-                drawCircle(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            aura.accentGold.copy(alpha = if (aura.isDark) 0.20f else 0.12f),
-                            aura.accentViolet.copy(alpha = if (aura.isDark) 0.14f else 0.08f),
-                            Color.Transparent
-                        )
-                    ),
-                    radius = w * 0.34f,
-                    center = Offset(w * 0.5f, horizonY - w * 0.06f)
-                )
                 val gridColor = aura.accentCyan.copy(alpha = if (aura.isDark) 0.16f else 0.12f)
                 drawLine(
                     color = aura.accentViolet.copy(alpha = if (aura.isDark) 0.28f else 0.18f),

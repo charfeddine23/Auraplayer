@@ -90,23 +90,6 @@ fun ShieldFarmingScreen(
             .testTag("shield_farming_screen")
     ) {
         AuraAtmosphericLayer()
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            listOf(
-                                aura.accentCyan.copy(alpha = 0.14f),
-                                aura.accentFlame.copy(alpha = 0.08f),
-                                Color.Transparent
-                            ),
-                            radius = size.width * 0.95f
-                        ),
-                        center = Offset(size.width * 0.5f, size.height * 0.16f)
-                    )
-                }
-        )
 
         Column(
             modifier = Modifier

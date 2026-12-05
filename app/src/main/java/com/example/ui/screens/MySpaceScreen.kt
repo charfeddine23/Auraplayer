@@ -190,19 +190,6 @@ fun MySpaceScreen(
         modifier = modifier
             .fillMaxSize()
             .background(aura.background)
-            .drawBehind {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            aura.ambientPrimary.copy(alpha = if (aura.isDark) 0.24f else 0.14f),
-                            aura.ambientSecondary.copy(alpha = if (aura.isDark) 0.12f else 0.06f),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.42f, size.height * 0.10f),
-                        radius = size.width * 0.92f
-                    )
-                )
-            }
             .testTag("my_space_screen")
     ) {
         AuraAtmosphericLayer()

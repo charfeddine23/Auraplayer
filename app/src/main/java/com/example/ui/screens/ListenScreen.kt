@@ -458,8 +458,15 @@ fun ListenScreen(
                 onPlayTrack = { track ->
                     handleTrackTap(track)
                 },
+                onPlaySequential = { candidateTracks ->
+                    if (candidateTracks.isNotEmpty()) {
+                        playbackManager.setShuffleEnabled(false, isArabic = isArabic, showToast = false)
+                        playTrackObject(candidateTracks.first())
+                    }
+                },
                 onShufflePlay = { candidateTracks ->
                     if (candidateTracks.isNotEmpty()) {
+                        playbackManager.setShuffleEnabled(true, isArabic = isArabic, showToast = true)
                         val picked = candidateTracks.random()
                         playTrackObject(picked)
                     }
@@ -510,8 +517,15 @@ fun ListenScreen(
                 onPlayTrack = { track ->
                     handleTrackTap(track)
                 },
+                onPlaySequential = { candidateTracks ->
+                    if (candidateTracks.isNotEmpty()) {
+                        playbackManager.setShuffleEnabled(false, isArabic = isArabic, showToast = false)
+                        playTrackObject(candidateTracks.first())
+                    }
+                },
                 onShufflePlay = { candidateTracks ->
                     if (candidateTracks.isNotEmpty()) {
+                        playbackManager.setShuffleEnabled(true, isArabic = isArabic, showToast = true)
                         val picked = candidateTracks.random()
                         playTrackObject(picked)
                     }

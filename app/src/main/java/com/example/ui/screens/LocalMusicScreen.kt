@@ -131,6 +131,7 @@ internal fun LocalMusicScreen(
     favoriteIds: Set<String>,
     onBack: () -> Unit,
     onPlayTrack: (LocalAudioTrack) -> Unit,
+    onPlaySequential: (List<LocalAudioTrack>) -> Unit = { list -> list.firstOrNull()?.let(onPlayTrack) },
     onShufflePlay: (List<LocalAudioTrack>) -> Unit,
     onOpenProfileStudio: () -> Unit,
     onScanDeviceMusic: () -> Unit,
@@ -452,7 +453,7 @@ internal fun LocalMusicScreen(
                             )
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                filteredSortedTracks.firstOrNull()?.let { onPlayTrack(it) }
+                                onPlaySequential(filteredSortedTracks)
                             }
                             .testTag("local_music_play_button")
                     ) {

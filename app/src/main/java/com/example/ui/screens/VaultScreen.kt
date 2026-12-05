@@ -1,7 +1,10 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -186,24 +189,61 @@ fun VaultScreen(
     fun hideUrisToVault(uris: List<Uri>) {
         if (uris.isEmpty()) return
         scope.launch {
-            val keysToHide = withContext(Dispatchers.IO) {
-                uris.mapNotNull { uri ->
+            val (keysToHide, newlyParsed) = withContext(Dispatchers.IO) {
+                val scannedSnapshot = if (LocalMediaScanner.hasStorageOrVideoPermission(context)) {
+                    LocalMediaScanner.scanDeviceVideos(context)
+                } else {
+                    allDeviceVideos
+                }
+                val keys = ArrayList<String>(uris.size * 2)
+                val parsedItems = ArrayList<LocalDeviceVideo>(uris.size)
+
+                uris.forEach { uri ->
                     runCatching {
-                        val parsed = LocalMediaScanner.parseUriToLocalVideo(context, uri)
-                        prefsRepo.canonicalVideoKey(parsed.id, parsed.uriString)
+                        context.contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                    }
+                    val resolvedMediaUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        runCatching { MediaStore.getMediaUri(context, uri) }.getOrNull()
+                    } else null
+                    val parsed = runCatching {
+                        LocalMediaScanner.parseUriToLocalVideo(context, resolvedMediaUri ?: uri)
                     }.getOrNull()
+
+                    val matchedDeviceVideo = scannedSnapshot.firstOrNull { candidate ->
+                        (resolvedMediaUri != null && candidate.uriString == resolvedMediaUri.toString()) ||
+                            (parsed != null &&
+                                candidate.title.equals(parsed.title, ignoreCase = true) &&
+                                (parsed.sizeText == "Local File" || candidate.sizeText == parsed.sizeText) &&
+                                (parsed.durationMs <= 0L || kotlin.math.abs(candidate.durationMs - parsed.durationMs) < 1500L))
+                    }
+
+                    if (matchedDeviceVideo != null) {
+                        keys.add(prefsRepo.canonicalVideoKey(matchedDeviceVideo.id, matchedDeviceVideo.uriString))
+                        keys.add(matchedDeviceVideo.id)
+                        parsedItems.add(matchedDeviceVideo)
+                    } else if (parsed != null) {
+                        keys.add(prefsRepo.canonicalVideoKey(parsed.id, parsed.uriString))
+                        resolvedMediaUri?.let { mediaUri ->
+                            keys.add(prefsRepo.canonicalVideoKey(parsed.id, mediaUri.toString()))
+                        }
+                        parsedItems.add(parsed)
+                    }
+                }
+                keys.distinct() to (scannedSnapshot + parsedItems).distinctBy {
+                    prefsRepo.canonicalVideoKey(it.id, it.uriString)
                 }
             }
             if (keysToHide.isNotEmpty()) {
+                if (newlyParsed.isNotEmpty()) {
+                    allDeviceVideos = newlyParsed
+                }
                 if (streakViewModel != null) {
                     streakViewModel.setVideosVaulted(keysToHide, vaulted = true)
                 } else {
                     localFallbackVaultIds = prefsRepo.setVaultMediaHidden(keysToHide, hidden = true)
-                }
-                if (allDeviceVideos.isEmpty()) {
-                    allDeviceVideos = withContext(Dispatchers.IO) {
-                        LocalMediaScanner.scanDeviceVideos(context)
-                    }
                 }
             }
         }
@@ -304,23 +344,6 @@ fun VaultScreen(
             .testTag("vault_screen")
     ) {
         AuraAtmosphericLayer()
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            listOf(
-                                aura.accentCyan.copy(alpha = 0.14f),
-                                aura.accentViolet.copy(alpha = 0.09f),
-                                Color.Transparent
-                            ),
-                            radius = size.width * 0.95f
-                        ),
-                        center = Offset(size.width * 0.5f, size.height * 0.3f)
-                    )
-                }
-        )
 
         CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
             Column(
@@ -407,7 +430,7 @@ fun VaultScreen(
                                     )
                                 },
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(48.dp)
                                     .glassContainer(isCircle = true, fallbackBg = aura.iconButtonBg)
                                     .testTag("vault_add_video_button")
                             ) {
@@ -424,7 +447,7 @@ fun VaultScreen(
                                     showChangePinDialog = true
                                 },
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(48.dp)
                                     .glassContainer(isCircle = true, fallbackBg = aura.iconButtonBg)
                                     .testTag("vault_change_pin_button")
                             ) {
@@ -443,7 +466,7 @@ fun VaultScreen(
                                     pinError = null
                                 },
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(48.dp)
                                     .glassContainer(isCircle = true, fallbackBg = aura.iconButtonBg)
                                     .testTag("vault_lock_now_button")
                             ) {

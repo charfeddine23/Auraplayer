@@ -306,17 +306,22 @@ class PlayInAppUpdateController(
     }
 
     private suspend fun fetchAppUpdateInfo(manager: AppUpdateManager): AppUpdateInfo? =
-        suspendCancellableCoroutine { cont ->
-            runCatching {
-                manager.appUpdateInfo
-                    .addOnSuccessListener { info ->
-                        if (cont.isActive) cont.resume(info)
-                    }
-                    .addOnFailureListener {
-                        if (cont.isActive) cont.resume(null)
-                    }
-            }.onFailure {
-                if (cont.isActive) cont.resume(null)
+        kotlinx.coroutines.withTimeoutOrNull(4500L) {
+            suspendCancellableCoroutine { cont ->
+                runCatching {
+                    manager.appUpdateInfo
+                        .addOnSuccessListener { info ->
+                            if (cont.isActive) cont.resume(info)
+                        }
+                        .addOnFailureListener {
+                            if (cont.isActive) cont.resume(null)
+                        }
+                        .addOnCanceledListener {
+                            if (cont.isActive) cont.resume(null)
+                        }
+                }.onFailure {
+                    if (cont.isActive) cont.resume(null)
+                }
             }
         }
 

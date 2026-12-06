@@ -929,8 +929,12 @@ fun SystemSettingsScreen(
                             )
                         )
                         FooterLink(
-                            label = if (isArabic) "التحديثات" else "Updates",
-                            color = aura.textPrimary.copy(alpha = 0.85f),
+                            label = if (isCheckingForUpdates) {
+                                if (isArabic) "جاري التحقق..." else "Checking..."
+                            } else {
+                                if (isArabic) "التحديثات" else "Updates"
+                            },
+                            color = if (isCheckingForUpdates) aura.accentCyan else aura.textPrimary.copy(alpha = 0.85f),
                             onClick = onCheckForUpdates
                         )
                         FooterLink(

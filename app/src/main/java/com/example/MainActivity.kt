@@ -636,17 +636,38 @@ fun VideoPulseApp(
 
     val isArabic = currentLanguage == AppLanguage.ARABIC
 
+    var hasCompletedUpdateCheck by remember { mutableStateOf(false) }
+    var lastUpdateAttemptMs by remember { mutableStateOf(0L) }
+    var updateRetryTrigger by remember { mutableIntStateOf(0) }
+
     // Automatic in-app update check (GitHub Auraplayer releases first, Play In-App Updates fallback)
-    LaunchedEffect(Unit) {
-        delay(1500L)
+    LaunchedEffect(updateRetryTrigger) {
+        if (hasCompletedUpdateCheck || availableUpdate != null || isCheckingForUpdates) return@LaunchedEffect
+        delay(if (updateRetryTrigger == 0) 1400L else 400L)
+        lastUpdateAttemptMs = System.currentTimeMillis()
         when (val result = AppUpdateChecker.checkForUpdates()) {
             is UpdateCheckResult.UpdateAvailable -> {
+                hasCompletedUpdateCheck = true
+                if (!githubDownloadState.isDownloading &&
+                    !githubDownloadState.isDownloadedReady &&
+                    githubDownloadState.errorMessage != null
+                ) {
+                    AppUpdateChecker.resetDownloadState()
+                }
                 availableUpdate = result.updateInfo
                 showUpdateDialog = true
             }
-            is UpdateCheckResult.UpToDate,
-            is UpdateCheckResult.Error -> {
+            is UpdateCheckResult.UpToDate -> {
+                hasCompletedUpdateCheck = true
                 playUpdateController.checkAndStartIfAvailable(playUpdateLauncher, isManualCheck = false)
+            }
+            is UpdateCheckResult.Error -> {
+                val playOutcome = playUpdateController.checkAndStartIfAvailable(playUpdateLauncher, isManualCheck = false)
+                if (playOutcome is PlayUpdateCheckOutcome.StartedInAppFlow ||
+                    playOutcome is PlayUpdateCheckOutcome.ReadyToInstall
+                ) {
+                    hasCompletedUpdateCheck = true
+                }
             }
         }
     }
@@ -655,42 +676,57 @@ fun VideoPulseApp(
         if (!isCheckingForUpdates) {
             scope.launch {
                 isCheckingForUpdates = true
-                when (val result = AppUpdateChecker.checkForUpdates()) {
-                    is UpdateCheckResult.UpdateAvailable -> {
-                        availableUpdate = result.updateInfo
-                        showUpdateDialog = true
-                    }
-                    is UpdateCheckResult.UpToDate -> {
-                        when (playUpdateController.checkAndStartIfAvailable(playUpdateLauncher, isManualCheck = true)) {
-                            PlayUpdateCheckOutcome.StartedInAppFlow -> Unit
-                            PlayUpdateCheckOutcome.ReadyToInstall -> {
-                                playUpdateController.completeFlexibleUpdate()
+                lastUpdateAttemptMs = System.currentTimeMillis()
+                try {
+                    when (val result = AppUpdateChecker.checkForUpdates()) {
+                        is UpdateCheckResult.UpdateAvailable -> {
+                            hasCompletedUpdateCheck = true
+                            if (!githubDownloadState.isDownloading &&
+                                !githubDownloadState.isDownloadedReady &&
+                                githubDownloadState.errorMessage != null
+                            ) {
+                                AppUpdateChecker.resetDownloadState()
                             }
-                            PlayUpdateCheckOutcome.UpToDate,
-                            is PlayUpdateCheckOutcome.UnavailableOnPlay -> {
-                                snackbarHostState.showSnackbar(
-                                    if (isArabic) "أنت تستخدم أحدث إصدار بالفعل (v${BuildConfig.VERSION_NAME}) ✓"
-                                    else "You are already on the latest version (v${BuildConfig.VERSION_NAME}) ✓"
-                                )
+                            availableUpdate = result.updateInfo
+                            showUpdateDialog = true
+                        }
+                        is UpdateCheckResult.UpToDate -> {
+                            hasCompletedUpdateCheck = true
+                            when (playUpdateController.checkAndStartIfAvailable(playUpdateLauncher, isManualCheck = true)) {
+                                PlayUpdateCheckOutcome.StartedInAppFlow -> Unit
+                                PlayUpdateCheckOutcome.ReadyToInstall -> {
+                                    playUpdateController.completeFlexibleUpdate()
+                                }
+                                PlayUpdateCheckOutcome.UpToDate,
+                                is PlayUpdateCheckOutcome.UnavailableOnPlay -> {
+                                    snackbarHostState.showSnackbar(
+                                        if (isArabic) "أنت تستخدم أحدث إصدار بالفعل (v${BuildConfig.VERSION_NAME}) ✓"
+                                        else "You are already on the latest version (v${BuildConfig.VERSION_NAME}) ✓"
+                                    )
+                                }
+                            }
+                        }
+                        is UpdateCheckResult.Error -> {
+                            when (playUpdateController.checkAndStartIfAvailable(playUpdateLauncher, isManualCheck = true)) {
+                                PlayUpdateCheckOutcome.StartedInAppFlow -> {
+                                    hasCompletedUpdateCheck = true
+                                }
+                                PlayUpdateCheckOutcome.ReadyToInstall -> {
+                                    hasCompletedUpdateCheck = true
+                                    playUpdateController.completeFlexibleUpdate()
+                                }
+                                else -> {
+                                    snackbarHostState.showSnackbar(
+                                        if (isArabic) "تعذر التحقق من التحديثات (${result.message})"
+                                        else "Unable to check for updates (${result.message})"
+                                    )
+                                }
                             }
                         }
                     }
-                    is UpdateCheckResult.Error -> {
-                        when (playUpdateController.checkAndStartIfAvailable(playUpdateLauncher, isManualCheck = true)) {
-                            PlayUpdateCheckOutcome.StartedInAppFlow -> Unit
-                            PlayUpdateCheckOutcome.ReadyToInstall -> {
-                                playUpdateController.completeFlexibleUpdate()
-                            }
-                            else -> {
-                                snackbarHostState.showSnackbar(
-                                    if (isArabic) "تعذر التحقق من التحديثات (${result.message})"
-                                    else "Unable to check for updates (${result.message})"
-                                )
-                            }
-                        }
-                    }
+                } finally {
+                    isCheckingForUpdates = false
                 }
-                isCheckingForUpdates = false
             }
         }
     }
@@ -703,6 +739,13 @@ fun VideoPulseApp(
             if (event == Lifecycle.Event.ON_RESUME) {
                 isAppInForeground = true
                 playUpdateController.resumeIfInProgressOrDownloaded(playUpdateLauncher)
+                if (!hasCompletedUpdateCheck &&
+                    availableUpdate == null &&
+                    !isCheckingForUpdates &&
+                    System.currentTimeMillis() - lastUpdateAttemptMs >= 15_000L
+                ) {
+                    updateRetryTrigger++
+                }
             } else if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
                 isAppInForeground = false
             }
@@ -835,7 +878,6 @@ fun VideoPulseApp(
         }
     }
 
-    var isWatchBottomBarHidden by remember { mutableStateOf(false) }
     var isListenFullPlayerOpen by remember { mutableStateOf(false) }
     var listenDynamicBg by remember { mutableStateOf<Color?>(null) }
     var listenDynamicElevated by remember { mutableStateOf<Color?>(null) }
@@ -849,9 +891,6 @@ fun VideoPulseApp(
     }
 
     LaunchedEffect(currentDestination) {
-        if (currentDestination != NavDestination.WATCH) {
-            isWatchBottomBarHidden = false
-        }
         if (currentDestination != NavDestination.LISTEN) {
             isListenFullPlayerOpen = false
         }
@@ -863,7 +902,6 @@ fun VideoPulseApp(
 
     val shouldHideBottomBar = isInSystemPipMode ||
         (isListenFullPlayerOpen && currentDestination == NavDestination.LISTEN) ||
-        (isWatchBottomBarHidden && currentDestination == NavDestination.WATCH) ||
         (isShortClearScreen && currentDestination == NavDestination.SHORT)
     val bottomBarHideDuration = if (shouldHideBottomBar && isListenFullPlayerOpen && currentDestination == NavDestination.LISTEN) {
         120
@@ -889,7 +927,7 @@ fun VideoPulseApp(
     val glassConfig = LocalLiquidGlassConfig.current
     val rootBackdropLayer = rememberGraphicsLayer()
     var rootBackdropOrigin by remember { mutableStateOf(Offset.Zero) }
-    val captureRootBackdrop = currentDestination != NavDestination.SHORT && !isInSystemPipMode
+    val captureRootBackdrop = !isInSystemPipMode
 
     CompositionLocalProvider(
         LocalStableStatusBarTop provides stableStatusBarTop,
@@ -1050,10 +1088,7 @@ fun VideoPulseApp(
                                     },
                                     isArabic = isArabic,
                                     streakViewModel = streakViewModel,
-                                    bottomBarPadding = effectiveBottomBarPad,
-                                    onBottomBarHiddenChange = { hidden ->
-                                        isWatchBottomBarHidden = hidden
-                                    }
+                                    bottomBarPadding = effectiveBottomBarPad
                                 )
                             }
 

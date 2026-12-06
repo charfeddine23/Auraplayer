@@ -115,7 +115,8 @@ fun VideoPulseBottomBar(
     val selectedIndex = destinations.indexOf(currentDestination).coerceAtLeast(0)
     val grainBitmap = remember { createFilmGrainBitmap(sizePx = 128) }
 
-    val effectiveGlassConfig = remember(glassConfig, aura.isDark) {
+    val isDarkGlass = aura.isDark || currentDestination == NavDestination.SHORT
+    val effectiveGlassConfig = remember(glassConfig, isDarkGlass) {
         if (glassConfig.enabled) {
             glassConfig
         } else {
@@ -125,17 +126,16 @@ fun VideoPulseBottomBar(
                 blurIntensityDp = 18f,
                 refractionPx = 22f,
                 specularRim = 0.68f,
-                tintScrim = if (aura.isDark) 0.40f else 0.44f,
-                accentGlow = 0.22f,
-                edgeFalloff = 0.28f,
-                lensZoom = 1.03f,
-                refractionCurve = 2.1f,
-                dispersion = 0.06f
+                tintScrim = if (isDarkGlass) 0.30f else 0.34f,
+                accentGlow = 0.28f,
+                edgeFalloff = 0.30f,
+                lensZoom = 1.04f,
+                refractionCurve = 2.2f,
+                dispersion = 0.08f
             )
         }
     }
-    val useRealBackdropGlass = currentDestination != NavDestination.SHORT
-    val barTintColor = if (aura.isDark || currentDestination == NavDestination.SHORT) {
+    val barTintColor = if (isDarkGlass) {
         Color(0xFF0C1220)
     } else {
         Color(0xFFF6FAFF)
@@ -150,52 +150,24 @@ fun VideoPulseBottomBar(
                 .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
                 .height(68.dp)
         ) {
-            if (useRealBackdropGlass) {
-                LiquidGlassBackdropSurface(
-                    config = effectiveGlassConfig,
-                    isCircle = true,
-                    tintColor = barTintColor,
-                    accentColor = aura.accentCyan,
-                    useBackdropCapture = true,
-                    minOpacity = 0f,
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    VideoPulseBottomBarInner(
-                        currentDestination = currentDestination,
-                        destinations = destinations,
-                        selectedIndex = selectedIndex,
-                        grainBitmap = grainBitmap,
-                        isLightGlass = !aura.isDark,
-                        haptic = haptic,
-                        onDestinationSelected = onDestinationSelected
-                    )
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape)
-                        .background(Color(0xFF0B0B0D).copy(alpha = 0.56f))
-                        .border(
-                            width = 1.2.dp,
-                            brush = Brush.verticalGradient(
-                                0.0f to Color.White.copy(alpha = 0.52f),
-                                0.45f to Color.White.copy(alpha = 0.10f),
-                                1.0f to Color.White.copy(alpha = 0.26f)
-                            ),
-                            shape = CircleShape
-                        )
-                ) {
-                    VideoPulseBottomBarInner(
-                        currentDestination = currentDestination,
-                        destinations = destinations,
-                        selectedIndex = selectedIndex,
-                        grainBitmap = grainBitmap,
-                        isLightGlass = false,
-                        haptic = haptic,
-                        onDestinationSelected = onDestinationSelected
-                    )
-                }
+            LiquidGlassBackdropSurface(
+                config = effectiveGlassConfig,
+                isCircle = true,
+                tintColor = barTintColor,
+                accentColor = aura.accentCyan,
+                useBackdropCapture = true,
+                minOpacity = 0f,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                VideoPulseBottomBarInner(
+                    currentDestination = currentDestination,
+                    destinations = destinations,
+                    selectedIndex = selectedIndex,
+                    grainBitmap = grainBitmap,
+                    isLightGlass = !isDarkGlass,
+                    haptic = haptic,
+                    onDestinationSelected = onDestinationSelected
+                )
             }
         }
     }
@@ -483,10 +455,9 @@ fun VideoPulseNavigationRail(
     val destinations = remember { NavDestination.entries }
     val selectedIndex = destinations.indexOf(currentDestination).coerceAtLeast(0)
     val railRadiusDp = 28f
-    val railShape = RoundedCornerShape(railRadiusDp.dp)
-    val isLightGlass = !aura.isDark && currentDestination != NavDestination.SHORT && glassConfig.enabled
+    val isDarkGlass = aura.isDark || currentDestination == NavDestination.SHORT
 
-    val effectiveGlassConfig = remember(glassConfig, aura.isDark) {
+    val effectiveGlassConfig = remember(glassConfig, isDarkGlass) {
         if (glassConfig.enabled) {
             glassConfig
         } else {
@@ -495,18 +466,17 @@ fun VideoPulseNavigationRail(
                 cornerRadiusDp = railRadiusDp,
                 blurIntensityDp = 18f,
                 refractionPx = 22f,
-                specularRim = 0.65f,
-                tintScrim = if (aura.isDark) 0.40f else 0.44f,
-                accentGlow = 0.22f,
-                edgeFalloff = 0.28f,
-                lensZoom = 1.03f,
-                refractionCurve = 2.1f,
-                dispersion = 0.06f
+                specularRim = 0.68f,
+                tintScrim = if (isDarkGlass) 0.30f else 0.34f,
+                accentGlow = 0.28f,
+                edgeFalloff = 0.30f,
+                lensZoom = 1.04f,
+                refractionCurve = 2.2f,
+                dispersion = 0.08f
             )
         }
     }
-    val useRealBackdropGlass = currentDestination != NavDestination.SHORT
-    val railTintColor = if (aura.isDark || currentDestination == NavDestination.SHORT) {
+    val railTintColor = if (isDarkGlass) {
         Color(0xFF0C1220)
     } else {
         Color(0xFFF6FAFF)
@@ -520,51 +490,24 @@ fun VideoPulseNavigationRail(
             .width(86.dp)
             .fillMaxHeight()
     ) {
-        if (useRealBackdropGlass) {
-            LiquidGlassBackdropSurface(
-                config = effectiveGlassConfig,
-                cornerRadiusDp = railRadiusDp,
-                isCircle = false,
-                tintColor = railTintColor,
-                accentColor = aura.accentCyan,
-                useBackdropCapture = true,
-                minOpacity = 0f,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                VideoPulseNavigationRailInner(
-                    currentDestination = currentDestination,
-                    destinations = destinations,
-                    selectedIndex = selectedIndex,
-                    isLightGlass = !aura.isDark,
-                    haptic = haptic,
-                    onDestinationSelected = onDestinationSelected
-                )
-            }
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(railShape)
-                    .background(Color(0xFF0B0B0D).copy(alpha = 0.56f))
-                    .border(
-                        width = 1.dp,
-                        brush = Brush.verticalGradient(
-                            0.0f to Color.White.copy(alpha = 0.38f),
-                            0.5f to Color.White.copy(alpha = 0.08f),
-                            1.0f to Color.White.copy(alpha = 0.22f)
-                        ),
-                        shape = railShape
-                    )
-            ) {
-                VideoPulseNavigationRailInner(
-                    currentDestination = currentDestination,
-                    destinations = destinations,
-                    selectedIndex = selectedIndex,
-                    isLightGlass = false,
-                    haptic = haptic,
-                    onDestinationSelected = onDestinationSelected
-                )
-            }
+        LiquidGlassBackdropSurface(
+            config = effectiveGlassConfig,
+            cornerRadiusDp = railRadiusDp,
+            isCircle = false,
+            tintColor = railTintColor,
+            accentColor = aura.accentCyan,
+            useBackdropCapture = true,
+            minOpacity = 0f,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            VideoPulseNavigationRailInner(
+                currentDestination = currentDestination,
+                destinations = destinations,
+                selectedIndex = selectedIndex,
+                isLightGlass = !isDarkGlass,
+                haptic = haptic,
+                onDestinationSelected = onDestinationSelected
+            )
         }
     }
 }

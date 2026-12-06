@@ -29,12 +29,7 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.onStart
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -130,7 +125,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -143,9 +137,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -974,25 +965,6 @@ fun WatchScreen(
 
     var headerFullHeightPx by remember { mutableFloatStateOf(0f) }
     var activeScrollTracker by remember { mutableStateOf<WatchScrollTracker?>(null) }
-    var isBottomBarHidden by remember { mutableStateOf(false) }
-
-    val activeListIsScrolling by remember {
-        derivedStateOf { activeScrollTracker?.isScrollInProgress == true }
-    }
-    val scrollSignalFlow = remember {
-        MutableSharedFlow<Unit>(
-            extraBufferCapacity = 1,
-            onBufferOverflow = BufferOverflow.DROP_OLDEST
-        )
-    }
-
-    LaunchedEffect(isBottomBarHidden) {
-        onBottomBarHiddenChange(isBottomBarHidden)
-    }
-
-    DisposableEffect(Unit) {
-        onDispose { onBottomBarHiddenChange(false) }
-    }
 
     val isActiveCollectionEmpty by remember {
         derivedStateOf {
@@ -1004,80 +976,15 @@ fun WatchScreen(
         }
     }
 
-    LaunchedEffect(showWatchSettings, isActiveCollectionEmpty) {
+    LaunchedEffect(isActiveCollectionEmpty) {
         if (isActiveCollectionEmpty) {
             activeScrollTracker = null
-            isBottomBarHidden = false
-        } else if (showWatchSettings) {
-            isBottomBarHidden = false
         }
     }
-
-    // Reappear only after 1 full second of stillness; any continued scrolling cancels & restarts timer
-    LaunchedEffect(Unit) {
-        combine(
-            snapshotFlow { isBottomBarHidden },
-            snapshotFlow { activeListIsScrolling },
-            scrollSignalFlow.onStart { emit(Unit) }
-        ) { hidden, scrolling, _ ->
-            hidden to scrolling
-        }.collectLatest { (hidden, scrolling) ->
-            if (hidden && !scrolling) {
-                delay(1000L)
-                isBottomBarHidden = false
-            }
-        }
-    }
-
-    // Track scroll direction/activity with zero recompositions per scroll frame
-    val bottomBarNestedScrollConnection = remember {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val canScroll = activeScrollTracker?.canScroll == true
-                if (source == NestedScrollSource.UserInput && canScroll) {
-                    if (available.y < -1.5f) {
-                        if (!isBottomBarHidden) {
-                            isBottomBarHidden = true
-                        }
-                        scrollSignalFlow.tryEmit(Unit)
-                    } else if (isBottomBarHidden && abs(available.y) > 1.5f) {
-                        scrollSignalFlow.tryEmit(Unit)
-                    }
-                }
-                return Offset.Zero
-            }
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource
-            ): Offset {
-                if (consumed.y < -1.5f) {
-                    if (!isBottomBarHidden) {
-                        isBottomBarHidden = true
-                    }
-                    scrollSignalFlow.tryEmit(Unit)
-                } else if (isBottomBarHidden && abs(consumed.y) > 1.5f) {
-                    scrollSignalFlow.tryEmit(Unit)
-                }
-                return Offset.Zero
-            }
-        }
-    }
-
-    val fadeToBlurProgress by animateFloatAsState(
-        targetValue = if (isBottomBarHidden) 1f else 0f,
-        animationSpec = tween(
-            durationMillis = 320,
-            easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-        ),
-        label = "watch_bottom_fade_to_blur"
-    )
 
     val density = LocalDensity.current
     val statusBarTopDp = LocalStableStatusBarTop.current ?: rememberStableStatusBarTopDp()
     val headerTopPaddingDp = with(density) { headerFullHeightPx.toDp() }.coerceAtLeast(statusBarTopDp)
-    val bottomFadeHeightDp = (bottomBarPadding + 42.dp).coerceAtLeast(108.dp)
     val topFadeHeightDp = statusBarTopDp + 72.dp
 
     val rootGlassEnabled = LocalLiquidGlassConfig.current.enabled
@@ -1093,7 +1000,6 @@ fun WatchScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .nestedScroll(bottomBarNestedScrollConnection)
                 .clipToBounds()
         ) {
             // 1. Scrollable Content Area at FIXED full height (never remeasures on scroll!)
@@ -1934,52 +1840,8 @@ fun WatchScreen(
                 }
             }
 
-            // Bottom Fade-to-Blur atmospheric veil replacing the bottom bar while scrolling
-            val fadeGlassScale = if (rootGlassEnabled) 0.42f else 1f
-            // Soft bottom fade-to-blur veil when bottom bar hides
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(bottomFadeHeightDp)
-                    .graphicsLayer { alpha = fadeToBlurProgress }
-            ) {
-                // Soft Gaussian frosted-diffusion layer
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = 14.dp)
-                        .blur(radius = 26.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    aura.surfaceElevated.copy(alpha = 0.30f * fadeGlassScale),
-                                    aura.background.copy(alpha = 0.70f * fadeGlassScale),
-                                    aura.background.copy(alpha = 0.94f * fadeGlassScale)
-                                )
-                            )
-                        )
-                )
-                // Multi-stop vertical fade scrim dissolving scrolling cards into bottom chrome
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0.0f to Color.Transparent,
-                                    0.28f to aura.background.copy(alpha = 0.22f * fadeGlassScale),
-                                    0.58f to aura.background.copy(alpha = 0.62f * fadeGlassScale),
-                                    0.82f to aura.background.copy(alpha = 0.88f * fadeGlassScale),
-                                    1.0f to aura.background.copy(alpha = 0.98f * fadeGlassScale)
-                                )
-                            )
-                        )
-                )
-            }
-
             // Permanent Top Fade-to-Blur atmospheric veil softening scrolling cards from the very top edge
+            val fadeGlassScale = if (rootGlassEnabled) 0.42f else 1f
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)

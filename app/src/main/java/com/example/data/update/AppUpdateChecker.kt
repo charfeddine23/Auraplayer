@@ -84,17 +84,37 @@ object AppUpdateChecker {
         "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/tags?per_page=15"
     private const val CONTENTS_API_URL =
         "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/contents"
+    private const val RELEASES_ATOM_URL =
+        "$REPO_URL/releases.atom"
+    private const val TAGS_ATOM_URL =
+        "$REPO_URL/tags.atom"
 
+    private val V_DOTTED_VERSION_REGEX = Regex("""(?i)(?:^|[^a-z0-9])v(\d+(?:\.\d+)+)""")
     private val VERSION_REGEX = Regex("""(\d+(?:\.\d+)+)""")
-    private val SINGLE_V_REGEX = Regex("""(?i)(?:^|[^a-z0-9])v(\d{1,4})(?:$|[^a-z0-9])""")
-    private val APK_LINK_REGEX = Regex("""href="(/$REPO_OWNER/$REPO_NAME/releases/download/[^"]+\.apk)"""", RegexOption.IGNORE_CASE)
+    private val SINGLE_V_REGEX = Regex("""(?i)(?:^|[^a-z0-9])v(\d{1,5})(?:$|[^a-z0-9])""")
+    private val APK_LINK_REGEX = Regex(
+        """href="(?:https://github\.com)?(/$REPO_OWNER/$REPO_NAME/releases/download/[^"]+\.apk)"""",
+        RegexOption.IGNORE_CASE
+    )
+    private val RELEASE_TAG_LINK_REGEX = Regex(
+        """href="(?:https://github\.com)?/$REPO_OWNER/$REPO_NAME/releases/tag/([^"#?]+)"""",
+        RegexOption.IGNORE_CASE
+    )
+    private val ATOM_ENTRY_REGEX = Regex("""<entry\b[^>]*>(.*?)</entry>""", RegexOption.DOT_MATCHES_ALL)
+
+    private const val MAX_METADATA_BYTES = 1024 * 1024
+
+    private data class UpdateCandidate(
+        val info: AppUpdateInfo,
+        val versionCode: Int? = null
+    )
 
     private val apiClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .followRedirects(true)
             .followSslRedirects(true)
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
             .build()
     }
 
@@ -118,33 +138,35 @@ object AppUpdateChecker {
         currentVersionCode: Int = BuildConfig.VERSION_CODE
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
         var lastHttpError: String? = null
-        var sawSuccessfulEmptyEndpoint = false
+        var sawSuccessfulEndpoint = false
+        var apiRateLimited = false
 
-        // 1. Inspect GitHub Releases list (catches both stable releases and pre-releases)
+        // 1. Inspect GitHub Releases REST API (catches stable releases and pre-releases)
         try {
             apiClient.newCall(buildGitHubApiRequest(RELEASES_API_URL)).execute().use { response ->
                 if (response.isSuccessful) {
-                    sawSuccessfulEmptyEndpoint = true
-                    val body = response.body?.string().orEmpty()
+                    sawSuccessfulEndpoint = true
+                    val body = readBoundedBody(response)
                     if (body.isNotBlank()) {
                         val array = JSONArray(body)
-                        var bestUpdate: AppUpdateInfo? = null
+                        var bestCandidate: UpdateCandidate? = null
                         for (i in 0 until array.length()) {
                             val releaseObj = array.optJSONObject(i) ?: continue
                             if (releaseObj.optBoolean("draft", false)) continue
-                            val parsed = parseReleaseObject(releaseObj, currentVersion, currentVersionCode)
-                            if (parsed is UpdateCheckResult.UpdateAvailable) {
-                                val candidate = parsed.updateInfo
-                                if (bestUpdate == null || isNewerVersion(candidate.versionName, bestUpdate.versionName)) {
-                                    bestUpdate = candidate
-                                }
+                            val candidate = parseReleaseCandidate(releaseObj, currentVersion, currentVersionCode)
+                                ?: continue
+                            if (bestCandidate == null || isCandidateNewer(candidate, bestCandidate)) {
+                                bestCandidate = candidate
                             }
                         }
-                        if (bestUpdate != null) {
-                            return@withContext UpdateCheckResult.UpdateAvailable(bestUpdate)
+                        if (bestCandidate != null) {
+                            return@withContext UpdateCheckResult.UpdateAvailable(bestCandidate.info)
                         }
                     }
                 } else {
+                    if (response.code == 403 || response.code == 429) {
+                        apiRateLimited = true
+                    }
                     lastHttpError = "HTTP ${response.code}"
                 }
             }
@@ -152,28 +174,45 @@ object AppUpdateChecker {
             lastHttpError = e.localizedMessage ?: "Network unavailable"
         }
 
-        // 2. Direct /releases/latest API check
-        try {
-            apiClient.newCall(buildGitHubApiRequest(RELEASES_LATEST_API_URL)).execute().use { response ->
-                if (response.isSuccessful) {
-                    sawSuccessfulEmptyEndpoint = true
-                    val body = response.body?.string().orEmpty()
-                    if (body.isNotBlank()) {
-                        val json = JSONObject(body)
-                        val parsed = parseReleaseObject(json, currentVersion, currentVersionCode)
-                        if (parsed is UpdateCheckResult.UpdateAvailable) {
-                            return@withContext parsed
+        // 2. Direct /releases/latest API check (skipped if GitHub REST API is already rate-limited)
+        if (!apiRateLimited) {
+            try {
+                apiClient.newCall(buildGitHubApiRequest(RELEASES_LATEST_API_URL)).execute().use { response ->
+                    if (response.isSuccessful) {
+                        sawSuccessfulEndpoint = true
+                        val body = readBoundedBody(response)
+                        if (body.isNotBlank()) {
+                            val json = JSONObject(body)
+                            val parsed = parseReleaseObject(json, currentVersion, currentVersionCode)
+                            if (parsed is UpdateCheckResult.UpdateAvailable) {
+                                return@withContext parsed
+                            }
                         }
+                    } else {
+                        if (response.code == 403 || response.code == 429) {
+                            apiRateLimited = true
+                        }
+                        if (lastHttpError == null) lastHttpError = "HTTP ${response.code}"
                     }
-                } else if (lastHttpError == null) {
-                    lastHttpError = "HTTP ${response.code}"
                 }
+            } catch (e: Exception) {
+                if (lastHttpError == null) lastHttpError = e.localizedMessage
             }
-        } catch (e: Exception) {
-            if (lastHttpError == null) lastHttpError = e.localizedMessage
         }
 
-        // 3. HTML redirect & expanded_assets fallback (bypasses GitHub API rate-limit 403/429)
+        // 3. GitHub Atom feeds (releases.atom & tags.atom — bypass REST API rate limits & include pre-releases)
+        runCatching {
+            checkViaAtomFeeds(currentVersion, currentVersionCode)
+        }.getOrNull()?.let { atomResult ->
+            if (atomResult is UpdateCheckResult.UpdateAvailable) {
+                return@withContext atomResult
+            }
+            if (atomResult is UpdateCheckResult.UpToDate) {
+                sawSuccessfulEndpoint = true
+            }
+        }
+
+        // 4. HTML redirect & releases page fallback (bypasses GitHub API rate-limit 403/429)
         runCatching {
             checkViaGitHubWebRelease(currentVersion, currentVersionCode)
         }.getOrNull()?.let { webResult ->
@@ -181,64 +220,73 @@ object AppUpdateChecker {
                 return@withContext webResult
             }
             if (webResult is UpdateCheckResult.UpToDate) {
-                sawSuccessfulEmptyEndpoint = true
+                sawSuccessfulEndpoint = true
             }
         }
 
-        // 4. Raw manifest fallback (version.json / update.json / output-metadata.json / repo APK)
+        // 5. Raw branch manifests, app/build.gradle(.kts), and root APK scan
         runCatching {
-            checkViaRawManifests(currentVersion, currentVersionCode)
+            checkViaRawManifests(currentVersion, currentVersionCode, skipGitHubApi = apiRateLimited)
         }.getOrNull()?.let { manifestResult ->
             if (manifestResult is UpdateCheckResult.UpdateAvailable) {
                 return@withContext manifestResult
             }
             if (manifestResult is UpdateCheckResult.UpToDate) {
-                sawSuccessfulEmptyEndpoint = true
+                sawSuccessfulEndpoint = true
             }
         }
 
-        // 5. GitHub Tags fallback (in case version was tagged without a formal Release)
-        try {
-            apiClient.newCall(buildGitHubApiRequest(TAGS_API_URL)).execute().use { response ->
-                if (response.isSuccessful) {
-                    sawSuccessfulEmptyEndpoint = true
-                    val body = response.body?.string().orEmpty()
-                    if (body.isNotBlank()) {
-                        val tags = JSONArray(body)
-                        var bestTagName: String? = null
-                        var bestVersion: String? = null
-                        for (i in 0 until tags.length()) {
-                            val tagObj = tags.optJSONObject(i) ?: continue
-                            val tagName = tagObj.optString("name", "").trim()
-                            val clean = extractVersionToken(tagName) ?: continue
-                            if (isVersionOrBuildNewer(clean, null, currentVersion, currentVersionCode)) {
-                                if (bestVersion == null || isNewerVersion(clean, bestVersion)) {
-                                    bestVersion = clean
-                                    bestTagName = tagName
+        // 6. GitHub Tags REST API fallback (skipped if REST API is rate-limited)
+        if (!apiRateLimited) {
+            try {
+                apiClient.newCall(buildGitHubApiRequest(TAGS_API_URL)).execute().use { response ->
+                    if (response.isSuccessful) {
+                        sawSuccessfulEndpoint = true
+                        val body = readBoundedBody(response)
+                        if (body.isNotBlank()) {
+                            val tags = JSONArray(body)
+                            var bestTagName: String? = null
+                            var bestVersion: String? = null
+                            var bestCode: Int? = null
+                            for (i in 0 until tags.length()) {
+                                val tagObj = tags.optJSONObject(i) ?: continue
+                                val tagName = tagObj.optString("name", "").trim()
+                                val tagCode = extractVersionCodeHint(tagName)
+                                val clean = extractVersionToken(tagName)
+                                    ?: tagCode?.toString()
+                                    ?: continue
+                                if (isVersionOrBuildNewer(clean, tagCode, currentVersion, currentVersionCode)) {
+                                    if (bestVersion == null ||
+                                        isCandidateNewerParts(clean, tagCode, bestVersion, bestCode)
+                                    ) {
+                                        bestVersion = clean
+                                        bestTagName = tagName
+                                        bestCode = tagCode
+                                    }
                                 }
                             }
-                        }
-                        if (bestVersion != null && bestTagName != null) {
-                            val apkAsset = fetchExpandedAssetsApk(bestTagName)
-                            return@withContext UpdateCheckResult.UpdateAvailable(
-                                AppUpdateInfo(
-                                    versionName = bestVersion,
-                                    releaseTitle = "v$bestVersion",
-                                    releaseNotes = "",
-                                    releaseSizeBytes = -1L,
-                                    releasePageUrl = "$REPO_URL/releases/tag/$bestTagName",
-                                    apkDownloadUrl = apkAsset?.first,
-                                    apkFileName = apkAsset?.second
+                            if (bestVersion != null && bestTagName != null) {
+                                val apkAsset = fetchExpandedAssetsApk(bestTagName)
+                                return@withContext UpdateCheckResult.UpdateAvailable(
+                                    AppUpdateInfo(
+                                        versionName = bestVersion,
+                                        releaseTitle = "v$bestVersion",
+                                        releaseNotes = "",
+                                        releaseSizeBytes = -1L,
+                                        releasePageUrl = "$REPO_URL/releases/tag/${Uri.encode(bestTagName)}",
+                                        apkDownloadUrl = apkAsset?.first,
+                                        apkFileName = apkAsset?.second
+                                    )
                                 )
-                            )
+                            }
                         }
                     }
                 }
+            } catch (_: Exception) {
             }
-        } catch (_: Exception) {
         }
 
-        if (sawSuccessfulEmptyEndpoint) {
+        if (sawSuccessfulEndpoint) {
             UpdateCheckResult.UpToDate
         } else {
             UpdateCheckResult.Error(lastHttpError ?: "Network unavailable")
@@ -299,12 +347,10 @@ object AppUpdateChecker {
             }
         }
 
-        val cleanRemote = extractVersionToken(tagName)
-            ?: extractVersionToken(releaseName)
-            ?: apkName?.let { extractVersionToken(it) }
+        val remoteBuildCode = extractVersionCodeHint(tagName, releaseName, notes, apkName.orEmpty())
+        val cleanRemote = pickBestVersionToken(tagName, releaseName, apkName)
+            ?: remoteBuildCode?.toString()
             ?: return null
-
-        val remoteBuildCode = extractVersionCodeHint(tagName, releaseName, notes)
 
         if (!isVersionOrBuildNewer(cleanRemote, remoteBuildCode, currentVersion, currentVersionCode)) {
             return UpdateCheckResult.UpToDate
@@ -324,179 +370,384 @@ object AppUpdateChecker {
         )
     }
 
+    private fun parseReleaseCandidate(
+        json: JSONObject,
+        currentVersion: String,
+        currentVersionCode: Int
+    ): UpdateCandidate? {
+        val result = parseReleaseObject(json, currentVersion, currentVersionCode)
+        if (result !is UpdateCheckResult.UpdateAvailable) return null
+        val remoteBuildCode = extractVersionCodeHint(
+            json.optString("tag_name", ""),
+            json.optString("name", ""),
+            json.optString("body", ""),
+            result.updateInfo.apkFileName.orEmpty()
+        )
+        return UpdateCandidate(info = result.updateInfo, versionCode = remoteBuildCode)
+    }
+
+    private fun checkViaAtomFeeds(
+        currentVersion: String,
+        currentVersionCode: Int
+    ): UpdateCheckResult? {
+        var sawSuccessfulFeed = false
+        var bestCandidate: UpdateCandidate? = null
+
+        for (feedUrl in listOf(RELEASES_ATOM_URL, TAGS_ATOM_URL)) {
+            val req = buildWebRequest(feedUrl)
+            runCatching {
+                apiClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use
+                    sawSuccessfulFeed = true
+                    val xml = readBoundedBody(resp)
+                    if (xml.isBlank()) return@use
+
+                    val entries = ATOM_ENTRY_REGEX.findAll(xml).map { it.groupValues[1] }.toList()
+                    for (entry in entries.take(15)) {
+                        val title = extractXmlTagText(entry, "title").trim()
+                        val contentRaw = extractXmlTagText(entry, "content")
+                        val contentText = stripHtmlToPlainText(contentRaw)
+                        val updated = extractXmlTagText(entry, "updated").trim().takeIf { it.isNotBlank() }
+                        val hrefMatch = Regex("""<link\b[^>]*href="([^"]+)"""", RegexOption.IGNORE_CASE)
+                            .find(entry)?.groupValues?.getOrNull(1)
+                            ?.let(::unescapeXmlEntities)
+                        val idText = extractXmlTagText(entry, "id").trim()
+
+                        val rawTag = when {
+                            hrefMatch != null && hrefMatch.contains("/releases/tag/") ->
+                                Uri.decode(hrefMatch.substringAfter("/releases/tag/").substringBefore("?").substringBefore("#"))
+                            idText.contains("/") -> idText.substringAfterLast("/")
+                            else -> title
+                        }.trim()
+
+                        val remoteBuildCode = extractVersionCodeHint(rawTag, title, contentText)
+                        val cleanRemote = pickBestVersionToken(rawTag, title)
+                            ?: remoteBuildCode?.toString()
+                            ?: continue
+
+                        if (!isVersionOrBuildNewer(cleanRemote, remoteBuildCode, currentVersion, currentVersionCode)) {
+                            continue
+                        }
+
+                        val pageUrl = when {
+                            hrefMatch != null && hrefMatch.startsWith("https://", ignoreCase = true) -> hrefMatch
+                            hrefMatch != null && hrefMatch.startsWith("/") -> "https://github.com$hrefMatch"
+                            rawTag.isNotBlank() -> "$REPO_URL/releases/tag/${Uri.encode(rawTag)}"
+                            else -> "$REPO_URL/releases/latest"
+                        }
+
+                        val candidate = UpdateCandidate(
+                            info = AppUpdateInfo(
+                                versionName = cleanRemote,
+                                releaseTitle = title.ifBlank { "v$cleanRemote" },
+                                releaseNotes = contentText.take(1200),
+                                releaseSizeBytes = -1L,
+                                releasePageUrl = pageUrl,
+                                apkDownloadUrl = null,
+                                apkFileName = null,
+                                publishedAt = updated
+                            ),
+                            versionCode = remoteBuildCode
+                        )
+                        val prevBest = bestCandidate
+                        if (prevBest == null || isCandidateNewer(candidate, prevBest)) {
+                            bestCandidate = candidate
+                        }
+                    }
+                }
+            }
+            val resolvedBest = bestCandidate
+            if (resolvedBest != null) {
+                val chosen = resolvedBest.info
+                val tagFromUrl = chosen.releasePageUrl.substringAfter("/releases/tag/", "")
+                    .substringBefore("?").substringBefore("#")
+                    .let { Uri.decode(it) }
+                val apkAsset = tagFromUrl.takeIf { it.isNotBlank() }?.let(::fetchExpandedAssetsApk)
+                return UpdateCheckResult.UpdateAvailable(
+                    chosen.copy(
+                        apkDownloadUrl = apkAsset?.first,
+                        apkFileName = apkAsset?.second
+                    )
+                )
+            }
+        }
+
+        return if (sawSuccessfulFeed) UpdateCheckResult.UpToDate else null
+    }
+
     private fun checkViaGitHubWebRelease(
         currentVersion: String,
         currentVersionCode: Int
     ): UpdateCheckResult? {
-        val request = Request.Builder()
-            .url("$REPO_URL/releases/latest")
-            .header("User-Agent", "AuraPulse-Android/${BuildConfig.VERSION_NAME}")
-            .header("Cache-Control", "no-cache")
-            .build()
-
-        apiClient.newCall(request).execute().use { response ->
+        apiClient.newCall(buildWebRequest("$REPO_URL/releases/latest")).execute().use { response ->
             if (!response.isSuccessful) return null
             val finalUrl = response.request.url.toString()
+            val html = readBoundedBody(response)
             val marker = "/releases/tag/"
             val idx = finalUrl.indexOf(marker)
-            if (idx < 0) return UpdateCheckResult.UpToDate
 
-            val rawTag = Uri.decode(finalUrl.substring(idx + marker.length).substringBefore("?").substringBefore("#"))
-            val cleanRemote = extractVersionToken(rawTag) ?: return null
-            if (!isVersionOrBuildNewer(cleanRemote, null, currentVersion, currentVersionCode)) {
-                return UpdateCheckResult.UpToDate
+            if (idx >= 0) {
+                val rawTag = Uri.decode(
+                    finalUrl.substring(idx + marker.length).substringBefore("?").substringBefore("#")
+                )
+                val pageTitle = Regex("""<title>(.*?)</title>""", RegexOption.IGNORE_CASE)
+                    .find(html)?.groupValues?.getOrNull(1).orEmpty()
+                val htmlText = stripHtmlToPlainText(html)
+                val remoteCode = extractVersionCodeHint(rawTag, pageTitle, htmlText)
+                val apkAsset = fetchExpandedAssetsApk(rawTag) ?: extractApkFromHtml(html)
+                val cleanRemote = pickBestVersionToken(rawTag, pageTitle, apkAsset?.second)
+                    ?: remoteCode?.toString()
+                    ?: return null
+
+                if (!isVersionOrBuildNewer(cleanRemote, remoteCode, currentVersion, currentVersionCode)) {
+                    return UpdateCheckResult.UpToDate
+                }
+
+                return UpdateCheckResult.UpdateAvailable(
+                    AppUpdateInfo(
+                        versionName = cleanRemote,
+                        releaseTitle = "v$cleanRemote",
+                        releaseNotes = "",
+                        releaseSizeBytes = -1L,
+                        releasePageUrl = finalUrl,
+                        apkDownloadUrl = apkAsset?.first,
+                        apkFileName = apkAsset?.second
+                    )
+                )
             }
 
-            val apkAsset = fetchExpandedAssetsApk(rawTag)
-            return UpdateCheckResult.UpdateAvailable(
-                AppUpdateInfo(
-                    versionName = cleanRemote,
-                    releaseTitle = "v$cleanRemote",
-                    releaseNotes = "",
-                    releaseSizeBytes = -1L,
-                    releasePageUrl = finalUrl,
-                    apkDownloadUrl = apkAsset?.first,
-                    apkFileName = apkAsset?.second
+            // If /releases/latest landed on /releases (e.g. only pre-releases or tags exist), scan HTML links
+            var bestTag: String? = null
+            var bestVer: String? = null
+            var bestCode: Int? = null
+            val tagMatches = RELEASE_TAG_LINK_REGEX.findAll(html).map { Uri.decode(it.groupValues[1]) }.distinct()
+            for (rawTag in tagMatches) {
+                val code = extractVersionCodeHint(rawTag)
+                val ver = extractVersionToken(rawTag) ?: code?.toString() ?: continue
+                if (isVersionOrBuildNewer(ver, code, currentVersion, currentVersionCode)) {
+                    if (bestVer == null || isCandidateNewerParts(ver, code, bestVer, bestCode)) {
+                        bestVer = ver
+                        bestTag = rawTag
+                        bestCode = code
+                    }
+                }
+            }
+
+            if (bestVer != null && bestTag != null) {
+                val apkAsset = fetchExpandedAssetsApk(bestTag) ?: extractApkFromHtml(html)
+                return UpdateCheckResult.UpdateAvailable(
+                    AppUpdateInfo(
+                        versionName = bestVer,
+                        releaseTitle = "v$bestVer",
+                        releaseNotes = "",
+                        releaseSizeBytes = -1L,
+                        releasePageUrl = "$REPO_URL/releases/tag/${Uri.encode(bestTag)}",
+                        apkDownloadUrl = apkAsset?.first,
+                        apkFileName = apkAsset?.second
+                    )
                 )
-            )
+            }
+
+            return UpdateCheckResult.UpToDate
         }
+    }
+
+    private fun extractApkFromHtml(html: String): Pair<String, String>? {
+        val matches = APK_LINK_REGEX.findAll(html).map { it.groupValues[1] }.toList()
+        val preferredPath = matches.firstOrNull { !it.contains("debug", ignoreCase = true) }
+            ?: matches.firstOrNull()
+            ?: return null
+        val fullUrl = "https://github.com$preferredPath"
+        val fileName = preferredPath.substringAfterLast("/").ifBlank { "Auraplayer.apk" }
+        return fullUrl to fileName
     }
 
     private fun fetchExpandedAssetsApk(rawTag: String): Pair<String, String>? {
         val encodedTag = Uri.encode(rawTag)
         val url = "$REPO_URL/releases/expanded_assets/$encodedTag"
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "AuraPulse-Android/${BuildConfig.VERSION_NAME}")
-            .header("Cache-Control", "no-cache")
-            .build()
-
         return runCatching {
-            apiClient.newCall(request).execute().use { response ->
+            apiClient.newCall(buildWebRequest(url)).execute().use { response ->
                 if (!response.isSuccessful) return null
-                val html = response.body?.string().orEmpty()
-                val matches = APK_LINK_REGEX.findAll(html).map { it.groupValues[1] }.toList()
-                val preferredPath = matches.firstOrNull { !it.contains("debug", ignoreCase = true) }
-                    ?: matches.firstOrNull()
-                    ?: return null
-                val fullUrl = "https://github.com$preferredPath"
-                val fileName = preferredPath.substringAfterLast("/").ifBlank { "Auraplayer.apk" }
-                fullUrl to fileName
+                val html = readBoundedBody(response)
+                extractApkFromHtml(html)
             }
         }.getOrNull()
     }
 
     private fun checkViaRawManifests(
         currentVersion: String,
-        currentVersionCode: Int
+        currentVersionCode: Int,
+        skipGitHubApi: Boolean = false
     ): UpdateCheckResult? {
         val branches = listOf("main", "master")
-        val manifestNames = listOf("version.json", "update.json", "app/release/output-metadata.json")
+        val manifestNames = listOf(
+            "version.json",
+            "update.json",
+            "app/release/output-metadata.json",
+            "app/build.gradle.kts",
+            "app/build.gradle"
+        )
+        val cacheBuster = System.currentTimeMillis() / 30_000L
+        var bestCandidate: UpdateCandidate? = null
+        var sawSuccessfulFile = false
 
         for (branch in branches) {
             for (manifestPath in manifestNames) {
-                val rawUrl = "https://raw.githubusercontent.com/$REPO_OWNER/$REPO_NAME/$branch/$manifestPath"
-                val req = Request.Builder()
-                    .url(rawUrl)
-                    .header("User-Agent", "AuraPulse-Android/${BuildConfig.VERSION_NAME}")
-                    .header("Cache-Control", "no-cache")
-                    .build()
+                val rawUrl = "https://raw.githubusercontent.com/$REPO_OWNER/$REPO_NAME/$branch/$manifestPath?t=$cacheBuster"
+                val req = buildWebRequest(rawUrl)
 
-                val hit = runCatching {
+                val candidateOrUpToDate = runCatching {
                     apiClient.newCall(req).execute().use { resp ->
                         if (!resp.isSuccessful) return@use null
-                        val body = resp.body?.string().orEmpty()
+                        sawSuccessfulFile = true
+                        val body = readBoundedBody(resp)
                         if (body.isBlank()) return@use null
-                        val json = JSONObject(body)
 
-                        if (manifestPath.endsWith("output-metadata.json")) {
-                            val elements = json.optJSONArray("elements") ?: return@use null
-                            val first = elements.optJSONObject(0) ?: return@use null
-                            val vName = first.optString("versionName", "").trim()
-                            val vCode = first.optInt("versionCode", -1).takeIf { it > 0 }
-                            val outputFile = first.optString("outputFile", "").trim()
-                            val clean = extractVersionToken(vName) ?: vName
-                            if (clean.isBlank()) return@use null
-                            if (!isVersionOrBuildNewer(clean, vCode, currentVersion, currentVersionCode)) {
-                                return@use UpdateCheckResult.UpToDate
-                            }
-                            val apkUrl = if (outputFile.endsWith(".apk", true)) {
-                                "https://raw.githubusercontent.com/$REPO_OWNER/$REPO_NAME/$branch/app/release/$outputFile"
-                            } else null
-                            return@use UpdateCheckResult.UpdateAvailable(
-                                AppUpdateInfo(
-                                    versionName = clean,
-                                    releaseTitle = "v$clean",
-                                    releaseNotes = "",
-                                    releasePageUrl = "$REPO_URL/releases/latest",
-                                    apkDownloadUrl = apkUrl,
-                                    apkFileName = outputFile.ifBlank { "Auraplayer-v$clean.apk" }
+                        when {
+                            manifestPath.endsWith("output-metadata.json") -> {
+                                val json = JSONObject(body)
+                                val elements = json.optJSONArray("elements") ?: return@use null
+                                val first = elements.optJSONObject(0) ?: return@use null
+                                val vName = first.optString("versionName", "").trim()
+                                val vCode = first.optInt("versionCode", -1).takeIf { it > 0 }
+                                val outputFile = first.optString("outputFile", "").trim()
+                                val clean = extractVersionToken(vName) ?: vName
+                                if (clean.isBlank()) return@use null
+                                if (!isVersionOrBuildNewer(clean, vCode, currentVersion, currentVersionCode)) {
+                                    return@use null
+                                }
+                                val apkUrl = if (outputFile.endsWith(".apk", true)) {
+                                    "https://raw.githubusercontent.com/$REPO_OWNER/$REPO_NAME/$branch/app/release/$outputFile"
+                                } else null
+                                UpdateCandidate(
+                                    info = AppUpdateInfo(
+                                        versionName = clean,
+                                        releaseTitle = "v$clean",
+                                        releaseNotes = "",
+                                        releasePageUrl = "$REPO_URL/releases/latest",
+                                        apkDownloadUrl = apkUrl,
+                                        apkFileName = outputFile.ifBlank { "Auraplayer-v$clean.apk" }
+                                    ),
+                                    versionCode = vCode
                                 )
-                            )
-                        } else {
-                            val vNameRaw = json.optString("versionName",
-                                json.optString("version", json.optString("latestVersion", ""))
-                            ).trim()
-                            val vCode = json.optInt("versionCode", -1).takeIf { it > 0 }
-                            val clean = extractVersionToken(vNameRaw) ?: vNameRaw
-                            if (clean.isBlank() && vCode == null) return@use null
-                            val effectiveVer = clean.ifBlank { currentVersion }
-                            if (!isVersionOrBuildNewer(effectiveVer, vCode, currentVersion, currentVersionCode)) {
-                                return@use UpdateCheckResult.UpToDate
                             }
-                            val apkUrl = json.optString("apkUrl",
-                                json.optString("downloadUrl", json.optString("url", ""))
-                            ).trim().takeIf { it.startsWith("https://", true) }
-                            val notes = json.optString("releaseNotes",
-                                json.optString("notes", json.optString("changelog", ""))
-                            ).trim()
-                            return@use UpdateCheckResult.UpdateAvailable(
-                                AppUpdateInfo(
-                                    versionName = clean.ifBlank { "Build $vCode" },
-                                    releaseTitle = "v${clean.ifBlank { vCode.toString() }}",
-                                    releaseNotes = notes,
-                                    releasePageUrl = "$REPO_URL/releases/latest",
-                                    apkDownloadUrl = apkUrl,
-                                    apkFileName = apkUrl?.substringAfterLast("/")?.ifBlank { "Auraplayer-v$effectiveVer.apk" }
+
+                            manifestPath.endsWith(".gradle.kts") || manifestPath.endsWith(".gradle") -> {
+                                val gradleVerName = Regex("""versionName\s*=?\s*["']([^"']+)["']""")
+                                    .find(body)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+                                val gradleVerCode = Regex("""versionCode\s*=?\s*(\d+)""")
+                                    .find(body)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                                val clean = extractVersionToken(gradleVerName) ?: gradleVerName
+                                if (clean.isBlank() && gradleVerCode == null) return@use null
+                                val effectiveVer = clean.ifBlank { currentVersion }
+                                if (!isVersionOrBuildNewer(effectiveVer, gradleVerCode, currentVersion, currentVersionCode)) {
+                                    return@use null
+                                }
+                                val releaseTag = "v$effectiveVer"
+                                val apkAsset = fetchExpandedAssetsApk(releaseTag)
+                                UpdateCandidate(
+                                    info = AppUpdateInfo(
+                                        versionName = clean.ifBlank { "Build $gradleVerCode" },
+                                        releaseTitle = "v${clean.ifBlank { gradleVerCode.toString() }}",
+                                        releaseNotes = "",
+                                        releasePageUrl = if (apkAsset != null) {
+                                            "$REPO_URL/releases/tag/${Uri.encode(releaseTag)}"
+                                        } else {
+                                            "$REPO_URL/releases/latest"
+                                        },
+                                        apkDownloadUrl = apkAsset?.first,
+                                        apkFileName = apkAsset?.second
+                                    ),
+                                    versionCode = gradleVerCode
                                 )
-                            )
+                            }
+
+                            else -> {
+                                val json = JSONObject(body)
+                                val vNameRaw = json.optString("versionName",
+                                    json.optString("version", json.optString("latestVersion", ""))
+                                ).trim()
+                                val vCode = json.optInt("versionCode", -1).takeIf { it > 0 }
+                                val clean = extractVersionToken(vNameRaw) ?: vNameRaw
+                                if (clean.isBlank() && vCode == null) return@use null
+                                val effectiveVer = clean.ifBlank { currentVersion }
+                                if (!isVersionOrBuildNewer(effectiveVer, vCode, currentVersion, currentVersionCode)) {
+                                    return@use null
+                                }
+                                val apkUrl = json.optString("apkUrl",
+                                    json.optString("downloadUrl", json.optString("url", ""))
+                                ).trim().takeIf { it.startsWith("https://", true) }
+                                val notes = json.optString("releaseNotes",
+                                    json.optString("notes", json.optString("changelog", ""))
+                                ).trim()
+                                UpdateCandidate(
+                                    info = AppUpdateInfo(
+                                        versionName = clean.ifBlank { "Build $vCode" },
+                                        releaseTitle = "v${clean.ifBlank { vCode.toString() }}",
+                                        releaseNotes = notes,
+                                        releasePageUrl = "$REPO_URL/releases/latest",
+                                        apkDownloadUrl = apkUrl,
+                                        apkFileName = apkUrl?.substringAfterLast("/")?.ifBlank { "Auraplayer-v$effectiveVer.apk" }
+                                    ),
+                                    versionCode = vCode
+                                )
+                            }
                         }
                     }
                 }.getOrNull()
 
-                if (hit != null) return hit
+                if (candidateOrUpToDate != null &&
+                    (bestCandidate == null || isCandidateNewer(candidateOrUpToDate, bestCandidate))
+                ) {
+                    bestCandidate = candidateOrUpToDate
+                }
             }
         }
 
-        // Also scan root repository contents for directly uploaded .apk files
-        return runCatching {
-            apiClient.newCall(buildGitHubApiRequest(CONTENTS_API_URL)).execute().use { resp ->
-                if (!resp.isSuccessful) return@use null
-                val arr = JSONArray(resp.body?.string().orEmpty())
-                for (i in 0 until arr.length()) {
-                    val obj = arr.optJSONObject(i) ?: continue
-                    val name = obj.optString("name", "")
-                    if (name.endsWith(".apk", ignoreCase = true)) {
-                        val dlUrl = obj.optString("download_url", "").takeIf { it.startsWith("https://", true) }
-                        val ver = extractVersionToken(name) ?: continue
-                        if (isVersionOrBuildNewer(ver, null, currentVersion, currentVersionCode)) {
-                            return@use UpdateCheckResult.UpdateAvailable(
-                                AppUpdateInfo(
-                                    versionName = ver,
-                                    releaseTitle = "v$ver",
-                                    releaseNotes = "",
-                                    releaseSizeBytes = obj.optLong("size", -1L),
-                                    releasePageUrl = obj.optString("html_url", REPO_URL),
-                                    apkDownloadUrl = dlUrl,
-                                    apkFileName = name
+        // Also scan root repository contents for directly uploaded .apk files (if REST API is not rate-limited)
+        if (!skipGitHubApi) {
+            runCatching {
+                apiClient.newCall(buildGitHubApiRequest(CONTENTS_API_URL)).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use
+                    sawSuccessfulFile = true
+                    val arr = JSONArray(readBoundedBody(resp))
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val name = obj.optString("name", "")
+                        if (name.endsWith(".apk", ignoreCase = true)) {
+                            val dlUrl = obj.optString("download_url", "").takeIf { it.startsWith("https://", true) }
+                            val verCode = extractVersionCodeHint(name)
+                            val ver = extractVersionToken(name) ?: verCode?.toString() ?: continue
+                            if (isVersionOrBuildNewer(ver, verCode, currentVersion, currentVersionCode)) {
+                                val cand = UpdateCandidate(
+                                    info = AppUpdateInfo(
+                                        versionName = ver,
+                                        releaseTitle = "v$ver",
+                                        releaseNotes = "",
+                                        releaseSizeBytes = obj.optLong("size", -1L),
+                                        releasePageUrl = obj.optString("html_url", REPO_URL),
+                                        apkDownloadUrl = dlUrl,
+                                        apkFileName = name
+                                    ),
+                                    versionCode = verCode
                                 )
-                            )
+                                val prevBest = bestCandidate
+                                if (prevBest == null || isCandidateNewer(cand, prevBest)) {
+                                    bestCandidate = cand
+                                }
+                            }
                         }
                     }
                 }
-                null
             }
-        }.getOrNull()
+        }
+
+        val resolvedBest = bestCandidate
+        return when {
+            resolvedBest != null -> UpdateCheckResult.UpdateAvailable(resolvedBest.info)
+            sawSuccessfulFile -> UpdateCheckResult.UpToDate
+            else -> null
+        }
     }
 
     fun startInAppDownload(context: Context, updateInfo: AppUpdateInfo) {
@@ -957,21 +1208,90 @@ object AppUpdateChecker {
             .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
             .header("User-Agent", "AuraPulse-Android/${BuildConfig.VERSION_NAME}")
-            .header("Cache-Control", "no-cache")
+            .header("Cache-Control", "no-cache, no-store")
+            .header("Pragma", "no-cache")
             .build()
     }
 
-    private fun extractVersionToken(raw: String): String? {
+    private fun buildWebRequest(url: String): Request {
+        return Request.Builder()
+            .url(url)
+            .header("User-Agent", "AuraPulse-Android/${BuildConfig.VERSION_NAME}")
+            .header("Cache-Control", "no-cache, no-store")
+            .header("Pragma", "no-cache")
+            .build()
+    }
+
+    private fun readBoundedBody(response: okhttp3.Response, maxBytes: Int = MAX_METADATA_BYTES): String {
+        val body = response.body ?: return ""
+        return body.byteStream().use { stream ->
+            val buf = ByteArray(8192)
+            val out = java.io.ByteArrayOutputStream()
+            var total = 0
+            while (total < maxBytes) {
+                val toRead = minOf(buf.size, maxBytes - total)
+                val read = stream.read(buf, 0, toRead)
+                if (read == -1) break
+                out.write(buf, 0, read)
+                total += read
+            }
+            out.toString("UTF-8")
+        }
+    }
+
+    private fun extractXmlTagText(xml: String, tagName: String): String {
+        val match = Regex(
+            """<$tagName\b[^>]*>(.*?)</$tagName>""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+        ).find(xml) ?: return ""
+        return unescapeXmlEntities(match.groupValues[1])
+    }
+
+    private fun unescapeXmlEntities(raw: String): String {
+        return raw
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&amp;", "&")
+    }
+
+    private fun stripHtmlToPlainText(raw: String): String {
+        if (raw.isBlank()) return ""
+        return unescapeXmlEntities(raw)
+            .replace(Regex("""<br\s*/?>|</p>|</li>|</h\d>""", RegexOption.IGNORE_CASE), "\n")
+            .replace(Regex("""<[^>]+>"""), " ")
+            .replace(Regex("""[ \t]+"""), " ")
+            .replace(Regex("""\n{3,}"""), "\n\n")
+            .trim()
+    }
+
+    internal fun extractVersionToken(raw: String): String? {
         val trimmed = raw.trim()
         if (trimmed.isBlank()) return null
+        V_DOTTED_VERSION_REGEX.find(trimmed)?.groupValues?.getOrNull(1)?.let { return it }
         VERSION_REGEX.find(trimmed)?.groupValues?.getOrNull(1)?.let { return it }
         SINGLE_V_REGEX.find(trimmed)?.groupValues?.getOrNull(1)?.let { return it }
         return null
     }
 
-    private fun extractVersionCodeHint(vararg texts: String): Int? {
-        val codeRegex = Regex("""(?i)(?:versionCode|build|code)\s*[:=#]?\s*(\d{2,6})""")
+    internal fun pickBestVersionToken(vararg candidates: String?): String? {
+        var best: String? = null
+        for (raw in candidates) {
+            if (raw.isNullOrBlank()) continue
+            val token = extractVersionToken(raw) ?: continue
+            if (best == null || isNewerVersion(token, best)) {
+                best = token
+            }
+        }
+        return best
+    }
+
+    internal fun extractVersionCodeHint(vararg texts: String): Int? {
+        val codeRegex = Regex("""(?i)(?:version[\s_-]*code|build|code)[\s*_`:=#\(\[]*(\d{1,7})""")
         for (text in texts) {
+            if (text.isBlank()) continue
             val match = codeRegex.find(text) ?: continue
             val parsed = match.groupValues.getOrNull(1)?.toIntOrNull()
             if (parsed != null && parsed > 0) return parsed
@@ -979,7 +1299,29 @@ object AppUpdateChecker {
         return null
     }
 
-    private fun isVersionOrBuildNewer(
+    private fun isCandidateNewer(candidate: UpdateCandidate, currentBest: UpdateCandidate): Boolean {
+        return isCandidateNewerParts(
+            candidate.info.versionName,
+            candidate.versionCode,
+            currentBest.info.versionName,
+            currentBest.versionCode
+        )
+    }
+
+    private fun isCandidateNewerParts(
+        candVer: String,
+        candCode: Int?,
+        bestVer: String,
+        bestCode: Int?
+    ): Boolean {
+        if (isNewerVersion(candVer, bestVer)) return true
+        if (!isNewerVersion(bestVer, candVer) && candCode != null && (bestCode == null || candCode > bestCode)) {
+            return true
+        }
+        return false
+    }
+
+    internal fun isVersionOrBuildNewer(
         remoteVersion: String,
         remoteVersionCode: Int?,
         localVersion: String,

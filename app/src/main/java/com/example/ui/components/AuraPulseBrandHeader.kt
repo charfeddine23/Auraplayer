@@ -134,7 +134,7 @@ fun AuraPulseBrandHeader(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "VIDEO PULSE",
+                        text = "AURA PULSE",
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontFamily = PlusJakartaSansFontFamily,
                             fontWeight = FontWeight.Black,
@@ -153,7 +153,7 @@ fun AuraPulseBrandHeader(
                     text = if (isFrozen) {
                         if (isArabic) "توقفت الهالة • شاهد 5د لإذابة الجليد" else "Aura paused • Watch 5m to thaw"
                     } else {
-                        if (isArabic) "مشغل وسائط الفاخر مدعوم بالذكاء الإصطناعي" else "AI-Powered Luxury Media Player"
+                        if (isArabic) "مشغل الوسائط المحلي الفاخر" else "Luxury Offline Media Player"
                     },
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontFamily = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily,

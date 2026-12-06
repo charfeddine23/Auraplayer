@@ -194,10 +194,16 @@ fun MySpaceScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item(key = "myspace_profile_row") {
+                val profileSummary = if (isArabic) {
+                    "المستوى ${xpState.unlockedLevel} · ${uiState.streakDays} يوم متواصل"
+                } else {
+                    "Lv.${xpState.unlockedLevel} · ${uiState.streakDays} day streak"
+                }
                 MeeTubeProfileRow(
                     displayName = displayName,
                     cyberAvatarConfig = cyberAvatarConfig,
                     isArabic = isArabic,
+                    subtitle = profileSummary,
                     onAvatarClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onNavigateToEditProfile()
@@ -280,6 +286,18 @@ fun MySpaceScreen(
                     onMyVideosClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onNavigateToWatch()
+                    },
+                    onShieldFarmingClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenShieldFarming()
+                    },
+                    onStatisticsClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenStatistics()
+                    },
+                    onRoadmapClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenRoadmap()
                     }
                 )
             }

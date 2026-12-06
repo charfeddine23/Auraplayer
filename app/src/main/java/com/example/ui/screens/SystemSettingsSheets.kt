@@ -1198,7 +1198,7 @@ internal fun SettingsDetailPageScreen(
                                             if (isExcluded) aura.accentDanger.copy(alpha = 0.7f) else dividerColor
                                         ),
                                         modifier = Modifier
-                                            .defaultMinSize(minHeight = 38.dp)
+                                            .defaultMinSize(minHeight = 48.dp)
                                             .clip(RoundedCornerShape(50))
                                             .clickable {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

@@ -180,6 +180,7 @@ fun MyApplicationTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
     storeTheme: StoreTheme = StoreTheme.DEFAULT,
     liquidGlassConfig: LiquidGlassConfig = LiquidGlassConfig(),
+    isArabic: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val systemInDark = isSystemInDarkTheme()
@@ -221,7 +222,7 @@ fun MyApplicationTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = Typography,
+            typography = appTypography(isArabic = isArabic),
             content = content
         )
     }

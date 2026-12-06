@@ -304,7 +304,8 @@ class MainActivity : ComponentActivity() {
             MyApplicationTheme(
                 themeMode = currentThemeMode,
                 storeTheme = activeStoreTheme,
-                liquidGlassConfig = liquidGlassConfig
+                liquidGlassConfig = liquidGlassConfig,
+                isArabic = currentLanguage == AppLanguage.ARABIC
             ) {
                 CompositionLocalProvider(
                     LocalLayoutDirection provides (if (currentLanguage.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr)
@@ -972,7 +973,8 @@ fun VideoPulseApp(
                     AnimatedVisibility(visible = effectiveBottomBarHideProgress < 0.99f) {
                         VideoPulseNavigationRail(
                             currentDestination = currentDestination,
-                            onDestinationSelected = onTabSelected
+                            onDestinationSelected = onTabSelected,
+                            isArabic = isArabic
                         )
                     }
                 }
@@ -1238,6 +1240,7 @@ fun VideoPulseApp(
                     VideoPulseBottomBar(
                         currentDestination = currentDestination,
                         onDestinationSelected = onTabSelected,
+                        isArabic = isArabic,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .onSizeChanged { size ->

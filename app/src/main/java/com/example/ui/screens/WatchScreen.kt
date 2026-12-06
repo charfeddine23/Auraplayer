@@ -2362,7 +2362,7 @@ fun WatchScreen(
                             if (watchSettings.sortBy != WatchSortBy.DEFAULT) aura.accentCyan.copy(alpha = 0.55f) else aura.borderSubtle
                         ),
                         modifier = Modifier
-                            .height(32.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
                             .testTag("watch_quick_sort_button")
                     ) {
                         Row(
@@ -2399,7 +2399,7 @@ fun WatchScreen(
                         color = aura.unselectedChipBg,
                         border = BorderStroke(0.8.dp, aura.borderSubtle),
                         modifier = Modifier
-                            .height(32.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
                             .testTag("watch_quick_sort_dir_button")
                     ) {
                         Box(
@@ -2427,7 +2427,7 @@ fun WatchScreen(
                             if (showUnwatchedOnly) aura.accentCyan.copy(alpha = 0.7f) else aura.borderSubtle
                         ),
                         modifier = Modifier
-                            .height(32.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
                             .testTag("watch_quick_unwatched_button")
                     ) {
                         Row(

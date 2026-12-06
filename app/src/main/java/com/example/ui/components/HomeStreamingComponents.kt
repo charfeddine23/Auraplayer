@@ -185,7 +185,7 @@ fun HomeTopBar(
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = "VIDEO PULSE",
+                    text = "AURA PULSE",
                     fontFamily = PlusJakartaSansFontFamily,
                     fontWeight = FontWeight.Black,
                     fontSize = 16.sp,

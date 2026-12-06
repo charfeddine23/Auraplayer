@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -81,9 +82,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.LiquidGlassBackdropSurface
 import com.example.ui.theme.LiquidGlassConfig
 import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.aura
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -92,20 +95,24 @@ val LocalFloatingBottomBarPadding = staticCompositionLocalOf { 0.dp }
 
 enum class NavDestination(
     val label: String,
+    val labelAr: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector
 ) {
-    HOME("Home", Icons.Filled.Home, Icons.Outlined.Home),
-    WATCH("Watch", Icons.Filled.SmartDisplay, Icons.Outlined.SmartDisplay),
-    LISTEN("Listen", Icons.Filled.Headphones, Icons.Outlined.Headphones),
-    SHORT("Short", Icons.Filled.PlayCircle, Icons.Outlined.PlayCircle),
-    MY_SPACE("My space", Icons.Filled.Person, Icons.Outlined.Person)
+    HOME("Home", "الرئيسية", Icons.Filled.Home, Icons.Outlined.Home),
+    WATCH("Watch", "مشاهدة", Icons.Filled.SmartDisplay, Icons.Outlined.SmartDisplay),
+    LISTEN("Listen", "استماع", Icons.Filled.Headphones, Icons.Outlined.Headphones),
+    SHORT("Short", "شورت", Icons.Filled.PlayCircle, Icons.Outlined.PlayCircle),
+    MY_SPACE("My space", "مساحتي", Icons.Filled.Person, Icons.Outlined.Person);
+
+    fun resolvedLabel(isArabic: Boolean): String = if (isArabic) labelAr else label
 }
 
 @Composable
 fun VideoPulseBottomBar(
     currentDestination: NavDestination,
     onDestinationSelected: (NavDestination) -> Unit,
+    isArabic: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
@@ -165,6 +172,7 @@ fun VideoPulseBottomBar(
                     selectedIndex = selectedIndex,
                     grainBitmap = grainBitmap,
                     isLightGlass = !isDarkGlass,
+                    isArabic = isArabic,
                     haptic = haptic,
                     onDestinationSelected = onDestinationSelected
                 )
@@ -180,6 +188,7 @@ private fun VideoPulseBottomBarInner(
     selectedIndex: Int,
     grainBitmap: ImageBitmap,
     isLightGlass: Boolean,
+    isArabic: Boolean,
     haptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
     onDestinationSelected: (NavDestination) -> Unit
 ) {
@@ -298,6 +307,9 @@ private fun VideoPulseBottomBarInner(
                     destinations.forEach { destination ->
                         val isSelected = destination == currentDestination
                         val interactionSource = remember { MutableInteractionSource() }
+                        val isPressed by interactionSource.collectIsPressedAsState()
+                        val displayLabel = destination.resolvedLabel(isArabic)
+                        val labelFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
 
                         val contentBase = if (isLightGlass) Color(0xFF0F172A) else Color.White
                         val contentColor by animateColorAsState(
@@ -306,17 +318,16 @@ private fun VideoPulseBottomBarInner(
                             label = "tab_content_color"
                         )
                         val iconScale by animateFloatAsState(
-                            targetValue = if (isSelected) 1.06f else 1.0f,
+                            targetValue = when {
+                                isPressed -> 0.92f
+                                isSelected -> 1.06f
+                                else -> 1.0f
+                            },
                             animationSpec = spring(
-                                dampingRatio = 0.78f,
-                                stiffness = Spring.StiffnessMediumLow
+                                dampingRatio = 0.72f,
+                                stiffness = Spring.StiffnessMedium
                             ),
                             label = "tab_icon_scale"
-                        )
-                        val glowAlpha by animateFloatAsState(
-                            targetValue = if (isSelected) 0.32f else 0f,
-                            animationSpec = tween(durationMillis = 220),
-                            label = "tab_glow_alpha"
                         )
 
                         Box(
@@ -349,7 +360,7 @@ private fun VideoPulseBottomBarInner(
                                 ) {
                                     Icon(
                                         imageVector = if (isSelected) destination.selectedIcon else destination.unselectedIcon,
-                                        contentDescription = destination.label,
+                                        contentDescription = displayLabel,
                                         tint = contentColor,
                                         modifier = Modifier.size(22.dp)
                                     )
@@ -358,13 +369,13 @@ private fun VideoPulseBottomBarInner(
                                 Spacer(modifier = Modifier.height(2.dp))
 
                                 Text(
-                                    text = destination.label,
+                                    text = displayLabel,
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = FontFamily.SansSerif,
+                                        fontFamily = labelFont,
                                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                        fontSize = 11.sp,
+                                        fontSize = if (isArabic) 10.sp else 11.sp,
                                         color = contentColor,
-                                        letterSpacing = 0.1.sp
+                                        letterSpacing = if (isArabic) 0.sp else 0.1.sp
                                     ),
                                     maxLines = 1,
                                     softWrap = false,
@@ -447,6 +458,7 @@ fun BottomEdgeFadeInGlass(
 fun VideoPulseNavigationRail(
     currentDestination: NavDestination,
     onDestinationSelected: (NavDestination) -> Unit,
+    isArabic: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
@@ -505,6 +517,7 @@ fun VideoPulseNavigationRail(
                 destinations = destinations,
                 selectedIndex = selectedIndex,
                 isLightGlass = !isDarkGlass,
+                isArabic = isArabic,
                 haptic = haptic,
                 onDestinationSelected = onDestinationSelected
             )
@@ -518,6 +531,7 @@ private fun VideoPulseNavigationRailInner(
     destinations: List<NavDestination>,
     selectedIndex: Int,
     isLightGlass: Boolean,
+    isArabic: Boolean,
     haptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
     onDestinationSelected: (NavDestination) -> Unit
 ) {
@@ -582,6 +596,9 @@ private fun VideoPulseNavigationRailInner(
             destinations.forEach { destination ->
                 val isSelected = destination == currentDestination
                 val interactionSource = remember { MutableInteractionSource() }
+                val isPressed by interactionSource.collectIsPressedAsState()
+                val displayLabel = destination.resolvedLabel(isArabic)
+                val labelFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
                 val contentBase = if (isLightGlass) Color(0xFF0F172A) else Color.White
                 val contentColor by animateColorAsState(
                     targetValue = if (isSelected) contentBase else contentBase.copy(alpha = 0.65f),
@@ -589,10 +606,14 @@ private fun VideoPulseNavigationRailInner(
                     label = "rail_tab_content_color"
                 )
                 val iconScale by animateFloatAsState(
-                    targetValue = if (isSelected) 1.06f else 1.0f,
+                    targetValue = when {
+                        isPressed -> 0.92f
+                        isSelected -> 1.06f
+                        else -> 1.0f
+                    },
                     animationSpec = spring(
-                        dampingRatio = 0.78f,
-                        stiffness = Spring.StiffnessMediumLow
+                        dampingRatio = 0.72f,
+                        stiffness = Spring.StiffnessMedium
                     ),
                     label = "rail_tab_icon_scale"
                 )
@@ -624,17 +645,17 @@ private fun VideoPulseNavigationRailInner(
                     ) {
                         Icon(
                             imageVector = if (isSelected) destination.selectedIcon else destination.unselectedIcon,
-                            contentDescription = destination.label,
+                            contentDescription = displayLabel,
                             tint = contentColor,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = destination.label,
+                            text = displayLabel,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.SansSerif,
+                                fontFamily = labelFont,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                fontSize = 10.5.sp,
+                                fontSize = if (isArabic) 10.sp else 10.5.sp,
                                 color = contentColor
                             ),
                             maxLines = 1,

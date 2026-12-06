@@ -588,6 +588,9 @@ fun applyLiquidGlassToPalette(
     val elevatedBase = if (base.isDark) Color(0xFF142138) else Color(0xFFF9FCFF)
     val dialogBase = if (base.isDark) Color(0xFF0B1322) else Color(0xFFF7FAFF)
 
+    val borderTone = if (base.isDark) Color.White else Color(0xFF64748B)
+    val effectiveBorderAlpha = if (base.isDark) borderAlpha else (0.24f + rim * 0.28f).coerceIn(0.20f, 0.56f)
+
     return base.copy(
         isGlassStyle = true,
         isNeumorphic = false,
@@ -598,9 +601,10 @@ fun applyLiquidGlassToPalette(
         dialogBg = dialogBase.copy(alpha = dialogAlpha),
         bottomBarBg = dialogBase.copy(alpha = bottomAlpha),
         iconButtonBg = (if (base.isDark) Color.White else base.accentCyan).copy(alpha = 0.14f + rim * 0.10f),
-        borderSubtle = Color.White.copy(alpha = borderAlpha),
-        borderMuted = Color.White.copy(alpha = (borderAlpha * 0.58f).coerceIn(0.08f, 0.48f)),
-        borderBrushStart = Color.White.copy(alpha = (0.24f + rim * 0.58f).coerceIn(0.20f, 0.86f)),
+        textSecondary = if (base.isDark) base.textSecondary else Color(0xFF334155),
+        borderSubtle = borderTone.copy(alpha = effectiveBorderAlpha),
+        borderMuted = borderTone.copy(alpha = (effectiveBorderAlpha * 0.62f).coerceIn(0.12f, 0.40f)),
+        borderBrushStart = (if (base.isDark) Color.White else Color(0xFF94A3B8)).copy(alpha = (0.24f + rim * 0.48f).coerceIn(0.20f, 0.78f)),
         borderBrushEnd = base.accentCyan.copy(alpha = (0.16f + glow * 0.58f).coerceIn(0.14f, 0.76f))
     )
 }

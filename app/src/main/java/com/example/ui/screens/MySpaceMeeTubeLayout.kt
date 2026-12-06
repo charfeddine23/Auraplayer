@@ -25,14 +25,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,6 +71,7 @@ internal fun MeeTubeProfileRow(
     displayName: String,
     cyberAvatarConfig: CyberAvatarConfig,
     isArabic: Boolean,
+    subtitle: String = "",
     onAvatarClick: () -> Unit,
     onCastClick: () -> Unit
 ) {
@@ -111,19 +116,36 @@ internal fun MeeTubeProfileRow(
 
         Spacer(modifier = Modifier.width(18.dp))
 
-        Text(
-            text = displayName,
-            style = MaterialTheme.typography.headlineSmall.copy(
-                color = aura.textPrimary,
-                fontWeight = FontWeight.Bold,
-                fontSize = 23.sp
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Column(
             modifier = Modifier
                 .weight(1f)
                 .clickable(onClick = onAvatarClick)
-        )
+        ) {
+            Text(
+                text = displayName,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    color = aura.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 23.sp
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (subtitle.isNotBlank()) {
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = aura.textSecondary,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.5.sp,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.width(12.dp))
 
@@ -265,6 +287,7 @@ internal fun MeeTubeHistoryHeaderRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 10.dp)
             .testTag("myspace_history_row"),
@@ -295,7 +318,10 @@ internal fun MeeTubeLibrarySection(
     onWatchLaterClick: () -> Unit,
     onLikedVideosClick: () -> Unit,
     onPlaylistsClick: () -> Unit,
-    onMyVideosClick: () -> Unit
+    onMyVideosClick: () -> Unit,
+    onShieldFarmingClick: () -> Unit = {},
+    onStatisticsClick: () -> Unit = {},
+    onRoadmapClick: () -> Unit = {}
 ) {
     val aura = MaterialTheme.aura
 
@@ -377,7 +403,7 @@ internal fun MeeTubeLibrarySection(
                     )
                 }
 
-                // Row 2: My videos (aligned cleanly to 1/4 width column)
+                // Row 2: 4 balanced tiles (My videos, Shield Vault, Analytics, XP Roadmap)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -389,9 +415,27 @@ internal fun MeeTubeLibrarySection(
                         testTag = "myspace_lib_my_videos",
                         modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.weight(1f))
-                    Spacer(modifier = Modifier.weight(1f))
-                    Spacer(modifier = Modifier.weight(1f))
+                    MeeTubeSquareTile(
+                        icon = Icons.Default.Shield,
+                        label = if (isArabic) "الدروع" else "Shields",
+                        onClick = onShieldFarmingClick,
+                        testTag = "myspace_lib_shields",
+                        modifier = Modifier.weight(1f)
+                    )
+                    MeeTubeSquareTile(
+                        icon = Icons.Default.BarChart,
+                        label = if (isArabic) "الإحصائيات" else "Analytics",
+                        onClick = onStatisticsClick,
+                        testTag = "myspace_lib_analytics",
+                        modifier = Modifier.weight(1f)
+                    )
+                    MeeTubeSquareTile(
+                        icon = Icons.Default.Map,
+                        label = if (isArabic) "المستويات" else "Roadmap",
+                        onClick = onRoadmapClick,
+                        testTag = "myspace_lib_roadmap",
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }

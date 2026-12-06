@@ -50,9 +50,7 @@ import com.example.data.model.LocalDeviceVideo
 import com.example.data.model.MediaItem
 import com.example.data.preferences.StreakPreferencesRepository
 import com.example.data.util.LocalMediaScanner
-import com.example.ui.components.AccountRankAndRedeemDialog
 import com.example.ui.components.LocalFloatingBottomBarPadding
-import com.example.ui.components.MemberStreakRank
 import com.example.ui.components.MySpaceHistorySheet
 import com.example.ui.components.MySpaceLikedVideosSheet
 import com.example.ui.components.MySpaceOfflineMediaSheet
@@ -60,7 +58,6 @@ import com.example.ui.components.MySpaceWatchlistSheet
 import com.example.ui.components.allCatalogMediaItems
 import com.example.ui.components.asHomeMediaItem
 import com.example.ui.components.formatCleanTitle
-import com.example.ui.components.resolveEarnedTitle
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.LocalLiquidGlassConfig
@@ -110,15 +107,8 @@ fun MySpaceScreen(
     val bookmarkGroups by watchViewModel.bookmarkGroups.collectAsState()
 
     val isArabic = currentLanguage == AppLanguage.ARABIC
-    val streakDays = uiState.streakDays
-    val totalWatchHours = streakViewModel.getTotalWatchHours()
-    val currentRank = remember(streakDays) { MemberStreakRank.forStreak(streakDays) }
-    val earnedTitle = remember(xpState.unlockedLevel) { resolveEarnedTitle(xpState.unlockedLevel) }
-
     val prefsRepo = remember(context) { StreakPreferencesRepository.getInstance(context) }
 
-    var showAccountRankDialog by remember { mutableStateOf(false) }
-    var showAccountsHubSheet by remember { mutableStateOf(false) }
     var showWatchlistSheet by remember { mutableStateOf(false) }
     var showLikedVideosSheet by remember { mutableStateOf(false) }
     var showHistorySheet by remember { mutableStateOf(false) }
@@ -248,7 +238,7 @@ fun MySpaceScreen(
                     isArabic = isArabic,
                     onAccountsClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        showAccountsHubSheet = true
+                        onNavigateToEditProfile()
                     },
                     onSettingsClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -338,44 +328,6 @@ fun MySpaceScreen(
             }
         }
 
-        if (showAccountsHubSheet) {
-            MeeTubeAccountsHubSheet(
-                userName = displayName,
-                streakDays = streakDays,
-                shieldsCount = uiState.shieldsCount,
-                totalWatchHours = totalWatchHours,
-                xpState = xpState,
-                currentRank = currentRank,
-                currentThemeMode = currentThemeMode,
-                currentLanguage = currentLanguage,
-                isCheckingForUpdates = isCheckingForUpdates,
-                isArabic = isArabic,
-                onDismiss = { showAccountsHubSheet = false },
-                onEditProfile = onNavigateToEditProfile,
-                onOpenRankDialog = { showAccountRankDialog = true },
-                onOpenRoadmap = onOpenRoadmap,
-                onOpenShieldFarming = onOpenShieldFarming,
-                onOpenStatistics = onOpenStatistics,
-                onCycleThemeMode = {
-                    val next = when (currentThemeMode) {
-                        ThemeMode.DARK -> ThemeMode.LIGHT
-                        ThemeMode.LIGHT -> ThemeMode.SYSTEM
-                        ThemeMode.SYSTEM -> ThemeMode.DARK
-                    }
-                    onThemeModeChange(next)
-                },
-                onToggleLanguage = {
-                    val next = if (currentLanguage == AppLanguage.ARABIC) {
-                        AppLanguage.ENGLISH
-                    } else {
-                        AppLanguage.ARABIC
-                    }
-                    onLanguageChange(next)
-                },
-                onCheckForUpdates = onCheckForUpdates
-            )
-        }
-
         if (showPlaylistsSheet) {
             MeeTubePlaylistsSheet(
                 bookmarkGroups = bookmarkGroups,
@@ -383,23 +335,6 @@ fun MySpaceScreen(
                 onDismiss = { showPlaylistsSheet = false },
                 onOpenWatch = onNavigateToWatch,
                 onOpenListen = onNavigateToListen
-            )
-        }
-
-        if (showAccountRankDialog) {
-            AccountRankAndRedeemDialog(
-                streakDays = streakDays,
-                currentRank = currentRank,
-                earnedTitle = earnedTitle,
-                isPremiumActivated = isPremiumActivated,
-                isArabic = isArabic,
-                onActivatePremiumWithCode = {
-                    streakViewModel.setPremiumActivated(true, isArabic = isArabic)
-                },
-                onDeactivatePremium = {
-                    streakViewModel.setPremiumActivated(false, isArabic = isArabic)
-                },
-                onDismiss = { showAccountRankDialog = false }
             )
         }
 

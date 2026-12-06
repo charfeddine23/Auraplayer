@@ -54,20 +54,25 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ArrowCircleDown
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Brush
+import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Headset
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Pending
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.PlayCircleOutline
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
@@ -107,6 +112,9 @@ import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.data.util.SecurityUtils
 import com.example.media.ListenPlaybackManager
+import com.example.ui.components.AccountRankAndRedeemDialog
+import com.example.ui.components.MemberStreakRank
+import com.example.ui.components.resolveEarnedTitle
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.LiquidGlassBackdropSurface
@@ -123,6 +131,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
+import java.util.Locale
 
 private data class SettingsListItemSpec(
     val id: String,
@@ -146,6 +155,7 @@ fun SystemSettingsScreen(
     onOpenEditProfile: () -> Unit = {},
     onOpenStatistics: () -> Unit = {},
     onOpenRoadmap: () -> Unit = {},
+    onOpenShieldFarming: () -> Unit = {},
     onCheckForUpdates: () -> Unit = {},
     isCheckingForUpdates: Boolean = false,
     onNavigateToListen: () -> Unit = {},
@@ -157,12 +167,17 @@ fun SystemSettingsScreen(
     val haptic = LocalHapticFeedback.current
     val listenManager = remember(context) { ListenPlaybackManager.getInstance(context) }
 
+    val uiState by streakViewModel.uiState.collectAsState()
     val isPremiumActivated by streakViewModel.isPremiumActivated.collectAsState()
     val activeStoreTheme by streakViewModel.activeStoreTheme.collectAsState()
     val userName by streakViewModel.userName.collectAsState()
     val xpState by streakViewModel.xpState.collectAsState()
     val isFullScreenMode by streakViewModel.isFullScreenMode.collectAsState()
     val glassConfig = LocalLiquidGlassConfig.current
+
+    val totalWatchHours = streakViewModel.getTotalWatchHours()
+    val currentRank = remember(uiState.streakDays) { MemberStreakRank.forStreak(uiState.streakDays) }
+    val earnedTitle = remember(xpState.unlockedLevel) { resolveEarnedTitle(xpState.unlockedLevel) }
 
     var isMultiThemeEngineOpen by remember { mutableStateOf(false) }
     var isLiquidGlassLabOpen by remember { mutableStateOf(false) }
@@ -189,8 +204,9 @@ fun SystemSettingsScreen(
     var vaultPinError by remember { mutableStateOf<String?>(null) }
     var hasCustomVaultPin by remember { mutableStateOf(streakViewModel.hasCustomVaultPin()) }
 
-    // Premium Dialog States
+    // Premium & Rank Dialog States
     var showPremiumDialog by remember { mutableStateOf(false) }
+    var showAccountRankDialog by remember { mutableStateOf(false) }
     var premiumCodeInput by remember { mutableStateOf("") }
     var premiumCodeError by remember { mutableStateOf<String?>(null) }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
@@ -277,6 +293,7 @@ fun SystemSettingsScreen(
             isLiquidGlassLabOpen -> isLiquidGlassLabOpen = false
             showChangeVaultPinDialog -> showChangeVaultPinDialog = false
             showVaultAuthDialog -> showVaultAuthDialog = false
+            showAccountRankDialog -> showAccountRankDialog = false
             showPremiumDialog -> showPremiumDialog = false
             activeSheet != null -> activeSheet = null
             isMultiThemeEngineOpen -> isMultiThemeEngineOpen = false
@@ -305,6 +322,11 @@ fun SystemSettingsScreen(
 
     val showAccountRow = matches("Account", "profile", "الحساب", "الملف", userName)
     val showPremiumRow = matches("Aura Pulse Premium", "redeem", "membership", "بريميوم", "العضوية", "كود")
+    val showRankRow = matches("Rank", "Premium", "Redeem", "Tier", "الرتبة", "بريميوم", "رمز", currentRank.title, earnedTitle.titleEn, earnedTitle.titleAr)
+    val showRoadmapRow = matches("XP Roadmap", "Milestones", "Levels", "Rewards", "مسار المستويات", "المستويات", "المكافآت", "خارطة")
+    val showShieldFarmingRow = matches("Shield Farming", "Shields", "Vault", "مزرعة الدروع", "الدروع")
+    val showAnalyticsRow = matches("Detailed Analytics", "Statistics", "Stats", "الإحصائيات التفصيلية", "الإحصائيات", "التحليلات")
+    val showCheckUpdatesRow = matches("Check for Updates", "Updates", "Version", "التحقق من التحديثات", "التحديثات")
 
     val showEqRow = matches("Equalizer", "audio", "effects", "bass", "spatial", "crossfade", "fade", "المعادل", "الصوت", "المؤثرات", "التلاشي")
     val showAutoResumeRow = matches("Auto-resume", "resume", "playback", "الاستئناف", "التشغيل")
@@ -407,8 +429,9 @@ fun SystemSettingsScreen(
     }
 
     val showThemeEngineCard = matches("Multi-Theme Engine", "themes", "محرك الثيمات", activeStoreTheme.displayName)
-    val anyMatches = showAccountRow || showPremiumRow || showEqRow || showAutoResumeRow ||
-        showSpeedRow || showDefaultPlayerRow || showBgPlayRow ||
+    val showAccountProgressSection = showRankRow || showRoadmapRow || showShieldFarmingRow || showAnalyticsRow || showCheckUpdatesRow
+    val anyMatches = showAccountRow || showPremiumRow || showAccountProgressSection || showEqRow ||
+        showAutoResumeRow || showSpeedRow || showDefaultPlayerRow || showBgPlayRow ||
         filteredMainItems.isNotEmpty() || showThemeEngineCard
 
     Box(
@@ -562,11 +585,19 @@ fun SystemSettingsScreen(
                 item(key = "settings_identity_card") {
                     SettingsGroupedCard(containerColor = cardSurface, borderColor = cardBorder) {
                         if (showAccountRow) {
-                            val profileSubtitle = if (userName.isBlank()) {
-                                if (isArabic) "إعداد الاسم والصورة الشخصية" else "Set up name & avatar • Lv.${xpState.unlockedLevel}"
-                            } else {
-                                if (isArabic) "$userName • المستوى ${xpState.unlockedLevel}" else "$userName • Level ${xpState.unlockedLevel}"
-                            }
+                            val profileSubtitle = String.format(
+                                Locale.US,
+                                if (isArabic) {
+                                    "%sالمستوى %d · %d يوم · %d درع · %.1f ساعة"
+                                } else {
+                                    "%sLv.%d · %d day streak · %d shields · %.1fh"
+                                },
+                                if (userName.isBlank()) "" else "$userName · ",
+                                xpState.unlockedLevel,
+                                uiState.streakDays,
+                                uiState.shieldsCount,
+                                totalWatchHours
+                            )
                             SettingsNavigationRow(
                                 icon = Icons.Outlined.Person,
                                 title = if (isArabic) "الحساب والملف الشخصي" else "Account & profile",
@@ -575,6 +606,7 @@ fun SystemSettingsScreen(
                                 titleColor = aura.textPrimary,
                                 subtitleColor = mutedText,
                                 chevronTint = chevronTint,
+                                modifier = Modifier.testTag("settings_account_profile_row"),
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onOpenEditProfile()
@@ -604,6 +636,130 @@ fun SystemSettingsScreen(
                                     showPremiumDialog = true
                                 }
                             )
+                        }
+                    }
+                }
+            }
+
+            // 2b. Account Progress, Rank, Shields, Roadmap, Analytics & Updates (moved from Account hub)
+            if (showAccountProgressSection) {
+                item(key = "settings_account_progress_section") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = if (isArabic) "الحساب والتقدم" else "ACCOUNT & PROGRESS",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = mutedText,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.5.sp,
+                                letterSpacing = 0.8.sp
+                            ),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+
+                        SettingsGroupedCard(containerColor = cardSurface, borderColor = cardBorder) {
+                            var needsDivider = false
+
+                            if (showRankRow) {
+                                SettingsNavigationRow(
+                                    icon = Icons.Outlined.EmojiEvents,
+                                    title = if (isArabic) "الرتبة ورمز البريميوم" else "Rank & Premium Code",
+                                    subtitle = if (isArabic) {
+                                        "${currentRank.title} • ${earnedTitle.titleAr}"
+                                    } else {
+                                        "${currentRank.title} • ${earnedTitle.titleEn}"
+                                    },
+                                    trailingText = currentRank.title,
+                                    iconTint = currentRank.primaryColor,
+                                    titleColor = aura.textPrimary,
+                                    subtitleColor = mutedText,
+                                    chevronTint = chevronTint,
+                                    modifier = Modifier.testTag("settings_rank_premium_row"),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showAccountRankDialog = true
+                                    }
+                                )
+                                needsDivider = true
+                            }
+
+                            if (showRoadmapRow) {
+                                if (needsDivider) SettingsIndentedDivider(color = dividerColor)
+                                SettingsNavigationRow(
+                                    icon = Icons.Outlined.Map,
+                                    title = if (isArabic) "مسار المستويات والمكافآت" else "XP Roadmap & Milestones",
+                                    trailingText = if (isArabic) "المستوى ${xpState.unlockedLevel}" else "Lv.${xpState.unlockedLevel}",
+                                    iconTint = iconTint,
+                                    titleColor = aura.textPrimary,
+                                    subtitleColor = mutedText,
+                                    chevronTint = chevronTint,
+                                    modifier = Modifier.testTag("settings_roadmap_row"),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onOpenRoadmap()
+                                    }
+                                )
+                                needsDivider = true
+                            }
+
+                            if (showShieldFarmingRow) {
+                                if (needsDivider) SettingsIndentedDivider(color = dividerColor)
+                                SettingsNavigationRow(
+                                    icon = Icons.Outlined.Shield,
+                                    title = if (isArabic) "مزرعة الدروع" else "Shield Farming & Vault",
+                                    trailingText = "${uiState.shieldsCount}",
+                                    iconTint = iconTint,
+                                    titleColor = aura.textPrimary,
+                                    subtitleColor = mutedText,
+                                    chevronTint = chevronTint,
+                                    modifier = Modifier.testTag("settings_shield_farming_row"),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onOpenShieldFarming()
+                                    }
+                                )
+                                needsDivider = true
+                            }
+
+                            if (showAnalyticsRow) {
+                                if (needsDivider) SettingsIndentedDivider(color = dividerColor)
+                                SettingsNavigationRow(
+                                    icon = Icons.Outlined.BarChart,
+                                    title = if (isArabic) "الإحصائيات التفصيلية" else "Detailed Analytics",
+                                    trailingText = String.format(Locale.US, "%.1fh", totalWatchHours),
+                                    iconTint = iconTint,
+                                    titleColor = aura.textPrimary,
+                                    subtitleColor = mutedText,
+                                    chevronTint = chevronTint,
+                                    modifier = Modifier.testTag("settings_analytics_row"),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onOpenStatistics()
+                                    }
+                                )
+                                needsDivider = true
+                            }
+
+                            if (showCheckUpdatesRow) {
+                                if (needsDivider) SettingsIndentedDivider(color = dividerColor)
+                                SettingsNavigationRow(
+                                    icon = Icons.Outlined.SystemUpdate,
+                                    title = if (isCheckingForUpdates) {
+                                        if (isArabic) "جاري التحقق من التحديثات..." else "Checking for updates..."
+                                    } else {
+                                        if (isArabic) "التحقق من التحديثات" else "Check for Updates"
+                                    },
+                                    trailingText = "v${BuildConfig.VERSION_NAME}",
+                                    iconTint = if (isCheckingForUpdates) aura.accentCyan else iconTint,
+                                    titleColor = aura.textPrimary,
+                                    subtitleColor = mutedText,
+                                    chevronTint = chevronTint,
+                                    modifier = Modifier.testTag("settings_updates_row"),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onCheckForUpdates()
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -843,6 +999,7 @@ fun SystemSettingsScreen(
                     SettingsGroupedCard(containerColor = cardSurface, borderColor = cardBorder) {
                         filteredMainItems.forEachIndexed { idx, spec ->
                             val trailing = when (spec.sheet) {
+                                ActiveSettingsSheet.APPEARANCE -> if (isArabic) currentThemeMode.labelAr else currentThemeMode.labelEn
                                 ActiveSettingsSheet.LANGUAGE -> if (currentLanguage == AppLanguage.ARABIC) "العربية" else "English"
                                 else -> null
                             }
@@ -1119,6 +1276,24 @@ fun SystemSettingsScreen(
                     }
                 },
                 onDismiss = { showPremiumDialog = false }
+            )
+        }
+
+        // Rank & Premium Code Dialog (moved from Account hub)
+        if (showAccountRankDialog) {
+            AccountRankAndRedeemDialog(
+                streakDays = uiState.streakDays,
+                currentRank = currentRank,
+                earnedTitle = earnedTitle,
+                isPremiumActivated = isPremiumActivated,
+                isArabic = isArabic,
+                onActivatePremiumWithCode = {
+                    streakViewModel.setPremiumActivated(true, isArabic = isArabic)
+                },
+                onDeactivatePremium = {
+                    streakViewModel.setPremiumActivated(false, isArabic = isArabic)
+                },
+                onDismiss = { showAccountRankDialog = false }
             )
         }
 

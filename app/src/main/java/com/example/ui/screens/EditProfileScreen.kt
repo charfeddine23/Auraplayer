@@ -92,6 +92,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 
 data class AvatarPreset(
     val id: Int,
@@ -220,6 +221,7 @@ fun EditProfileScreen(
     }
 
     val xpState by streakViewModel.xpState.collectAsState()
+    val totalWatchHours = streakViewModel.getTotalWatchHours()
     val currentTierBadge = streakViewModel.getUserTierBadge(xpState.unlockedLevel, isArabic)
 
     val glassConfig = LocalLiquidGlassConfig.current
@@ -264,7 +266,7 @@ fun EditProfileScreen(
                 Spacer(modifier = Modifier.width(12.dp))
 
                 Text(
-                    text = if (isArabic) "تعديل الملف الشخصي" else "Edit Profile",
+                    text = if (isArabic) "الحساب والملف الشخصي" else "Account & Profile",
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.ExtraBold,
                         color = aura.textPrimary
@@ -358,6 +360,27 @@ fun EditProfileScreen(
                                     )
                                 )
                             }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Text(
+                                text = String.format(
+                                    Locale.US,
+                                    if (isArabic) {
+                                        "المستوى %d · %d يوم متواصل · %d درع · %.1f ساعة"
+                                    } else {
+                                        "Lv.%d · %d day streak · %d shields · %.1fh watched"
+                                    },
+                                    xpState.unlockedLevel,
+                                    uiState.streakDays,
+                                    uiState.shieldsCount,
+                                    totalWatchHours
+                                ),
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    color = aura.textSecondary,
+                                    fontFeatureSettings = "tnum"
+                                )
+                            )
 
                             if (activeCyberAvatar != null) {
                                 Spacer(modifier = Modifier.height(10.dp))

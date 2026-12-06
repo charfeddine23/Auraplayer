@@ -1300,6 +1300,9 @@ fun VideoPulseApp(
                 onOpenRoadmap = {
                     isRoadmapOpen = true
                 },
+                onOpenShieldFarming = {
+                    isShieldFarmingOpen = true
+                },
                 onCheckForUpdates = onCheckForUpdates,
                 isCheckingForUpdates = isCheckingForUpdates,
                 onNavigateToListen = {

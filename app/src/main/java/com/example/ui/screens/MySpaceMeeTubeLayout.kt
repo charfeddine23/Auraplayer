@@ -25,27 +25,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -63,19 +54,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.CyberAvatarConfig
 import com.example.data.local.VideoBookmarkGroup
-import com.example.data.model.RoadmapXpState
 import com.example.ui.components.CyberAvatarPortraitCanvas
-import com.example.ui.components.MemberStreakRank
-import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.GlassModalBottomSheet
-import com.example.ui.theme.LiquidGlassBackdropSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
-import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
 import com.example.ui.theme.auraCardBorderBrush
 import com.example.ui.theme.glassContainer
 import com.example.ui.theme.liquidGlassSurface
-import java.util.Locale
 
 @Composable
 internal fun MeeTubeProfileRow(
@@ -207,7 +192,7 @@ internal fun MeeTubeAccountSettingsPills(
                 border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, aura.borderSubtle),
                 modifier = Modifier
                     .weight(1f)
-                    .height(46.dp)
+                    .height(48.dp)
                     .then(
                         if (glassConfig.enabled) {
                             Modifier.liquidGlassSurface(
@@ -224,7 +209,7 @@ internal fun MeeTubeAccountSettingsPills(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
-                        text = if (isArabic) "الحسابات" else "Accounts",
+                        text = if (isArabic) "الحساب" else "Account",
                         style = MaterialTheme.typography.bodyMedium.copy(
                             color = aura.textPrimary,
                             fontWeight = FontWeight.Medium,
@@ -240,7 +225,7 @@ internal fun MeeTubeAccountSettingsPills(
                 border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, aura.borderSubtle),
                 modifier = Modifier
                     .weight(1f)
-                    .height(46.dp)
+                    .height(48.dp)
                     .then(
                         if (glassConfig.enabled) {
                             Modifier.liquidGlassSurface(
@@ -549,120 +534,6 @@ private fun MeeTubeSquareTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun MeeTubeAccountsHubSheet(
-    userName: String,
-    streakDays: Int,
-    shieldsCount: Int,
-    totalWatchHours: Float,
-    xpState: RoadmapXpState,
-    currentRank: MemberStreakRank,
-    currentThemeMode: ThemeMode,
-    currentLanguage: AppLanguage,
-    isCheckingForUpdates: Boolean,
-    isArabic: Boolean,
-    onDismiss: () -> Unit,
-    onEditProfile: () -> Unit,
-    onOpenRankDialog: () -> Unit,
-    onOpenRoadmap: () -> Unit,
-    onOpenShieldFarming: () -> Unit,
-    onOpenStatistics: () -> Unit,
-    onCycleThemeMode: () -> Unit,
-    onToggleLanguage: () -> Unit,
-    onCheckForUpdates: () -> Unit
-) {
-    val aura = MaterialTheme.aura
-
-    GlassModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = aura.dialogBg,
-        contentColor = aura.textPrimary,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = userName.ifBlank { if (isArabic) "الحساب والملف" else "Account & Studio Hub" },
-                style = MaterialTheme.typography.titleLarge.copy(
-                    color = aura.textPrimary,
-                    fontWeight = FontWeight.Bold
-                )
-            )
-            Text(
-                text = String.format(
-                    Locale.US,
-                    if (isArabic) {
-                        "المستوى %d · %d يوم متواصل · %d درع · %.1f ساعة"
-                    } else {
-                        "Lv.%d · %d day streak · %d shields · %.1fh watched"
-                    },
-                    xpState.unlockedLevel,
-                    streakDays,
-                    shieldsCount,
-                    totalWatchHours
-                ),
-                style = MaterialTheme.typography.bodySmall.copy(
-                    color = aura.textSecondary,
-                    fontFeatureSettings = "tnum"
-                )
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-
-            AccountsHubOptionRow(
-                icon = Icons.Default.Edit,
-                title = if (isArabic) "تعديل الاسم والصورة" else "Edit Profile & Avatar",
-                onClick = { onDismiss(); onEditProfile() }
-            )
-            AccountsHubOptionRow(
-                icon = Icons.Default.EmojiEvents,
-                title = if (isArabic) "الرتبة ورمز البريميوم (${currentRank.title})" else "Rank & Premium Code (${currentRank.title})",
-                onClick = { onDismiss(); onOpenRankDialog() }
-            )
-            AccountsHubOptionRow(
-                icon = Icons.Default.AccountCircle,
-                title = if (isArabic) "مسار المستويات والمكافآت" else "XP Roadmap & Milestones",
-                onClick = { onDismiss(); onOpenRoadmap() }
-            )
-            AccountsHubOptionRow(
-                icon = Icons.Default.Shield,
-                title = if (isArabic) "مزرعة الدروع" else "Shield Farming & Vault",
-                onClick = { onDismiss(); onOpenShieldFarming() }
-            )
-            AccountsHubOptionRow(
-                icon = Icons.Default.BarChart,
-                title = if (isArabic) "الإحصائيات التفصيلية" else "Detailed Analytics",
-                onClick = { onDismiss(); onOpenStatistics() }
-            )
-            AccountsHubOptionRow(
-                icon = Icons.Default.DarkMode,
-                title = if (isArabic) "المظهر: ${currentThemeMode.labelAr}" else "Theme: ${currentThemeMode.labelEn}",
-                onClick = onCycleThemeMode
-            )
-            AccountsHubOptionRow(
-                icon = Icons.Default.Language,
-                title = if (isArabic) "اللغة: العربية" else "Language: ${currentLanguage.labelEn}",
-                onClick = onToggleLanguage
-            )
-            AccountsHubOptionRow(
-                icon = Icons.Default.SystemUpdate,
-                title = if (isCheckingForUpdates) {
-                    if (isArabic) "جاري التحقق..." else "Checking for updates..."
-                } else {
-                    if (isArabic) "التحقق من التحديثات" else "Check for Updates"
-                },
-                onClick = { onDismiss(); onCheckForUpdates() }
-            )
-            Spacer(modifier = Modifier.height(14.dp))
         }
     }
 }

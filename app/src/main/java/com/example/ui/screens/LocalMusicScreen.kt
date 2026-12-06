@@ -130,8 +130,8 @@ internal fun LocalMusicScreen(
     userPlaylists: List<UserAudioPlaylist>,
     favoriteIds: Set<String>,
     onBack: () -> Unit,
-    onPlayTrack: (LocalAudioTrack) -> Unit,
-    onPlaySequential: (List<LocalAudioTrack>) -> Unit = { list -> list.firstOrNull()?.let(onPlayTrack) },
+    onPlayTrack: (LocalAudioTrack, List<LocalAudioTrack>) -> Unit,
+    onPlaySequential: (List<LocalAudioTrack>) -> Unit = { list -> list.firstOrNull()?.let { onPlayTrack(it, list) } },
     onShufflePlay: (List<LocalAudioTrack>) -> Unit,
     onOpenProfileStudio: () -> Unit,
     onScanDeviceMusic: () -> Unit,
@@ -336,7 +336,7 @@ internal fun LocalMusicScreen(
                             .clickable(enabled = heroTrack != null) {
                                 heroTrack?.let {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onPlayTrack(it)
+                                    onPlayTrack(it, filteredSortedTracks)
                                 }
                             }
                             .testTag("local_music_hero_card")
@@ -723,7 +723,7 @@ internal fun LocalMusicScreen(
                                     LocalSongGridCard(
                                         track = track,
                                         isCurrent = track.id == currentTrackId,
-                                        onClick = { onPlayTrack(track) },
+                                        onClick = { onPlayTrack(track, filteredSortedTracks) },
                                         onMissingCoverResolve = onMissingCoverResolve,
                                         modifier = Modifier.weight(1f)
                                     )

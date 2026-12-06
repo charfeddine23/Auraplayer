@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.LiquidGlassBackdropSurface
+import com.example.ui.theme.LiquidGlassConfig
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.aura
 import kotlin.math.roundToInt
@@ -114,54 +115,87 @@ fun VideoPulseBottomBar(
     val selectedIndex = destinations.indexOf(currentDestination).coerceAtLeast(0)
     val grainBitmap = remember { createFilmGrainBitmap(sizePx = 128) }
 
+    val effectiveGlassConfig = remember(glassConfig, aura.isDark) {
+        if (glassConfig.enabled) {
+            glassConfig
+        } else {
+            LiquidGlassConfig(
+                enabled = true,
+                cornerRadiusDp = 34f,
+                blurIntensityDp = 18f,
+                refractionPx = 22f,
+                specularRim = 0.68f,
+                tintScrim = if (aura.isDark) 0.40f else 0.44f,
+                accentGlow = 0.22f,
+                edgeFalloff = 0.28f,
+                lensZoom = 1.03f,
+                refractionCurve = 2.1f,
+                dispersion = 0.06f
+            )
+        }
+    }
+    val useRealBackdropGlass = currentDestination != NavDestination.SHORT
+    val barTintColor = if (aura.isDark || currentDestination == NavDestination.SHORT) {
+        Color(0xFF0C1220)
+    } else {
+        Color(0xFFF6FAFF)
+    }
+
     // Enforce strictly left-to-right item ordering regardless of locale or RTL layout
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        val barContainerModifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
-            .height(68.dp)
-
-        if (glassConfig.enabled) {
-            LiquidGlassBackdropSurface(
-                config = glassConfig,
-                isCircle = true,
-                modifier = barContainerModifier
-            ) {
-                VideoPulseBottomBarInner(
-                    currentDestination = currentDestination,
-                    destinations = destinations,
-                    selectedIndex = selectedIndex,
-                    grainBitmap = grainBitmap,
-                    isLightGlass = !aura.isDark && currentDestination != NavDestination.SHORT,
-                    haptic = haptic,
-                    onDestinationSelected = onDestinationSelected
-                )
-            }
-        } else {
-            Box(
-                modifier = barContainerModifier
-                    .clip(CircleShape)
-                    .background(Color(0xFF0B0B0D).copy(alpha = 0.54f))
-                    .border(
-                        width = 1.2.dp,
-                        brush = Brush.verticalGradient(
-                            0.0f to Color.White.copy(alpha = 0.55f),
-                            0.45f to Color.White.copy(alpha = 0.08f),
-                            1.0f to Color.White.copy(alpha = 0.28f)
-                        ),
-                        shape = CircleShape
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                .height(68.dp)
+        ) {
+            if (useRealBackdropGlass) {
+                LiquidGlassBackdropSurface(
+                    config = effectiveGlassConfig,
+                    isCircle = true,
+                    tintColor = barTintColor,
+                    accentColor = aura.accentCyan,
+                    useBackdropCapture = true,
+                    minOpacity = 0f,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    VideoPulseBottomBarInner(
+                        currentDestination = currentDestination,
+                        destinations = destinations,
+                        selectedIndex = selectedIndex,
+                        grainBitmap = grainBitmap,
+                        isLightGlass = !aura.isDark,
+                        haptic = haptic,
+                        onDestinationSelected = onDestinationSelected
                     )
-            ) {
-                VideoPulseBottomBarInner(
-                    currentDestination = currentDestination,
-                    destinations = destinations,
-                    selectedIndex = selectedIndex,
-                    grainBitmap = grainBitmap,
-                    isLightGlass = false,
-                    haptic = haptic,
-                    onDestinationSelected = onDestinationSelected
-                )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .background(Color(0xFF0B0B0D).copy(alpha = 0.56f))
+                        .border(
+                            width = 1.2.dp,
+                            brush = Brush.verticalGradient(
+                                0.0f to Color.White.copy(alpha = 0.52f),
+                                0.45f to Color.White.copy(alpha = 0.10f),
+                                1.0f to Color.White.copy(alpha = 0.26f)
+                            ),
+                            shape = CircleShape
+                        )
+                ) {
+                    VideoPulseBottomBarInner(
+                        currentDestination = currentDestination,
+                        destinations = destinations,
+                        selectedIndex = selectedIndex,
+                        grainBitmap = grainBitmap,
+                        isLightGlass = false,
+                        haptic = haptic,
+                        onDestinationSelected = onDestinationSelected
+                    )
+                }
             }
         }
     }
@@ -177,70 +211,42 @@ private fun VideoPulseBottomBarInner(
     haptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
     onDestinationSelected: (NavDestination) -> Unit
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
-            // Optical Glass Caustics, Backdrop Blur & Chromatic Edge Dispersion Layer (strictly clipped inside CircleShape)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .clip(CircleShape)
+    ) {
+            // Smooth Specular Top-Lip Glass Sheen (no circular spots or blur bleed)
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .blur(28.dp)
-                    .clip(CircleShape)
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    // Soft internal specular glass streaks matching dark liquid refraction
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.14f),
-                                Color(0xFF38BDF8).copy(alpha = 0.06f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.16f, size.height * 0.18f),
-                            radius = size.height * 0.85f
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.White.copy(alpha = if (isLightGlass) 0.42f else 0.16f),
+                            0.42f to Color.White.copy(alpha = if (isLightGlass) 0.10f else 0.03f),
+                            1.0f to Color.Transparent
                         )
                     )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.12f),
-                                Color(0xFFFBBF24).copy(alpha = 0.05f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.42f, size.height * 0.22f),
-                            radius = size.height * 0.75f
-                        )
-                    )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.13f),
-                                Color(0xFFC084FC).copy(alpha = 0.06f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.68f, size.height * 0.20f),
-                            radius = size.height * 0.85f
-                        )
-                    )
-                }
-            }
+            )
 
-            // Subtle Chromatic Edge Refraction Tint along Curved Highlights (low-alpha dispersion)
+            // Subtle Chromatic Edge Refraction Tint along Curved Rim
             Box(
                 modifier = Modifier
                     .matchParentSize()
                     .border(
-                        width = 1.2.dp,
+                        width = 1.dp,
                         brush = Brush.horizontalGradient(
-                            0.0f to Color(0xFF38BDF8).copy(alpha = 0.14f),
-                            0.18f to Color(0xFFFBBF24).copy(alpha = 0.11f),
-                            0.50f to Color.White.copy(alpha = 0.06f),
-                            0.78f to Color(0xFFA855F7).copy(alpha = 0.12f),
-                            1.0f to Color(0xFF38BDF8).copy(alpha = 0.14f)
+                            0.0f to Color(0xFF38BDF8).copy(alpha = if (isLightGlass) 0.16f else 0.14f),
+                            0.25f to Color.White.copy(alpha = if (isLightGlass) 0.30f else 0.10f),
+                            0.50f to Color.White.copy(alpha = if (isLightGlass) 0.18f else 0.06f),
+                            0.78f to Color(0xFFA855F7).copy(alpha = if (isLightGlass) 0.14f else 0.12f),
+                            1.0f to Color(0xFF38BDF8).copy(alpha = if (isLightGlass) 0.16f else 0.14f)
                         ),
                         shape = CircleShape
                     )
             )
 
-            // Subtle Film Grain Texture (0.03f alpha)
+            // Subtle Film Grain Texture (0.025f alpha)
             Canvas(modifier = Modifier.matchParentSize()) {
                 val tileW = grainBitmap.width
                 val tileH = grainBitmap.height
@@ -252,7 +258,7 @@ private fun VideoPulseBottomBarInner(
                             image = grainBitmap,
                             dstOffset = IntOffset(x, y),
                             dstSize = IntSize(tileW, tileH),
-                            alpha = 0.03f
+                            alpha = 0.025f
                         )
                         x += tileW
                     }
@@ -277,28 +283,38 @@ private fun VideoPulseBottomBarInner(
                 )
 
                 // Moving Active Liquid Glass Capsule Pill
+                val pillFillColors = if (isLightGlass) {
+                    listOf(
+                        Color(0xFF0F172A).copy(alpha = 0.11f),
+                        Color(0xFF0F172A).copy(alpha = 0.05f)
+                    )
+                } else {
+                    listOf(
+                        Color.White.copy(alpha = 0.20f),
+                        Color.White.copy(alpha = 0.10f)
+                    )
+                }
+                val pillBorderColors = if (isLightGlass) {
+                    listOf(
+                        Color.White.copy(alpha = 0.72f),
+                        Color(0xFF0F172A).copy(alpha = 0.14f)
+                    )
+                } else {
+                    listOf(
+                        Color.White.copy(alpha = 0.36f),
+                        Color.White.copy(alpha = 0.06f)
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .offset(x = indicatorOffsetX)
                         .width(tabWidth)
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = 0.19f),
-                                    Color.White.copy(alpha = 0.10f)
-                                )
-                            )
-                        )
+                        .background(Brush.verticalGradient(pillFillColors))
                         .border(
-                            width = 0.8.dp,
-                            brush = Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = 0.34f),
-                                    Color.White.copy(alpha = 0.06f)
-                                )
-                            ),
+                            width = 0.85.dp,
+                            brush = Brush.verticalGradient(pillBorderColors),
                             shape = CircleShape
                         )
                 )
@@ -357,21 +373,7 @@ private fun VideoPulseBottomBarInner(
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .drawBehind {
-                                            if (glowAlpha > 0.01f) {
-                                                drawCircle(
-                                                    brush = Brush.radialGradient(
-                                                        colors = listOf(
-                                                            Color.White.copy(alpha = glowAlpha),
-                                                            Color.Transparent
-                                                        ),
-                                                        radius = size.maxDimension * 1.15f
-                                                    )
-                                                )
-                                            }
-                                        }
+                                    modifier = Modifier.size(26.dp)
                                 ) {
                                     Icon(
                                         imageVector = if (isSelected) destination.selectedIcon else destination.unselectedIcon,
@@ -426,7 +428,7 @@ fun BottomEdgeFadeInGlass(
     isDark: Boolean = MaterialTheme.aura.isDark
 ) {
     val glassEnabled = LocalLiquidGlassConfig.current.enabled
-    val alphaScale = if (glassEnabled) 0.36f else 0.62f
+    val alphaScale = if (glassEnabled) 0.26f else 0.34f
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -484,52 +486,85 @@ fun VideoPulseNavigationRail(
     val railShape = RoundedCornerShape(railRadiusDp.dp)
     val isLightGlass = !aura.isDark && currentDestination != NavDestination.SHORT && glassConfig.enabled
 
-    val railContainerModifier = modifier
-        .statusBarsPadding()
-        .navigationBarsPadding()
-        .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
-        .width(86.dp)
-        .fillMaxHeight()
-
-    if (glassConfig.enabled) {
-        LiquidGlassBackdropSurface(
-            config = glassConfig,
-            cornerRadiusDp = railRadiusDp,
-            isCircle = false,
-            modifier = railContainerModifier
-        ) {
-            VideoPulseNavigationRailInner(
-                currentDestination = currentDestination,
-                destinations = destinations,
-                selectedIndex = selectedIndex,
-                isLightGlass = isLightGlass,
-                haptic = haptic,
-                onDestinationSelected = onDestinationSelected
+    val effectiveGlassConfig = remember(glassConfig, aura.isDark) {
+        if (glassConfig.enabled) {
+            glassConfig
+        } else {
+            LiquidGlassConfig(
+                enabled = true,
+                cornerRadiusDp = railRadiusDp,
+                blurIntensityDp = 18f,
+                refractionPx = 22f,
+                specularRim = 0.65f,
+                tintScrim = if (aura.isDark) 0.40f else 0.44f,
+                accentGlow = 0.22f,
+                edgeFalloff = 0.28f,
+                lensZoom = 1.03f,
+                refractionCurve = 2.1f,
+                dispersion = 0.06f
             )
         }
+    }
+    val useRealBackdropGlass = currentDestination != NavDestination.SHORT
+    val railTintColor = if (aura.isDark || currentDestination == NavDestination.SHORT) {
+        Color(0xFF0C1220)
     } else {
-        Box(
-            modifier = railContainerModifier
-                .clip(railShape)
-                .background(Color(0xFF0B0B0D).copy(alpha = 0.54f))
-                .border(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        0.0f to Color.White.copy(alpha = 0.38f),
-                        0.5f to Color.White.copy(alpha = 0.08f),
-                        1.0f to Color.White.copy(alpha = 0.22f)
-                    ),
-                    shape = railShape
+        Color(0xFFF6FAFF)
+    }
+
+    Box(
+        modifier = modifier
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
+            .width(86.dp)
+            .fillMaxHeight()
+    ) {
+        if (useRealBackdropGlass) {
+            LiquidGlassBackdropSurface(
+                config = effectiveGlassConfig,
+                cornerRadiusDp = railRadiusDp,
+                isCircle = false,
+                tintColor = railTintColor,
+                accentColor = aura.accentCyan,
+                useBackdropCapture = true,
+                minOpacity = 0f,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                VideoPulseNavigationRailInner(
+                    currentDestination = currentDestination,
+                    destinations = destinations,
+                    selectedIndex = selectedIndex,
+                    isLightGlass = !aura.isDark,
+                    haptic = haptic,
+                    onDestinationSelected = onDestinationSelected
                 )
-        ) {
-            VideoPulseNavigationRailInner(
-                currentDestination = currentDestination,
-                destinations = destinations,
-                selectedIndex = selectedIndex,
-                isLightGlass = false,
-                haptic = haptic,
-                onDestinationSelected = onDestinationSelected
-            )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(railShape)
+                    .background(Color(0xFF0B0B0D).copy(alpha = 0.56f))
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.verticalGradient(
+                            0.0f to Color.White.copy(alpha = 0.38f),
+                            0.5f to Color.White.copy(alpha = 0.08f),
+                            1.0f to Color.White.copy(alpha = 0.22f)
+                        ),
+                        shape = railShape
+                    )
+            ) {
+                VideoPulseNavigationRailInner(
+                    currentDestination = currentDestination,
+                    destinations = destinations,
+                    selectedIndex = selectedIndex,
+                    isLightGlass = false,
+                    haptic = haptic,
+                    onDestinationSelected = onDestinationSelected
+                )
+            }
         }
     }
 }
@@ -558,6 +593,28 @@ private fun VideoPulseNavigationRailInner(
             label = "liquid_glass_rail_offset"
         )
         val pillShape = RoundedCornerShape(18.dp)
+        val railPillFillColors = if (isLightGlass) {
+            listOf(
+                Color(0xFF0F172A).copy(alpha = 0.11f),
+                Color(0xFF0F172A).copy(alpha = 0.05f)
+            )
+        } else {
+            listOf(
+                Color.White.copy(alpha = 0.20f),
+                Color.White.copy(alpha = 0.10f)
+            )
+        }
+        val railPillBorderColors = if (isLightGlass) {
+            listOf(
+                Color.White.copy(alpha = 0.72f),
+                Color(0xFF0F172A).copy(alpha = 0.14f)
+            )
+        } else {
+            listOf(
+                Color.White.copy(alpha = 0.36f),
+                Color.White.copy(alpha = 0.06f)
+            )
+        }
 
         Box(
             modifier = Modifier
@@ -566,22 +623,10 @@ private fun VideoPulseNavigationRailInner(
                 .height(itemHeight)
                 .padding(vertical = 3.dp)
                 .clip(pillShape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.19f),
-                            Color.White.copy(alpha = 0.10f)
-                        )
-                    )
-                )
+                .background(Brush.verticalGradient(railPillFillColors))
                 .border(
                     width = 0.8.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.34f),
-                            Color.White.copy(alpha = 0.06f)
-                        )
-                    ),
+                    brush = Brush.verticalGradient(railPillBorderColors),
                     shape = pillShape
                 )
         )

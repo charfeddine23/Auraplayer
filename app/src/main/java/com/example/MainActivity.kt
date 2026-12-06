@@ -889,7 +889,7 @@ fun VideoPulseApp(
     val glassConfig = LocalLiquidGlassConfig.current
     val rootBackdropLayer = rememberGraphicsLayer()
     var rootBackdropOrigin by remember { mutableStateOf(Offset.Zero) }
-    val captureRootBackdrop = glassConfig.enabled && currentDestination != NavDestination.SHORT
+    val captureRootBackdrop = currentDestination != NavDestination.SHORT && !isInSystemPipMode
 
     CompositionLocalProvider(
         LocalStableStatusBarTop provides stableStatusBarTop,

@@ -1,9 +1,11 @@
 package com.example.ui.screens
 
+import android.app.Activity
 import android.net.Uri
 import android.view.LayoutInflater
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
@@ -62,9 +64,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Favorite
@@ -90,6 +92,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -138,6 +141,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import com.example.ui.theme.GlassAlertDialog
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.glassContainer
 import com.example.ui.theme.resolvedCornerDp
@@ -300,7 +304,72 @@ fun ShortScreen(
         }
     }
 
-    val scanShortsJob: () -> Unit = {
+    var videoPendingDelete by remember { mutableStateOf<LocalDeviceVideo?>(null) }
+    var pendingDeleteTarget by remember { mutableStateOf<LocalDeviceVideo?>(null) }
+    var pendingDeleteAlreadyHandled by remember { mutableStateOf(false) }
+
+    val applyShortDeleted: (LocalDeviceVideo) -> Unit = { deleted ->
+        allEligibleShorts.removeAll { it.uriString == deleted.uriString || it.id == deleted.id }
+        thumbnailBitmaps.remove(deleted.id)
+        onShowMessage(if (isArabic) "تم حذف الفيديو" else "Video deleted")
+    }
+
+    val shortDeleteLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { activityResult ->
+        val target = pendingDeleteTarget
+        val alreadyHandled = pendingDeleteAlreadyHandled
+        pendingDeleteTarget = null
+        pendingDeleteAlreadyHandled = false
+        if (target != null && activityResult.resultCode == Activity.RESULT_OK) {
+            if (alreadyHandled) {
+                applyShortDeleted(target)
+            } else {
+                scope.launch {
+                    val retryResult = withContext(Dispatchers.IO) {
+                        LocalMediaScanner.deleteVideo(context, target, allowSystemPrompt = false)
+                    }
+                    when (retryResult) {
+                        is LocalMediaScanner.MediaFileOpResult.Success -> applyShortDeleted(target)
+                        is LocalMediaScanner.MediaFileOpResult.Error ->
+                            onShowMessage(if (isArabic) retryResult.messageAr else retryResult.messageEn)
+                        is LocalMediaScanner.MediaFileOpResult.RequiresUserIntent ->
+                            onShowMessage(if (isArabic) "تعذر حذف الفيديو." else "Could not delete video.")
+                    }
+                }
+            }
+        }
+    }
+
+    val performDeleteShort: (LocalDeviceVideo) -> Unit = { target ->
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                LocalMediaScanner.deleteVideo(context, target, allowSystemPrompt = true)
+            }
+            when (result) {
+                is LocalMediaScanner.MediaFileOpResult.Success -> applyShortDeleted(target)
+                is LocalMediaScanner.MediaFileOpResult.RequiresUserIntent -> {
+                    pendingDeleteTarget = target
+                    pendingDeleteAlreadyHandled = result.alreadyHandledBySystemDialog
+                    shortDeleteLauncher.launch(IntentSenderRequest.Builder(result.intentSender).build())
+                }
+                is LocalMediaScanner.MediaFileOpResult.Error ->
+                    onShowMessage(if (isArabic) result.messageAr else result.messageEn)
+            }
+        }
+    }
+
+    // Stored in un-delegated State<Long> holders so sync/reset can zero the scrubber immediately
+    val positionMsState = remember { mutableLongStateOf(0L) }
+    val durationMsState = remember { mutableLongStateOf(0L) }
+    var isMuted by remember { mutableStateOf(false) }
+    var isUserPaused by remember { mutableStateOf(false) }
+    var isLongPressPaused by remember { mutableStateOf(false) }
+    var isSpeedBoost2x by remember { mutableStateOf(false) }
+    var isScrubbing by remember { mutableStateOf(false) }
+    var restartNewestRequest by remember { mutableStateOf<Pair<Int, String?>?>(null) }
+
+    val scanShortsJob: (Boolean) -> Unit = { resetToNewest ->
         scope.launch {
             isScanning = true
             activeThumbJob?.cancel()
@@ -312,6 +381,7 @@ fun ShortScreen(
             val combined = (userPicked + scanned.filter { it.uriString !in pickedUris })
                 .filter { it.isEligibleShortVideo() }
                 .distinctBy { it.uriString ?: it.id }
+                .sortedByDescending { it.dateAddedTimestampMs }
 
             val cachedThumbs = withContext(Dispatchers.Default) {
                 buildMap<String, ImageBitmap> {
@@ -325,7 +395,21 @@ fun ShortScreen(
             }
             thumbnailBitmaps.putAll(cachedThumbs)
             var priorityIdx = 0
-            if (combined.isNotEmpty() && activeFilter == ShortFeedFilter.ALL) {
+            if (resetToNewest) {
+                activeFilter = ShortFeedFilter.ALL
+                isUserPaused = false
+                isLongPressPaused = false
+                isSpeedBoost2x = false
+                positionMsState.longValue = 0L
+                val newest = combined.firstOrNull()
+                if (newest != null) {
+                    lastPlayedShortKey = prefsRepo.setShortLastPlayedKey(newest.id, newest.uriString)
+                    val prevNonce = pendingScrollTarget?.first ?: 0
+                    pendingScrollTarget = (prevNonce + 1) to 0
+                    val prevRestartNonce = restartNewestRequest?.first ?: 0
+                    restartNewestRequest = (prevRestartNonce + 1) to newest.uriString
+                }
+            } else if (combined.isNotEmpty() && activeFilter == ShortFeedFilter.ALL) {
                 val resumeIndex = resolveLastPlayedIndex(combined).coerceIn(0, combined.lastIndex)
                 priorityIdx = resumeIndex
                 val prevNonce = pendingScrollTarget?.first ?: 0
@@ -345,7 +429,7 @@ fun ShortScreen(
         hasStoragePermission = granted
         if (granted) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            scanShortsJob()
+            scanShortsJob(false)
         }
     }
 
@@ -377,7 +461,7 @@ fun ShortScreen(
 
     LaunchedEffect(hasStoragePermission) {
         if (hasStoragePermission && allEligibleShorts.isEmpty()) {
-            scanShortsJob()
+            scanShortsJob(false)
         }
     }
 
@@ -436,16 +520,6 @@ fun ShortScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    var isMuted by remember { mutableStateOf(false) }
-    var isUserPaused by remember { mutableStateOf(false) }
-    var isLongPressPaused by remember { mutableStateOf(false) }
-    var isSpeedBoost2x by remember { mutableStateOf(false) }
-    var isScrubbing by remember { mutableStateOf(false) }
-
-    // Stored in un-delegated State<Long> holders so 120ms progress ticks redraw only the scrubber Canvas
-    val positionMsState = remember { mutableLongStateOf(0L) }
-    val durationMsState = remember { mutableLongStateOf(0L) }
-
     val latestAutoScrollEnabled by rememberUpdatedState(isAutoScrollEnabled)
 
     // 3-slot ExoPlayer pool: keeps next/prev videos pre-buffered on TextureViews for instant 0ms swipes
@@ -482,6 +556,14 @@ fun ShortScreen(
         }
     }
 
+    LaunchedEffect(restartNewestRequest) {
+        val req = restartNewestRequest ?: return@LaunchedEffect
+        val targetUri = req.second ?: return@LaunchedEffect
+        playerPool.slotForUri(targetUri)?.player?.seekTo(0L)
+        positionMsState.longValue = 0L
+        restartNewestRequest = null
+    }
+
     // Keep settled page in bounds when filter changes
     LaunchedEffect(displayedVideos.size, activeFilter) {
         if (displayedVideos.isNotEmpty() && pagerState.currentPage >= displayedVideos.size) {
@@ -498,6 +580,7 @@ fun ShortScreen(
     val shouldPlayNow = isActiveTab &&
         isLifecycleResumed &&
         pendingScrollTarget == null &&
+        videoPendingDelete == null &&
         ((!isUserPaused && !isLongPressPaused) || isSpeedBoost2x) &&
         activeVideo != null
 
@@ -787,7 +870,7 @@ fun ShortScreen(
                     activeFilter = activeFilter,
                     bottomBarPadding = bottomBarPadding,
                     onSwitchToAll = switchToAllAndResume,
-                    onRescan = { scanShortsJob() },
+                    onRescan = { scanShortsJob(true) },
                     onPickVideos = {
                         visualMediaPickerLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
@@ -991,6 +1074,7 @@ fun ShortScreen(
                     isMuted = isMuted,
                     isAutoScrollEnabled = isAutoScrollEnabled,
                     isScanning = isScanning,
+                    hasActiveVideo = activeVideo != null,
                     interactionsEnabled = chromeVisibility > 0.4f,
                     onSelectFilter = { nextFilter ->
                         if (nextFilter == ShortFeedFilter.ALL && activeFilter != ShortFeedFilter.ALL) {
@@ -1009,21 +1093,69 @@ fun ShortScreen(
                         isAutoScrollEnabled = next
                         prefsRepo.setShortAutoScrollEnabled(next)
                     },
-                    onPickVideo = {
-                        visualMediaPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                        )
+                    onDeleteVideo = {
+                        activeVideo?.let { target ->
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            videoPendingDelete = target
+                        }
                     },
                     onRescan = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         if (hasStoragePermission) {
-                            scanShortsJob()
+                            scanShortsJob(true)
                         } else {
                             permissionLauncher.launch(LocalMediaScanner.getRequiredPermissions())
                         }
                     }
                 )
             }
+        }
+
+        val deleteTarget = videoPendingDelete
+        if (deleteTarget != null) {
+            val cleanDeleteTitle = formatCleanTitle(deleteTarget.title, hideExt = true)
+            GlassAlertDialog(
+                onDismissRequest = { videoPendingDelete = null },
+                accentColor = Color(0xFFFF4D6D),
+                title = {
+                    Text(
+                        text = if (isArabic) "حذف الفيديو؟" else "Delete Video?",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = if (isArabic) {
+                            "سيتم حذف \"$cleanDeleteTitle\" من الجهاز نهائياً."
+                        } else {
+                            "\"$cleanDeleteTitle\" will be permanently removed from your device."
+                        }
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            videoPendingDelete = null
+                            performDeleteShort(deleteTarget)
+                        },
+                        modifier = Modifier.testTag("short_confirm_delete_button")
+                    ) {
+                        Text(
+                            text = if (isArabic) "حذف" else "Delete",
+                            color = Color(0xFFFF4D6D),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { videoPendingDelete = null },
+                        modifier = Modifier.testTag("short_cancel_delete_button")
+                    ) {
+                        Text(text = if (isArabic) "إلغاء" else "Cancel")
+                    }
+                }
+            )
         }
     }
 }
@@ -1038,11 +1170,12 @@ private fun ShortTopOverlayBar(
     isMuted: Boolean,
     isAutoScrollEnabled: Boolean,
     isScanning: Boolean,
+    hasActiveVideo: Boolean,
     interactionsEnabled: Boolean = true,
     onSelectFilter: (ShortFeedFilter) -> Unit,
     onToggleMute: () -> Unit,
     onToggleAutoScroll: () -> Unit,
-    onPickVideo: () -> Unit,
+    onDeleteVideo: () -> Unit,
     onRescan: () -> Unit
 ) {
     Column(
@@ -1153,15 +1286,15 @@ private fun ShortTopOverlayBar(
                     modifier = Modifier.testTag("short_mute_button")
                 )
                 TopGlassCircleIconButton(
-                    icon = Icons.Filled.Add,
-                    contentDescription = if (isArabic) "إضافة فيديو" else "Pick vertical video",
-                    tint = Color.White,
-                    onClick = { if (interactionsEnabled) onPickVideo() },
-                    modifier = Modifier.testTag("short_pick_button")
+                    icon = Icons.Filled.DeleteOutline,
+                    contentDescription = if (isArabic) "حذف الفيديو" else "Delete video",
+                    tint = if (hasActiveVideo) Color(0xFFFF6B6B) else Color.White.copy(alpha = 0.42f),
+                    onClick = { if (interactionsEnabled && hasActiveVideo) onDeleteVideo() },
+                    modifier = Modifier.testTag("short_delete_button")
                 )
                 TopGlassCircleIconButton(
                     icon = Icons.Filled.Refresh,
-                    contentDescription = if (isArabic) "تحديث" else "Rescan",
+                    contentDescription = if (isArabic) "البدء من أحدث فيديو" else "Restart from newest",
                     tint = if (isScanning) Color(0xFF00F2FE) else Color.White,
                     onClick = { if (interactionsEnabled) onRescan() },
                     modifier = Modifier.testTag("short_rescan_button")

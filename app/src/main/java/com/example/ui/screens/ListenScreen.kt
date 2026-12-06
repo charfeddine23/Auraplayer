@@ -200,6 +200,11 @@ fun ListenScreen(
         playbackManager.playTrackObject(track, isArabic)
     }
 
+    fun playTrackFromQueue(track: LocalAudioTrack, queue: List<LocalAudioTrack>) {
+        ensureNotificationPermissionPrompted()
+        playbackManager.playTrackFromQueue(track, queue, isArabic)
+    }
+
     fun toggleCurrentPlayPause() {
         if (!isPlaying) {
             ensureNotificationPermissionPrompted()
@@ -209,14 +214,25 @@ fun ListenScreen(
 
     fun handleTrackTap(
         track: LocalAudioTrack,
+        contextQueue: List<LocalAudioTrack>? = null,
         onBeforeOpenFullPlayer: () -> Unit = {}
     ) {
-        if (hasSelectedTrackForSession && currentTrack.id == track.id) {
+        val normalizedQueue = contextQueue?.distinctBy { it.id }?.takeIf { it.isNotEmpty() }
+        val queueChanged = normalizedQueue != null &&
+            playlist.map { it.id } != normalizedQueue.map { it.id }
+        if (!queueChanged && hasSelectedTrackForSession && currentTrack.id == track.id) {
             if (!isPlaying) {
                 toggleCurrentPlayPause()
             }
             onBeforeOpenFullPlayer()
             openFullNowPlayer(fromMiniDisc = false)
+        } else if (normalizedQueue != null) {
+            val wasSameTrack = hasSelectedTrackForSession && currentTrack.id == track.id
+            playTrackFromQueue(track, normalizedQueue)
+            if (wasSameTrack) {
+                onBeforeOpenFullPlayer()
+                openFullNowPlayer(fromMiniDisc = false)
+            }
         } else {
             playTrackObject(track)
         }
@@ -455,20 +471,20 @@ fun ListenScreen(
                 userPlaylists = userPlaylists,
                 favoriteIds = favoriteIds,
                 onBack = { showLocalMusicScreen = false },
-                onPlayTrack = { track ->
-                    handleTrackTap(track)
+                onPlayTrack = { track, orderedTracks ->
+                    handleTrackTap(track, contextQueue = orderedTracks)
                 },
                 onPlaySequential = { candidateTracks ->
                     if (candidateTracks.isNotEmpty()) {
                         playbackManager.setShuffleEnabled(false, isArabic = isArabic, showToast = false)
-                        playTrackObject(candidateTracks.first())
+                        playTrackFromQueue(candidateTracks.first(), candidateTracks)
                     }
                 },
                 onShufflePlay = { candidateTracks ->
                     if (candidateTracks.isNotEmpty()) {
                         playbackManager.setShuffleEnabled(true, isArabic = isArabic, showToast = true)
                         val picked = candidateTracks.random()
-                        playTrackObject(picked)
+                        playTrackFromQueue(picked, candidateTracks)
                     }
                 },
                 onOpenProfileStudio = { showProfileStudioSheet = true },
@@ -514,20 +530,20 @@ fun ListenScreen(
                 downloadedIds = downloadedIds,
                 favoriteIds = favoriteIds,
                 onBack = { showHistoryScreen = false },
-                onPlayTrack = { track ->
-                    handleTrackTap(track)
+                onPlayTrack = { track, orderedTracks ->
+                    handleTrackTap(track, contextQueue = orderedTracks)
                 },
                 onPlaySequential = { candidateTracks ->
                     if (candidateTracks.isNotEmpty()) {
                         playbackManager.setShuffleEnabled(false, isArabic = isArabic, showToast = false)
-                        playTrackObject(candidateTracks.first())
+                        playTrackFromQueue(candidateTracks.first(), candidateTracks)
                     }
                 },
                 onShufflePlay = { candidateTracks ->
                     if (candidateTracks.isNotEmpty()) {
                         playbackManager.setShuffleEnabled(true, isArabic = isArabic, showToast = true)
                         val picked = candidateTracks.random()
-                        playTrackObject(picked)
+                        playTrackFromQueue(picked, candidateTracks)
                     }
                 },
                 onToggleDownload = { track ->
@@ -830,7 +846,7 @@ fun ListenScreen(
                 downloadedIds = downloadedIds,
                 onDismiss = { activeCollectionSheet = null },
                 onPlayTrack = { track ->
-                    handleTrackTap(track) {
+                    handleTrackTap(track, contextQueue = collectionTracks) {
                         activeCollectionSheet = null
                     }
                 },
@@ -904,7 +920,7 @@ fun ListenScreen(
                 isArabic = isArabic,
                 onDismiss = { activeUserPlaylist = null },
                 onPlayTrack = { track ->
-                    handleTrackTap(track) {
+                    handleTrackTap(track, contextQueue = resolvedTracks) {
                         activeUserPlaylist = null
                     }
                 },
@@ -1092,7 +1108,7 @@ fun ListenScreen(
                 downloadedIds = downloadedIds,
                 onDismiss = { activeGroupFilter = null },
                 onPlayTrack = { selected ->
-                    handleTrackTap(selected) {
+                    handleTrackTap(selected, contextQueue = matchingTracks) {
                         activeGroupFilter = null
                     }
                 },

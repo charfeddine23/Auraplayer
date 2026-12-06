@@ -936,6 +936,86 @@ class ListenPlaybackManager private constructor(private val appContext: Context)
         }
     }
 
+    fun playTrackFromQueue(
+        track: LocalAudioTrack,
+        queue: List<LocalAudioTrack>,
+        isArabic: Boolean = false
+    ) {
+        val cleaned = queue.distinctBy { it.id }
+        val resolvedQueue = when {
+            cleaned.isEmpty() -> listOf(track)
+            cleaned.any {
+                it.id == track.id ||
+                    (!it.audioUri.isNullOrBlank() && it.audioUri == track.audioUri)
+            } -> cleaned
+            else -> listOf(track) + cleaned
+        }
+        val targetIdx = resolvedQueue.indexOfFirst {
+            it.id == track.id ||
+                (!it.audioUri.isNullOrBlank() && it.audioUri == track.audioUri)
+        }.coerceAtLeast(0)
+
+        unshuffledPlaylistBackup = null
+        val previousTrack = getCurrentTrack()
+        val liveCtrl = mediaController
+        val sameTrackAlreadyPlaying = _hasSelectedTrackForSession.value &&
+            previousTrack.id == resolvedQueue[targetIdx].id &&
+            (_isPlaying.value || (liveCtrl != null && liveCtrl.isConnected && liveCtrl.mediaItemCount > 0))
+        val playlistOrderChanged = _playlist.value.map { it.id } != resolvedQueue.map { it.id }
+
+        if (playlistOrderChanged) {
+            _playlist.value = resolvedQueue
+            if (sameTrackAlreadyPlaying && liveCtrl != null && liveCtrl.isConnected) {
+                _currentTrackIndex.value = targetIdx
+                scope.launch {
+                    val activeId = resolvedQueue[targetIdx].id
+                    val (beforeItems, afterItems) = withContext(Dispatchers.IO) {
+                        val before = resolvedQueue.take(targetIdx).map { t ->
+                            val uri = resolvePlayableTrackUri(t)
+                            val art = resolveTrackArtworkBytes(t)
+                            buildMediaItem(t, uri, art)
+                        }
+                        val after = resolvedQueue.drop(targetIdx + 1).map { t ->
+                            val uri = resolvePlayableTrackUri(t)
+                            val art = resolveTrackArtworkBytes(t)
+                            buildMediaItem(t, uri, art)
+                        }
+                        before to after
+                    }
+                    if (!liveCtrl.isConnected || _playlist.value.map { it.id } != resolvedQueue.map { it.id }) {
+                        return@launch
+                    }
+                    val currentMediaIdx = liveCtrl.currentMediaItemIndex
+                    if (currentMediaIdx in 0 until liveCtrl.mediaItemCount &&
+                        liveCtrl.getMediaItemAt(currentMediaIdx).mediaId == activeId
+                    ) {
+                        if (currentMediaIdx + 1 < liveCtrl.mediaItemCount) {
+                            liveCtrl.removeMediaItems(currentMediaIdx + 1, liveCtrl.mediaItemCount)
+                        }
+                        if (currentMediaIdx > 0) {
+                            liveCtrl.removeMediaItems(0, currentMediaIdx)
+                        }
+                        if (beforeItems.isNotEmpty()) {
+                            liveCtrl.addMediaItems(0, beforeItems)
+                        }
+                        if (afterItems.isNotEmpty()) {
+                            liveCtrl.addMediaItems(afterItems)
+                        }
+                        liveCtrl.shuffleModeEnabled = _isShuffleEnabled.value
+                        liveCtrl.repeatMode = _repeatMode.value
+                    } else {
+                        playTrack(targetIdx, isArabic)
+                    }
+                }
+                if (!_isPlaying.value) {
+                    toggleCurrentPlayPause(isArabic)
+                }
+                return
+            }
+        }
+        playTrack(targetIdx, isArabic)
+    }
+
     fun playExternalAudioUri(uri: Uri, isArabic: Boolean = false) {
         scope.launch {
             val parsedTrack = withContext(Dispatchers.IO) {

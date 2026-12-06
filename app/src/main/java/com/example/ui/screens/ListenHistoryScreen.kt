@@ -122,8 +122,8 @@ internal fun ListenHistoryScreen(
     downloadedIds: Set<String>,
     favoriteIds: Set<String>,
     onBack: () -> Unit,
-    onPlayTrack: (LocalAudioTrack) -> Unit,
-    onPlaySequential: (List<LocalAudioTrack>) -> Unit = { list -> list.firstOrNull()?.let(onPlayTrack) },
+    onPlayTrack: (LocalAudioTrack, List<LocalAudioTrack>) -> Unit,
+    onPlaySequential: (List<LocalAudioTrack>) -> Unit = { list -> list.firstOrNull()?.let { onPlayTrack(it, list) } },
     onShufflePlay: (List<LocalAudioTrack>) -> Unit,
     onToggleDownload: (LocalAudioTrack) -> Unit,
     onToggleBatchDownload: (List<LocalAudioTrack>, Boolean) -> Unit,
@@ -253,7 +253,7 @@ internal fun ListenHistoryScreen(
                             .clickable(enabled = filteredSortedTracks.isNotEmpty()) {
                                 filteredSortedTracks.firstOrNull()?.let {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onPlayTrack(it)
+                                    onPlayTrack(it, filteredSortedTracks)
                                 }
                             }
                             .testTag("history_hero_card")
@@ -616,7 +616,7 @@ internal fun ListenHistoryScreen(
                             isDownloaded = isSaved,
                             isFavorite = isFavorite,
                             isArabic = isArabic,
-                            onPlay = { onPlayTrack(track) },
+                            onPlay = { onPlayTrack(track, filteredSortedTracks) },
                             onToggleDownload = { onToggleDownload(track) },
                             onQueueNext = { onQueueNext(track) },
                             onAddToQueue = { onAddToQueue(track) },

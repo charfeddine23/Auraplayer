@@ -230,8 +230,9 @@ const val LIQUID_GLASS_AGSL_SHADER = """
             dispersed = gSample;
         }
 
-        // Frosted tint scrim
-        half3 tinted = mix(dispersed.rgb, half3(uTintColor.rgb), clamp(uTintScrim, 0.0, 0.85));
+        // Composite over tint color if any source pixel had partial alpha, then apply frosted tint scrim
+        half3 opaqueSample = dispersed.rgb + half3(uTintColor.rgb) * (1.0 - dispersed.a);
+        half3 tinted = mix(opaqueSample, half3(uTintColor.rgb), clamp(uTintScrim, 0.0, 0.85));
 
         // Specular Fresnel rim & perimeter accent glow
         float rimBand = smoothstep(5.0, 0.0, edgeDepth);
@@ -244,7 +245,7 @@ const val LIQUID_GLASS_AGSL_SHADER = """
             + half3(uAccentColor.rgb) * (glowMask * clamp(uAccentGlow, 0.0, 1.0) * 0.34);
 
         float edgeAlpha = smoothstep(0.75, -0.75, dist);
-        return half4(clamp(finalRgb, 0.0, 1.0), dispersed.a * edgeAlpha);
+        return half4(clamp(finalRgb, 0.0, 1.0) * edgeAlpha, edgeAlpha);
     }
 """
 
@@ -369,6 +370,7 @@ fun Modifier.liquidGlassSurface(
         }
         .drawBehind {
             if (backdropHolder?.layer != null && size.width > 2f && size.height > 2f) {
+                drawRect(color = aura.background)
                 val dx = positionInRoot.x - backdropHolder.originInRoot.x
                 val dy = positionInRoot.y - backdropHolder.originInRoot.y
                 translate(left = -dx, top = -dy) {
@@ -384,24 +386,13 @@ fun Modifier.liquidGlassSurface(
                 )
                 drawRect(color = resolvedTint.copy(alpha = baseAlpha))
                 val glowScale = if (effectiveMinOpacity >= 0.85f) 0.28f else 1f
-                drawCircle(
-                    brush = Brush.radialGradient(
+                drawRect(
+                    brush = Brush.verticalGradient(
                         colors = listOf(
-                            resolvedAccent.copy(alpha = (0.16f + config.accentGlow * 0.26f).coerceIn(0.05f, 0.50f) * glowScale),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.14f, size.height * 0.16f),
-                        radius = size.maxDimension * 0.72f
-                    )
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            aura.accentViolet.copy(alpha = (0.12f + config.accentGlow * 0.22f).coerceIn(0.04f, 0.42f) * glowScale),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.88f, size.height * 0.86f),
-                        radius = size.maxDimension * 0.68f
+                            resolvedAccent.copy(alpha = (0.12f + config.accentGlow * 0.16f).coerceIn(0.04f, 0.34f) * glowScale),
+                            Color.Transparent,
+                            aura.accentViolet.copy(alpha = (0.08f + config.accentGlow * 0.12f).coerceIn(0.03f, 0.26f) * glowScale)
+                        )
                     )
                 )
             }
@@ -521,6 +512,7 @@ fun LiquidGlassBackdropSurface(
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 if (backdropHolder?.layer != null && size.width > 2f && size.height > 2f) {
+                    drawRect(color = aura.background)
                     val dx = posInRoot.x - backdropHolder.originInRoot.x
                     val dy = posInRoot.y - backdropHolder.originInRoot.y
                     translate(left = -dx, top = -dy) {
@@ -536,24 +528,13 @@ fun LiquidGlassBackdropSurface(
                     )
                     drawRect(color = resolvedTint.copy(alpha = baseAlpha))
                     val glowScale = if (effectiveMinOpacity >= 0.85f) 0.25f else 1f
-                    drawCircle(
-                        brush = Brush.radialGradient(
+                    drawRect(
+                        brush = Brush.verticalGradient(
                             colors = listOf(
-                                resolvedAccent.copy(alpha = (0.34f + config.accentGlow * 0.32f) * glowScale),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.16f, size.height * 0.22f),
-                            radius = size.maxDimension * 0.70f
-                        )
-                    )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                aura.accentViolet.copy(alpha = (0.28f + config.accentGlow * 0.28f) * glowScale),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.85f, size.height * 0.82f),
-                            radius = size.maxDimension * 0.66f
+                                resolvedAccent.copy(alpha = (0.14f + config.accentGlow * 0.16f) * glowScale),
+                                Color.Transparent,
+                                aura.accentViolet.copy(alpha = (0.10f + config.accentGlow * 0.12f) * glowScale)
+                            )
                         )
                     )
                 }

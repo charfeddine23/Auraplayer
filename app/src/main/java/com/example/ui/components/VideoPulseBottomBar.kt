@@ -143,9 +143,9 @@ fun VideoPulseBottomBar(
         }
     }
     val barTintColor = if (isDarkGlass) {
-        Color(0xFF0C1220)
+        Color(0xFF0A140F)
     } else {
-        Color(0xFFF6FAFF)
+        Color(0xFFF5FBF7)
     }
 
     // Enforce strictly left-to-right item ordering regardless of locale or RTL layout
@@ -161,7 +161,7 @@ fun VideoPulseBottomBar(
                 config = effectiveGlassConfig,
                 isCircle = true,
                 tintColor = barTintColor,
-                accentColor = aura.accentCyan,
+                accentColor = aura.accentEmerald,
                 useBackdropCapture = true,
                 minOpacity = 0f,
                 modifier = Modifier.fillMaxSize()
@@ -217,11 +217,11 @@ private fun VideoPulseBottomBarInner(
                     .border(
                         width = 1.dp,
                         brush = Brush.horizontalGradient(
-                            0.0f to Color(0xFF38BDF8).copy(alpha = if (isLightGlass) 0.16f else 0.14f),
-                            0.25f to Color.White.copy(alpha = if (isLightGlass) 0.30f else 0.10f),
-                            0.50f to Color.White.copy(alpha = if (isLightGlass) 0.18f else 0.06f),
-                            0.78f to Color(0xFFA855F7).copy(alpha = if (isLightGlass) 0.14f else 0.12f),
-                            1.0f to Color(0xFF38BDF8).copy(alpha = if (isLightGlass) 0.16f else 0.14f)
+                            0.0f to Color(0xFF17A34A).copy(alpha = if (isLightGlass) 0.22f else 0.18f),
+                            0.25f to Color.White.copy(alpha = if (isLightGlass) 0.34f else 0.10f),
+                            0.50f to Color.White.copy(alpha = if (isLightGlass) 0.20f else 0.06f),
+                            0.78f to Color(0xFF10B981).copy(alpha = if (isLightGlass) 0.20f else 0.16f),
+                            1.0f to Color(0xFF17A34A).copy(alpha = if (isLightGlass) 0.22f else 0.18f)
                         ),
                         shape = CircleShape
                     )
@@ -263,27 +263,27 @@ private fun VideoPulseBottomBarInner(
                     label = "liquid_glass_pill_offset"
                 )
 
-                // Moving Active Liquid Glass Capsule Pill
+                // Moving Active Liquid Glass Capsule Pill (My Space Emerald accent)
                 val pillFillColors = if (isLightGlass) {
                     listOf(
-                        Color(0xFF0F172A).copy(alpha = 0.11f),
-                        Color(0xFF0F172A).copy(alpha = 0.05f)
+                        Color(0xFF17A34A).copy(alpha = 0.16f),
+                        Color(0xFF10B981).copy(alpha = 0.07f)
                     )
                 } else {
                     listOf(
-                        Color.White.copy(alpha = 0.20f),
-                        Color.White.copy(alpha = 0.10f)
+                        Color(0xFF22C55E).copy(alpha = 0.24f),
+                        Color(0xFF10B981).copy(alpha = 0.10f)
                     )
                 }
                 val pillBorderColors = if (isLightGlass) {
                     listOf(
-                        Color.White.copy(alpha = 0.72f),
-                        Color(0xFF0F172A).copy(alpha = 0.14f)
+                        Color.White.copy(alpha = 0.80f),
+                        Color(0xFF17A34A).copy(alpha = 0.24f)
                     )
                 } else {
                     listOf(
-                        Color.White.copy(alpha = 0.36f),
-                        Color.White.copy(alpha = 0.06f)
+                        Color(0xFF4ADE80).copy(alpha = 0.44f),
+                        Color.White.copy(alpha = 0.08f)
                     )
                 }
                 Box(
@@ -312,8 +312,9 @@ private fun VideoPulseBottomBarInner(
                         val labelFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
 
                         val contentBase = if (isLightGlass) Color(0xFF0F172A) else Color.White
+                        val selectedContent = if (isLightGlass) Color(0xFF15803D) else Color(0xFF4ADE80)
                         val contentColor by animateColorAsState(
-                            targetValue = if (isSelected) contentBase else contentBase.copy(alpha = 0.65f),
+                            targetValue = if (isSelected) selectedContent else contentBase.copy(alpha = 0.65f),
                             animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
                             label = "tab_content_color"
                         )
@@ -489,9 +490,9 @@ fun VideoPulseNavigationRail(
         }
     }
     val railTintColor = if (isDarkGlass) {
-        Color(0xFF0C1220)
+        Color(0xFF0A140F)
     } else {
-        Color(0xFFF6FAFF)
+        Color(0xFFF5FBF7)
     }
 
     Box(
@@ -507,7 +508,7 @@ fun VideoPulseNavigationRail(
             cornerRadiusDp = railRadiusDp,
             isCircle = false,
             tintColor = railTintColor,
-            accentColor = aura.accentCyan,
+            accentColor = aura.accentEmerald,
             useBackdropCapture = true,
             minOpacity = 0f,
             modifier = Modifier.fillMaxSize()
@@ -552,24 +553,24 @@ private fun VideoPulseNavigationRailInner(
         val pillShape = RoundedCornerShape(18.dp)
         val railPillFillColors = if (isLightGlass) {
             listOf(
-                Color(0xFF0F172A).copy(alpha = 0.11f),
-                Color(0xFF0F172A).copy(alpha = 0.05f)
+                Color(0xFF17A34A).copy(alpha = 0.16f),
+                Color(0xFF10B981).copy(alpha = 0.07f)
             )
         } else {
             listOf(
-                Color.White.copy(alpha = 0.20f),
-                Color.White.copy(alpha = 0.10f)
+                Color(0xFF22C55E).copy(alpha = 0.24f),
+                Color(0xFF10B981).copy(alpha = 0.10f)
             )
         }
         val railPillBorderColors = if (isLightGlass) {
             listOf(
-                Color.White.copy(alpha = 0.72f),
-                Color(0xFF0F172A).copy(alpha = 0.14f)
+                Color.White.copy(alpha = 0.80f),
+                Color(0xFF17A34A).copy(alpha = 0.24f)
             )
         } else {
             listOf(
-                Color.White.copy(alpha = 0.36f),
-                Color.White.copy(alpha = 0.06f)
+                Color(0xFF4ADE80).copy(alpha = 0.44f),
+                Color.White.copy(alpha = 0.08f)
             )
         }
 
@@ -600,8 +601,9 @@ private fun VideoPulseNavigationRailInner(
                 val displayLabel = destination.resolvedLabel(isArabic)
                 val labelFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
                 val contentBase = if (isLightGlass) Color(0xFF0F172A) else Color.White
+                val selectedContent = if (isLightGlass) Color(0xFF15803D) else Color(0xFF4ADE80)
                 val contentColor by animateColorAsState(
-                    targetValue = if (isSelected) contentBase else contentBase.copy(alpha = 0.65f),
+                    targetValue = if (isSelected) selectedContent else contentBase.copy(alpha = 0.65f),
                     animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
                     label = "rail_tab_content_color"
                 )

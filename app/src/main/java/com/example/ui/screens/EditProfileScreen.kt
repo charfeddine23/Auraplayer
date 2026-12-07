@@ -74,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.example.data.model.StoreAvatarItem
 import com.example.ui.components.CyberAvatarPortraitCanvas
 import com.example.ui.theme.AuraAtmosphericLayer
@@ -243,7 +244,7 @@ fun EditProfileScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
@@ -298,7 +299,17 @@ fun EditProfileScreen(
                             val preset = defaultAvatarPresets.find { it.id == selectedPresetId }
                                 ?: defaultAvatarPresets[0]
 
-                            if (activeCyberAvatar != null) {
+                            if (!selectedAvatarUri.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = Uri.parse(selectedAvatarUri),
+                                    contentDescription = "Profile Photo",
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(116.dp)
+                                        .clip(CircleShape)
+                                        .border(2.dp, aura.accentEmerald, CircleShape)
+                                )
+                            } else if (activeCyberAvatar != null) {
                                 Box(
                                     modifier = Modifier
                                         .size(124.dp)
@@ -326,7 +337,7 @@ fun EditProfileScreen(
                                     Icon(
                                         imageVector = preset.icon,
                                         contentDescription = "Profile Avatar",
-                                        tint = TextDark,
+                                        tint = Color.White,
                                         modifier = Modifier.size(54.dp)
                                     )
                                 }
@@ -739,8 +750,8 @@ fun EditProfileScreen(
                             .testTag("save_profile_button"),
                         shape = RoundedCornerShape(glassConfig.resolvedCornerDp(14f, 10f, 26f).dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = aura.accentCyan,
-                            contentColor = if (aura.isDark) TextDark else Color.White
+                            containerColor = aura.primaryCtaBg,
+                            contentColor = aura.primaryCtaContent
                         )
                     ) {
                         Text(

@@ -42,10 +42,10 @@ import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
@@ -785,13 +785,13 @@ internal fun ListenHistoryScreen(
                                 modifier = Modifier
                                     .size(28.dp)
                                     .clip(CircleShape)
-                                    .background(if (aura.isDark) Color(0xFF2B2B30) else Color(0xFFE6E6EA)),
+                                    .background(aura.surfaceSubtle),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Person,
-                                    contentDescription = if (isArabic) "ملف المستمع" else "Listener Profile",
-                                    tint = aura.textSecondary,
+                                    imageVector = Icons.Default.GraphicEq,
+                                    contentDescription = if (isArabic) "استوديو الصوت" else "Audio Studio",
+                                    tint = aura.accentEmerald,
                                     modifier = Modifier.size(17.dp)
                                 )
                             }

@@ -378,7 +378,8 @@ fun ListenScreen(
                 Spacer(modifier = Modifier.stableStatusBarsPadding())
                 LibraryTopUtilityBar(
                     isArabic = isArabic,
-                    onBack = onBack,
+                    trackCount = playlist.size,
+                    minutesListened = minutesListened,
                     onHistoryClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         showHistoryScreen = true
@@ -387,19 +388,6 @@ fun ListenScreen(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         showProfileStudioSheet = true
                     }
-                )
-            }
-
-            item {
-                Text(
-                    text = if (isArabic) "المكتبة" else "Library",
-                    style = MaterialTheme.typography.headlineLarge.copy(
-                        color = aura.textPrimary,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 35.sp,
-                        letterSpacing = (-0.5).sp
-                    ),
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
                 )
                 Spacer(modifier = Modifier.height(10.dp))
             }

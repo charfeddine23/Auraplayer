@@ -1272,9 +1272,9 @@ private fun ShortTopOverlayBar(
                 TopGlassCircleIconButton(
                     icon = Icons.Filled.KeyboardDoubleArrowDown,
                     contentDescription = if (isArabic) "التمرير التلقائي" else "Auto-scroll",
-                    tint = if (isAutoScrollEnabled) Color(0xFF00F2FE) else Color.White,
-                    containerColor = if (isAutoScrollEnabled) Color(0xFF00F2FE).copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.44f),
-                    borderColor = if (isAutoScrollEnabled) Color(0xFF00F2FE).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.20f),
+                    tint = if (isAutoScrollEnabled) Color(0xFF22C55E) else Color.White,
+                    containerColor = if (isAutoScrollEnabled) Color(0xFF22C55E).copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.44f),
+                    borderColor = if (isAutoScrollEnabled) Color(0xFF22C55E).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.20f),
                     onClick = { if (interactionsEnabled) onToggleAutoScroll() },
                     modifier = Modifier.testTag("short_auto_scroll_button")
                 )
@@ -1295,7 +1295,7 @@ private fun ShortTopOverlayBar(
                 TopGlassCircleIconButton(
                     icon = Icons.Filled.Refresh,
                     contentDescription = if (isArabic) "البدء من أحدث فيديو" else "Restart from newest",
-                    tint = if (isScanning) Color(0xFF00F2FE) else Color.White,
+                    tint = if (isScanning) Color(0xFF22C55E) else Color.White,
                     onClick = { if (interactionsEnabled) onRescan() },
                     modifier = Modifier.testTag("short_rescan_button")
                 )
@@ -1320,13 +1320,13 @@ private fun ShortTopOverlayBar(
                     modifier = Modifier
                         .glassContainer(
                             isCircle = true,
-                            fallbackBg = if (selected) Color.White else Color.Black.copy(alpha = 0.42f),
+                            fallbackBg = if (selected) Color(0xFF17A34A) else Color.Black.copy(alpha = 0.42f),
                             fallbackBorder = BorderStroke(
                                 width = 1.dp,
-                                color = if (selected) Color.White else Color.White.copy(alpha = 0.24f)
+                                color = if (selected) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.24f)
                             ),
-                            tintColor = if (selected && glassEnabled) Color(0xFF00F2FE) else if (!selected) Color(0xFF070A12) else null,
-                            accentColor = if (selected) Color(0xFF00F2FE) else Color.White.copy(alpha = 0.55f),
+                            tintColor = if (selected && glassEnabled) Color(0xFF22C55E) else if (!selected) Color(0xFF070A12) else null,
+                            accentColor = if (selected) Color(0xFF22C55E) else Color.White.copy(alpha = 0.55f),
                             useBackdropCapture = false
                         )
                         .clip(RoundedCornerShape(50))
@@ -1338,10 +1338,7 @@ private fun ShortTopOverlayBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        val contentColor = when {
-                            selected && !glassEnabled -> Color.Black
-                            else -> Color.White
-                        }
+                        val contentColor = Color.White
                         Text(
                             text = if (isArabic) filter.titleAr else filter.titleEn,
                             color = contentColor,
@@ -1642,9 +1639,9 @@ private fun ShortReelPage(
                 modifier = Modifier.glassContainer(
                     isCircle = true,
                     fallbackBg = Color.Black.copy(alpha = 0.72f),
-                    fallbackBorder = BorderStroke(1.dp, Color(0xFF00F2FE).copy(alpha = 0.65f)),
-                    tintColor = Color(0xFF070A12),
-                    accentColor = Color(0xFF00F2FE),
+                    fallbackBorder = BorderStroke(1.dp, Color(0xFF22C55E).copy(alpha = 0.65f)),
+                    tintColor = Color(0xFF07120B),
+                    accentColor = Color(0xFF22C55E),
                     useBackdropCapture = false
                 )
             ) {
@@ -1656,7 +1653,7 @@ private fun ShortReelPage(
                     Icon(
                         imageVector = Icons.Filled.Speed,
                         contentDescription = null,
-                        tint = Color(0xFF00F2FE),
+                        tint = Color(0xFF22C55E),
                         modifier = Modifier.size(16.dp)
                     )
                     Text(

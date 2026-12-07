@@ -38,17 +38,16 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material3.HorizontalDivider
@@ -111,7 +110,8 @@ import java.util.Locale
 @Composable
 internal fun LibraryTopUtilityBar(
     isArabic: Boolean,
-    onBack: () -> Unit,
+    trackCount: Int,
+    minutesListened: Long,
     onHistoryClick: () -> Unit,
     onProfileClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -124,31 +124,56 @@ internal fun LibraryTopUtilityBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 20.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Surface(
-            shape = CircleShape,
-            color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
-            border = if (glassConfig.enabled) null else BorderStroke(0.9.dp, pillBorderBrush),
-            modifier = Modifier.liquidGlassSurface(
-                config = glassConfig,
-                isCircle = true,
-                useBackdropCapture = false
-            )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
         ) {
-            IconButton(
-                onClick = onBack,
+            Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .testTag("listen_back_button")
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.linearGradient(listOf(aura.accentEmerald, aura.accentCyan))
+                    ),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = if (isArabic) "رجوع" else "Back",
-                    tint = aura.textPrimary,
-                    modifier = Modifier.size(22.dp)
+                    imageVector = Icons.Default.Headphones,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column {
+                Text(
+                    text = if (isArabic) "الصوتيات" else "Listen",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        color = aura.textPrimary
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (isArabic) {
+                        "$trackCount مقطع · $minutesListened د"
+                    } else {
+                        "$trackCount tracks · ${minutesListened}m"
+                    },
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        color = aura.textSecondary,
+                        fontSize = 11.sp,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -177,7 +202,7 @@ internal fun LibraryTopUtilityBar(
                         imageVector = Icons.Default.History,
                         contentDescription = if (isArabic) "سجل الاستماع" else "Listening History",
                         tint = aura.textPrimary,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(21.dp)
                     )
                 }
 
@@ -191,14 +216,14 @@ internal fun LibraryTopUtilityBar(
                         modifier = Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .background(aura.accentCyanSoft),
+                            .background(aura.accentEmerald.copy(alpha = if (aura.isDark) 0.22f else 0.14f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = if (isArabic) "ملف المستمع" else "Listener Profile",
-                            tint = aura.accentCyan,
-                            modifier = Modifier.size(19.dp)
+                            imageVector = Icons.Default.GraphicEq,
+                            contentDescription = if (isArabic) "استوديو الصوت" else "Audio Studio",
+                            tint = aura.accentEmerald,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -266,7 +291,7 @@ internal fun ListeningExperienceCarousel(
     val playsFormatted = numberFmt.format(totalPlays.coerceAtLeast(0))
 
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -321,7 +346,7 @@ internal fun ListeningExperienceCarousel(
                             verticalAlignment = Alignment.Top
                         ) {
                             Text(
-                                text = if (isArabic) "تجربة الاستماع الخاصة بك" else "YOUR LISTENING EXPERIENCE",
+                                text = if (isArabic) "نبض الاستماع" else "AUDIO PULSE",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     color = aura.textSecondary,
                                     fontWeight = FontWeight.Medium,
@@ -367,7 +392,7 @@ internal fun ListeningExperienceCarousel(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (isArabic) "مستمع أورا بالس" else "AURAPULSE LISTENER",
+                                    text = if (isArabic) "استوديو الصوت" else "AUDIO STUDIO",
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         color = aura.textPrimary,
                                         fontWeight = FontWeight.ExtraBold,
@@ -378,7 +403,7 @@ internal fun ListeningExperienceCarousel(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = if (isArabic) "$playsFormatted تشغيل · 2026" else "$playsFormatted plays · 2026",
+                                    text = if (isArabic) "$playsFormatted تشغيل" else "$playsFormatted plays",
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         color = aura.textSecondary,
                                         fontSize = 11.5.sp,
@@ -389,7 +414,7 @@ internal fun ListeningExperienceCarousel(
 
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = if (isArabic) "عضو منذ" else "MEMBER SINCE",
+                                    text = if (isArabic) "المكتبة" else "LIBRARY",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         color = aura.textTertiary,
                                         letterSpacing = 0.8.sp,
@@ -457,7 +482,7 @@ internal fun ListeningExperienceCarousel(
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = if (isArabic) "تجربة الاستماع الخاصة بك" else "YOUR LISTENING EXPERIENCE",
+                            text = if (isArabic) "الأكثر استماعاً" else "TOP TRACK",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 color = aura.textSecondary,
                                 fontWeight = FontWeight.Medium,
@@ -480,7 +505,7 @@ internal fun ListeningExperienceCarousel(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = if (isArabic) "الأغنية الأكثر استماعاً" else "TOP SONG",
+                                text = if (isArabic) "الأغنية الأكثر استماعاً" else "MOST PLAYED",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     color = aura.textSecondary,
                                     fontWeight = FontWeight.Medium,
@@ -492,7 +517,7 @@ internal fun ListeningExperienceCarousel(
 
                         Column {
                             Text(
-                                text = if (isArabic) "مستمع أورا بالس" else "AURAPULSE LISTENER",
+                                text = if (isArabic) "استوديو الصوت" else "AUDIO STUDIO",
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     color = aura.textPrimary,
                                     fontWeight = FontWeight.ExtraBold,
@@ -654,9 +679,9 @@ private fun LibraryMenuRow(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(iconTint.copy(alpha = if (aura.isDark) 0.16f else 0.12f)),
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(iconTint.copy(alpha = if (aura.isDark) 0.18f else 0.14f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -709,7 +734,7 @@ internal fun LibraryPlaylistsSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = 20.dp)
     ) {
         Text(
             text = if (isArabic) "قوائم التشغيل" else "Playlists",
@@ -718,7 +743,7 @@ internal fun LibraryPlaylistsSection(
                 fontWeight = FontWeight.Bold,
                 fontSize = 20.sp
             ),
-            modifier = Modifier.padding(horizontal = 4.dp)
+            modifier = Modifier.padding(horizontal = 0.dp)
         )
 
         Spacer(modifier = Modifier.height(14.dp))

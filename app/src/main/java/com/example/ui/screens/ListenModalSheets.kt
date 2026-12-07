@@ -338,7 +338,7 @@ internal fun LibraryProfileAndStudioSheet(
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
             Text(
-                text = if (isArabic) "استوديو الصوت وإحصائياتك" else "Listener Profile & Audio Studio",
+                text = if (isArabic) "استوديو الصوت" else "Audio Studio",
                 style = MaterialTheme.typography.titleLarge.copy(
                     color = aura.textPrimary,
                     fontWeight = FontWeight.Bold
@@ -349,7 +349,7 @@ internal fun LibraryProfileAndStudioSheet(
                 text = if (isArabic) {
                     "$minutesListened دقيقة استماع · $totalPlays تشغيل · $playlistsCount قائمة"
                 } else {
-                    "$minutesListened min listened · $totalPlays plays · $playlistsCount playlists · Member $memberSince"
+                    "$minutesListened min listened · $totalPlays plays · $playlistsCount playlists"
                 },
                 style = MaterialTheme.typography.bodySmall.copy(color = aura.textSecondary)
             )

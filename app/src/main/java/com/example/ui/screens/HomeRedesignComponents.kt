@@ -28,22 +28,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -110,10 +104,9 @@ internal enum class HomeFilterTab(
     val labelEn: String,
     val labelAr: String
 ) {
-    RECENTLY("Recently", "حديثاً"),
-    TODAY("Today", "اليوم"),
-    UPCOMING("Upcoming", "القادمة"),
-    LATER("Later", "المكافآت")
+    ALL("All", "الكل"),
+    VIDEOS("Videos", "فيديوهات"),
+    AUDIO("Audio", "صوتيات")
 }
 
 internal data class HomeTaskCardModel(
@@ -145,94 +138,88 @@ internal data class HomeActivityRowModel(
 
 @Composable
 internal fun HomeTopBar(
+    streakDays: Int,
+    flameShieldsCount: Int,
     isArabic: Boolean,
-    onMenuClick: () -> Unit,
-    onSearchClick: () -> Unit,
-    onTuneClick: () -> Unit
+    bodyFont: FontFamily,
+    onFlameShieldClick: () -> Unit,
+    onSearchClick: () -> Unit
 ) {
     val aura = MaterialTheme.aura
     val glassConfig = LocalLiquidGlassConfig.current
     val haptic = LocalHapticFeedback.current
+    val emeraldAccent = if (aura.isDark) Color(0xFF22C55E) else Color(0xFF17A34A)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        val menuWrapperMod = Modifier.size(48.dp)
-        Box(
-            modifier = menuWrapperMod
-                .clip(CircleShape)
-                .then(
-                    if (glassConfig.enabled) {
-                        Modifier.background(aura.surfaceSubtle.copy(alpha = 0.45f))
-                    } else {
-                        Modifier
-                    }
-                )
-                .clickable {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onMenuClick()
-                }
-                .testTag("home_menu_button"),
-            contentAlignment = Alignment.Center
+        Surface(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onFlameShieldClick()
+            },
+            shape = CircleShape,
+            color = if (glassConfig.enabled) Color.Transparent else emeraldAccent.copy(alpha = if (aura.isDark) 0.16f else 0.12f),
+            border = BorderStroke(1.dp, emeraldAccent.copy(alpha = 0.35f)),
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 42.dp)
+                .testTag("home_flame_shield_pill")
         ) {
-            Canvas(modifier = Modifier.size(22.dp)) {
-                val strokePx = 2.4.dp.toPx()
-                drawLine(
-                    color = aura.textPrimary,
-                    start = Offset(x = 1.dp.toPx(), y = size.height * 0.34f),
-                    end = Offset(x = size.width - 1.dp.toPx(), y = size.height * 0.34f),
-                    strokeWidth = strokePx,
-                    cap = StrokeCap.Round
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.LocalFireDepartment,
+                    contentDescription = if (isArabic) "السلسلة ودروع اللهب" else "Streak and Flame Shields",
+                    tint = emeraldAccent,
+                    modifier = Modifier.size(18.dp)
                 )
-                drawLine(
-                    color = aura.textPrimary,
-                    start = Offset(x = 1.dp.toPx(), y = size.height * 0.66f),
-                    end = Offset(x = size.width * 0.62f, y = size.height * 0.66f),
-                    strokeWidth = strokePx,
-                    cap = StrokeCap.Round
+                Text(
+                    text = if (isArabic) {
+                        "$streakDays يوم · $flameShieldsCount درع"
+                    } else {
+                        "${streakDays}d · $flameShieldsCount shields"
+                    },
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFamily = bodyFont,
+                        color = aura.textPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    maxLines = 1
                 )
             }
         }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        IconButton(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onSearchClick()
+            },
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("home_search_button")
         ) {
-            IconButton(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onSearchClick()
-                },
+            Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .testTag("home_search_button")
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(if (glassConfig.enabled) aura.surfaceSubtle.copy(alpha = 0.65f) else aura.iconButtonBg)
+                    .border(1.dp, aura.borderSubtle, CircleShape),
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = if (isArabic) "بحث" else "Search",
                     tint = aura.textPrimary,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-
-            IconButton(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onTuneClick()
-                },
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("home_tune_settings_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Tune,
-                    contentDescription = if (isArabic) "الإعدادات" else "Settings",
-                    tint = aura.textPrimary,
-                    modifier = Modifier.size(23.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
@@ -249,13 +236,13 @@ internal fun HomeGreetingHeader(
 ) {
     val aura = MaterialTheme.aura
     val haptic = LocalHapticFeedback.current
-    val deepIndigo = if (aura.isDark) Color(0xFF4235B5) else Color(0xFF2D248A)
+    val emeraldCircle = if (aura.isDark) Color(0xFF166534) else Color(0xFF14532D)
     val equippedAvatar = cyberAvatarConfig.equippedAvatar
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 10.dp)
+            .padding(horizontal = 20.dp, vertical = 8.dp)
             .clip(RoundedCornerShape(18.dp))
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -269,7 +256,7 @@ internal fun HomeGreetingHeader(
             modifier = Modifier
                 .size(54.dp)
                 .clip(CircleShape)
-                .background(deepIndigo),
+                .background(emeraldCircle),
             contentAlignment = Alignment.Center
         ) {
             if (equippedAvatar != null) {
@@ -519,8 +506,8 @@ internal fun HomeActivityRowCard(
     val haptic = LocalHapticFeedback.current
     var showMenu by remember { mutableStateOf(false) }
 
-    val deepIndigo = if (aura.isDark) Color(0xFF4235B5) else Color(0xFF2D248A)
-    val cardBg = if (aura.isDark) aura.surfaceCard else Color(0xFFF1F4FA)
+    val emeraldBadge = if (aura.isDark) Color(0xFF15803D) else Color(0xFF17A34A)
+    val cardBg = if (aura.isDark) aura.surfaceCard else Color(0xFFEFF6F1)
     val cornerRadius = 22f
     val baseModifier = Modifier
         .fillMaxWidth()
@@ -542,7 +529,7 @@ internal fun HomeActivityRowCard(
                 modifier = Modifier
                     .size(46.dp)
                     .clip(CircleShape)
-                    .background(deepIndigo),
+                    .background(emeraldBadge),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -619,7 +606,7 @@ internal fun HomeActivityRowCard(
                                 Icon(
                                     imageVector = action.icon,
                                     contentDescription = null,
-                                    tint = aura.accentViolet,
+                                    tint = if (aura.isDark) Color(0xFF4ADE80) else Color(0xFF17A34A),
                                     modifier = Modifier.size(18.dp)
                                 )
                             },
@@ -658,130 +645,6 @@ internal fun HomeActivityRowCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun HomeQuickMenuSheet(
-    isArabic: Boolean,
-    bodyFont: FontFamily,
-    onDismiss: () -> Unit,
-    onOpenVault: () -> Unit,
-    onOpenFlameShieldLabs: () -> Unit,
-    onOpenShieldFarming: () -> Unit,
-    onOpenStatistics: () -> Unit,
-    onOpenRoadmap: () -> Unit,
-    onOpenSystemSettings: () -> Unit
-) {
-    val aura = MaterialTheme.aura
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    val shortcuts = listOf(
-        Triple(Icons.Rounded.Lock, if (isArabic) "الخزنة السرية والمتجر" else "Secret Vault & Store", onOpenVault),
-        Triple(Icons.Rounded.LocalFireDepartment, if (isArabic) "مختبر درع اللهب" else "Flame Shield Labs", onOpenFlameShieldLabs),
-        Triple(Icons.Rounded.Shield, if (isArabic) "توليد الدروع الذكي" else "Smart Shield Farming", onOpenShieldFarming),
-        Triple(Icons.Rounded.BarChart, if (isArabic) "الإحصائيات والتقارير" else "Statistics & Analytics", onOpenStatistics),
-        Triple(Icons.Rounded.CheckCircle, if (isArabic) "خريطة المستويات (XP)" else "XP Roadmap & Levels", onOpenRoadmap),
-        Triple(Icons.Rounded.Settings, if (isArabic) "إعدادات التطبيق" else "System Settings", onOpenSystemSettings)
-    )
-
-    GlassModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = aura.dialogBg,
-        accentColor = aura.accentViolet,
-        modifier = Modifier.testTag("home_quick_menu_sheet")
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (isArabic) "الوصول السريع" else "Quick Navigation",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFamily = bodyFont,
-                        color = aura.textPrimary,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                )
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = if (isArabic) "إغلاق" else "Close",
-                        tint = aura.textSecondary
-                    )
-                }
-            }
-
-            shortcuts.forEach { (icon, label, action) ->
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = aura.surfaceSubtle,
-                    border = BorderStroke(1.dp, aura.borderSubtle),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 56.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable {
-                            onDismiss()
-                            action()
-                        }
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF2D248A)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontFamily = bodyFont,
-                                    color = aura.textPrimary,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = null,
-                            tint = aura.textSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -992,7 +855,7 @@ private fun SearchResultRow(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF2D248A)),
+                    .background(Color(0xFF17A34A)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

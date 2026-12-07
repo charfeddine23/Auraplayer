@@ -1057,9 +1057,6 @@ fun VideoPulseApp(
                                     onNavigateToRoadmap = {
                                         isRoadmapOpen = true
                                     },
-                                    onNavigateToVault = {
-                                        isVaultOpen = true
-                                    },
                                     onPlayMedia = { media ->
                                         isPlayerInMiniPip = false
                                         activePlayerPlaylist = emptyList()
@@ -1078,15 +1075,6 @@ fun VideoPulseApp(
                                     },
                                     onOpenEditProfile = {
                                         isEditingProfile = true
-                                    },
-                                    onOpenSystemSettings = {
-                                        isSystemSettingsOpen = true
-                                    },
-                                    onOpenShieldFarming = {
-                                        isShieldFarmingOpen = true
-                                    },
-                                    onOpenStatistics = {
-                                        isStatisticsOpen = true
                                     },
                                     isArabic = isArabic
                                 )
@@ -1321,18 +1309,6 @@ fun VideoPulseApp(
                     isSystemSettingsOpen = false
                 },
                 isArabic = isArabic,
-                onOpenEditProfile = {
-                    isEditingProfile = true
-                },
-                onOpenStatistics = {
-                    isStatisticsOpen = true
-                },
-                onOpenRoadmap = {
-                    isRoadmapOpen = true
-                },
-                onOpenShieldFarming = {
-                    isShieldFarmingOpen = true
-                },
                 onCheckForUpdates = onCheckForUpdates,
                 isCheckingForUpdates = isCheckingForUpdates,
                 onNavigateToListen = {

@@ -61,6 +61,7 @@ import com.example.data.local.CyberAvatarConfig
 import com.example.ui.components.CyberAvatarPortraitCanvas
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.GlassModalBottomSheet
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
 
@@ -75,12 +76,14 @@ internal fun MySpaceProfileTopBar(
     onSettingsClick: () -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
     val haptic = LocalHapticFeedback.current
+    val pillBg = if (glassConfig.enabled) aura.surfaceSubtle.copy(alpha = 0.65f) else aura.iconButtonBg
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(
@@ -92,12 +95,21 @@ internal fun MySpaceProfileTopBar(
                 .size(48.dp)
                 .testTag("myspace_back_button")
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                contentDescription = if (isArabic) "رجوع" else "Back",
-                tint = aura.textPrimary,
-                modifier = Modifier.size(26.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(pillBg)
+                    .border(1.dp, aura.borderSubtle, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                    contentDescription = if (isArabic) "رجوع" else "Back",
+                    tint = aura.textPrimary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
 
         Text(
@@ -105,7 +117,7 @@ internal fun MySpaceProfileTopBar(
             style = MaterialTheme.typography.titleMedium.copy(
                 fontFamily = bodyFont,
                 color = aura.textPrimary,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 fontSize = 18.sp
             ),
             textAlign = TextAlign.Center,
@@ -123,12 +135,21 @@ internal fun MySpaceProfileTopBar(
                 .size(48.dp)
                 .testTag("myspace_settings_button")
         ) {
-            Icon(
-                imageVector = Icons.Outlined.Settings,
-                contentDescription = if (isArabic) "الإعدادات" else "Settings",
-                tint = aura.textPrimary,
-                modifier = Modifier.size(23.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(pillBg)
+                    .border(1.dp, aura.borderSubtle, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Settings,
+                    contentDescription = if (isArabic) "الإعدادات" else "Settings",
+                    tint = aura.textPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
     }
 }
@@ -153,7 +174,7 @@ internal fun MySpaceProfileHeroHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -315,7 +336,7 @@ internal fun MySpaceMenuRow(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(horizontal = 24.dp, vertical = 13.dp)
+            .padding(horizontal = 20.dp, vertical = 13.dp)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
         verticalAlignment = Alignment.CenterVertically
     ) {

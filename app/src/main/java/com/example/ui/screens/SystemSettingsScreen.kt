@@ -52,27 +52,19 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.ArrowCircleDown
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Brush
-import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Headset
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Pending
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.PlayCircleOutline
-import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
@@ -102,6 +94,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -112,14 +105,13 @@ import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.data.util.SecurityUtils
 import com.example.media.ListenPlaybackManager
-import com.example.ui.components.AccountRankAndRedeemDialog
-import com.example.ui.components.MemberStreakRank
-import com.example.ui.components.resolveEarnedTitle
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.LiquidGlassBackdropSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.LocalMinGlassOpacity
+import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
 import com.example.ui.theme.liquidGlassSurface
@@ -131,7 +123,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
-import java.util.Locale
 
 private data class SettingsListItemSpec(
     val id: String,
@@ -152,10 +143,6 @@ fun SystemSettingsScreen(
     onLanguageChange: (AppLanguage) -> Unit,
     onBack: () -> Unit,
     isArabic: Boolean = true,
-    onOpenEditProfile: () -> Unit = {},
-    onOpenStatistics: () -> Unit = {},
-    onOpenRoadmap: () -> Unit = {},
-    onOpenShieldFarming: () -> Unit = {},
     onCheckForUpdates: () -> Unit = {},
     isCheckingForUpdates: Boolean = false,
     onNavigateToListen: () -> Unit = {},
@@ -167,17 +154,12 @@ fun SystemSettingsScreen(
     val haptic = LocalHapticFeedback.current
     val listenManager = remember(context) { ListenPlaybackManager.getInstance(context) }
 
-    val uiState by streakViewModel.uiState.collectAsState()
     val isPremiumActivated by streakViewModel.isPremiumActivated.collectAsState()
     val activeStoreTheme by streakViewModel.activeStoreTheme.collectAsState()
-    val userName by streakViewModel.userName.collectAsState()
-    val xpState by streakViewModel.xpState.collectAsState()
     val isFullScreenMode by streakViewModel.isFullScreenMode.collectAsState()
     val glassConfig = LocalLiquidGlassConfig.current
-
-    val totalWatchHours = streakViewModel.getTotalWatchHours()
-    val currentRank = remember(uiState.streakDays) { MemberStreakRank.forStreak(uiState.streakDays) }
-    val earnedTitle = remember(xpState.unlockedLevel) { resolveEarnedTitle(xpState.unlockedLevel) }
+    val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
+    val emeraldAccent = if (aura.isDark) Color(0xFF22C55E) else Color(0xFF17A34A)
 
     var isMultiThemeEngineOpen by remember { mutableStateOf(false) }
     var isLiquidGlassLabOpen by remember { mutableStateOf(false) }
@@ -204,9 +186,8 @@ fun SystemSettingsScreen(
     var vaultPinError by remember { mutableStateOf<String?>(null) }
     var hasCustomVaultPin by remember { mutableStateOf(streakViewModel.hasCustomVaultPin()) }
 
-    // Premium & Rank Dialog States
+    // Premium Dialog States (shown when unlocking gated engine controls)
     var showPremiumDialog by remember { mutableStateOf(false) }
-    var showAccountRankDialog by remember { mutableStateOf(false) }
     var premiumCodeInput by remember { mutableStateOf("") }
     var premiumCodeError by remember { mutableStateOf<String?>(null) }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
@@ -293,7 +274,6 @@ fun SystemSettingsScreen(
             isLiquidGlassLabOpen -> isLiquidGlassLabOpen = false
             showChangeVaultPinDialog -> showChangeVaultPinDialog = false
             showVaultAuthDialog -> showVaultAuthDialog = false
-            showAccountRankDialog -> showAccountRankDialog = false
             showPremiumDialog -> showPremiumDialog = false
             activeSheet != null -> activeSheet = null
             isMultiThemeEngineOpen -> isMultiThemeEngineOpen = false
@@ -302,31 +282,22 @@ fun SystemSettingsScreen(
         }
     }
 
-    // Palette closely matching the dark OLED Settings reference while adapting dynamically to Liquid Glass Lab
-    val screenBg = if (glassConfig.enabled) aura.background else if (aura.isDark) Color(0xFF000000) else aura.background
-    val cardSurface = if (glassConfig.enabled) aura.surfaceCard else if (aura.isDark) Color(0xFF151517) else aura.surfaceCard
-    val cardBorder = if (glassConfig.enabled) aura.borderSubtle else if (aura.isDark) Color(0x16FFFFFF) else aura.borderSubtle
-    val dividerColor = if (glassConfig.enabled) aura.borderMuted else if (aura.isDark) Color(0x1AFFFFFF) else aura.borderMuted
-    val searchFieldBg = if (glassConfig.enabled) aura.surfaceSubtle else if (aura.isDark) Color(0xFF18181B) else aura.surfaceSubtle
-    val mutedText = if (glassConfig.enabled) aura.textSecondary else if (aura.isDark) Color(0xFF8E8E93) else aura.textSecondary
-    val iconTint = if (aura.isDark) Color(0xFFE5E5EA) else aura.textPrimary
-    val chevronTint = if (glassConfig.enabled) aura.textTertiary else if (aura.isDark) Color(0xFF6E6E73) else aura.textTertiary
-    val badgeBg = if (glassConfig.enabled) aura.surfaceSubtle else if (aura.isDark) Color(0xFF2C2C2E) else aura.unselectedChipBg
-    val backButtonBg = if (glassConfig.enabled) aura.surfaceElevated else if (aura.isDark) Color(0xEB18181B) else aura.surfaceElevated
+    val screenBg = aura.background
+    val cardSurface = aura.surfaceCard
+    val cardBorder = aura.borderSubtle
+    val dividerColor = aura.borderMuted
+    val searchFieldBg = aura.surfaceSubtle
+    val mutedText = aura.textSecondary
+    val iconTint = aura.textPrimary
+    val chevronTint = aura.textTertiary
+    val badgeBg = aura.unselectedChipBg
+    val backButtonBg = aura.iconButtonBg
 
     val q = searchQuery.trim().lowercase()
     fun matches(vararg terms: String): Boolean {
         if (q.isEmpty()) return true
         return terms.any { it.lowercase().contains(q) }
     }
-
-    val showAccountRow = matches("Account", "profile", "الحساب", "الملف", userName)
-    val showPremiumRow = matches("Aura Pulse Premium", "redeem", "membership", "بريميوم", "العضوية", "كود")
-    val showRankRow = matches("Rank", "Premium", "Redeem", "Tier", "الرتبة", "بريميوم", "رمز", currentRank.title, earnedTitle.titleEn, earnedTitle.titleAr)
-    val showRoadmapRow = matches("XP Roadmap", "Milestones", "Levels", "Rewards", "مسار المستويات", "المستويات", "المكافآت", "خارطة")
-    val showShieldFarmingRow = matches("Shield Farming", "Shields", "Vault", "مزرعة الدروع", "الدروع")
-    val showAnalyticsRow = matches("Detailed Analytics", "Statistics", "Stats", "الإحصائيات التفصيلية", "الإحصائيات", "التحليلات")
-    val showCheckUpdatesRow = matches("Check for Updates", "Updates", "Version", "التحقق من التحديثات", "التحديثات")
 
     val showEqRow = matches("Equalizer", "audio", "effects", "bass", "spatial", "crossfade", "fade", "المعادل", "الصوت", "المؤثرات", "التلاشي")
     val showAutoResumeRow = matches("Auto-resume", "resume", "playback", "الاستئناف", "التشغيل")
@@ -336,14 +307,6 @@ fun SystemSettingsScreen(
 
     val mainListItems = remember {
         listOf(
-            SettingsListItemSpec(
-                id = "downloads",
-                icon = Icons.Outlined.ArrowCircleDown,
-                titleEn = "Downloads",
-                titleAr = "التنزيلات",
-                keywords = "downloads offline saved التنزيلات المحفوظة أوفلاين",
-                sheet = ActiveSettingsSheet.DOWNLOADS
-            ),
             SettingsListItemSpec(
                 id = "playback",
                 icon = Icons.Outlined.PlayCircle,
@@ -403,9 +366,9 @@ fun SystemSettingsScreen(
             SettingsListItemSpec(
                 id = "misc",
                 icon = Icons.Outlined.Pending,
-                titleEn = "Miscellaneous",
-                titleAr = "خيارات أخرى والتحديثات",
-                keywords = "miscellaneous updates statistics roadmap التحديثات الإحصائيات",
+                titleEn = "Updates & System",
+                titleAr = "التحديثات والنظام",
+                keywords = "updates system version about التحديثات النظام الإصدار",
                 sheet = ActiveSettingsSheet.MISCELLANEOUS
             ),
             SettingsListItemSpec(
@@ -429,8 +392,7 @@ fun SystemSettingsScreen(
     }
 
     val showThemeEngineCard = matches("Multi-Theme Engine", "themes", "محرك الثيمات", activeStoreTheme.displayName)
-    val showAccountProgressSection = showRankRow || showRoadmapRow || showShieldFarmingRow || showAnalyticsRow || showCheckUpdatesRow
-    val anyMatches = showAccountRow || showPremiumRow || showAccountProgressSection || showEqRow ||
+    val anyMatches = showEqRow ||
         showAutoResumeRow || showSpeedRow || showDefaultPlayerRow || showBgPlayRow ||
         filteredMainItems.isNotEmpty() || showThemeEngineCard
 
@@ -485,9 +447,9 @@ fun SystemSettingsScreen(
                             .stableStatusBarsPadding()
                             .windowInsetsPadding(WindowInsets.navigationBars),
                         contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = 66.dp,
+                            start = 20.dp,
+                            end = 20.dp,
+                            top = 68.dp,
                             bottom = 36.dp
                         ),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -498,10 +460,11 @@ fun SystemSettingsScreen(
                                 Text(
                                     text = if (isArabic) "الإعدادات" else "Settings",
                                     style = MaterialTheme.typography.headlineLarge.copy(
+                                        fontFamily = bodyFont,
                                         color = aura.textPrimary,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 34.sp,
-                                        letterSpacing = (-0.5).sp
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 32.sp,
+                                        letterSpacing = (-0.4).sp
                                     ),
                                     modifier = Modifier.padding(horizontal = 2.dp)
                                 )
@@ -510,7 +473,7 @@ fun SystemSettingsScreen(
                                 Surface(
                                     shape = RoundedCornerShape(searchShapeRadius.dp),
                                     color = if (glassConfig.enabled) Color.Transparent else searchFieldBg,
-                                    border = if (glassConfig.enabled) null else BorderStroke(0.6.dp, cardBorder),
+                                    border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, cardBorder),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(50.dp)
@@ -542,8 +505,9 @@ fun SystemSettingsScreen(
                                     Text(
                                         text = if (isArabic) "ابحث في الإعدادات" else "Search settings",
                                         style = MaterialTheme.typography.bodyLarge.copy(
+                                            fontFamily = bodyFont,
                                             color = mutedText,
-                                            fontSize = 15.5.sp
+                                            fontSize = 15.sp
                                         ),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -554,11 +518,12 @@ fun SystemSettingsScreen(
                                     onValueChange = { searchQuery = it },
                                     singleLine = true,
                                     textStyle = TextStyle(
+                                        fontFamily = bodyFont,
                                         color = aura.textPrimary,
-                                        fontSize = 15.5.sp,
+                                        fontSize = 15.sp,
                                         fontWeight = FontWeight.Normal
                                     ),
-                                    cursorBrush = SolidColor(Color(0xFF30D158)),
+                                    cursorBrush = SolidColor(emeraldAccent),
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
@@ -580,192 +545,7 @@ fun SystemSettingsScreen(
                 }
             }
 
-            // 2. Top Identity & Membership Card (2-row grouped card)
-            if (showAccountRow || showPremiumRow) {
-                item(key = "settings_identity_card") {
-                    SettingsGroupedCard(containerColor = cardSurface, borderColor = cardBorder) {
-                        if (showAccountRow) {
-                            val profileSubtitle = String.format(
-                                Locale.US,
-                                if (isArabic) {
-                                    "%sالمستوى %d · %d يوم · %d درع · %.1f ساعة"
-                                } else {
-                                    "%sLv.%d · %d day streak · %d shields · %.1fh"
-                                },
-                                if (userName.isBlank()) "" else "$userName · ",
-                                xpState.unlockedLevel,
-                                uiState.streakDays,
-                                uiState.shieldsCount,
-                                totalWatchHours
-                            )
-                            SettingsNavigationRow(
-                                icon = Icons.Outlined.Person,
-                                title = if (isArabic) "الحساب والملف الشخصي" else "Account & profile",
-                                subtitle = profileSubtitle,
-                                iconTint = iconTint,
-                                titleColor = aura.textPrimary,
-                                subtitleColor = mutedText,
-                                chevronTint = chevronTint,
-                                modifier = Modifier.testTag("settings_account_profile_row"),
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onOpenEditProfile()
-                                }
-                            )
-                        }
-                        if (showAccountRow && showPremiumRow) {
-                            SettingsIndentedDivider(color = dividerColor)
-                        }
-                        if (showPremiumRow) {
-                            SettingsNavigationRow(
-                                icon = Icons.Outlined.AutoAwesome,
-                                title = "Aura Pulse Premium",
-                                subtitle = if (isPremiumActivated) {
-                                    if (isArabic) "مفعّلة • جميع المزايا المتقدمة والثيمات مفتوحة" else "Active • All advanced controls and themes unlocked"
-                                } else {
-                                    if (isArabic) "أدخل كود التفعيل لفتح المزايا المتقدمة" else "Redeem an activation code to unlock advanced controls"
-                                },
-                                iconTint = if (isPremiumActivated) aura.accentGold else iconTint,
-                                titleColor = aura.textPrimary,
-                                subtitleColor = mutedText,
-                                chevronTint = chevronTint,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    premiumCodeInput = ""
-                                    premiumCodeError = null
-                                    showPremiumDialog = true
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 2b. Account Progress, Rank, Shields, Roadmap, Analytics & Updates (moved from Account hub)
-            if (showAccountProgressSection) {
-                item(key = "settings_account_progress_section") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = if (isArabic) "الحساب والتقدم" else "ACCOUNT & PROGRESS",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                color = mutedText,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 11.5.sp,
-                                letterSpacing = 0.8.sp
-                            ),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-
-                        SettingsGroupedCard(containerColor = cardSurface, borderColor = cardBorder) {
-                            var needsDivider = false
-
-                            if (showRankRow) {
-                                SettingsNavigationRow(
-                                    icon = Icons.Outlined.EmojiEvents,
-                                    title = if (isArabic) "الرتبة ورمز البريميوم" else "Rank & Premium Code",
-                                    subtitle = if (isArabic) {
-                                        "${currentRank.title} • ${earnedTitle.titleAr}"
-                                    } else {
-                                        "${currentRank.title} • ${earnedTitle.titleEn}"
-                                    },
-                                    trailingText = currentRank.title,
-                                    iconTint = currentRank.primaryColor,
-                                    titleColor = aura.textPrimary,
-                                    subtitleColor = mutedText,
-                                    chevronTint = chevronTint,
-                                    modifier = Modifier.testTag("settings_rank_premium_row"),
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        showAccountRankDialog = true
-                                    }
-                                )
-                                needsDivider = true
-                            }
-
-                            if (showRoadmapRow) {
-                                if (needsDivider) SettingsIndentedDivider(color = dividerColor)
-                                SettingsNavigationRow(
-                                    icon = Icons.Outlined.Map,
-                                    title = if (isArabic) "مسار المستويات والمكافآت" else "XP Roadmap & Milestones",
-                                    trailingText = if (isArabic) "المستوى ${xpState.unlockedLevel}" else "Lv.${xpState.unlockedLevel}",
-                                    iconTint = iconTint,
-                                    titleColor = aura.textPrimary,
-                                    subtitleColor = mutedText,
-                                    chevronTint = chevronTint,
-                                    modifier = Modifier.testTag("settings_roadmap_row"),
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onOpenRoadmap()
-                                    }
-                                )
-                                needsDivider = true
-                            }
-
-                            if (showShieldFarmingRow) {
-                                if (needsDivider) SettingsIndentedDivider(color = dividerColor)
-                                SettingsNavigationRow(
-                                    icon = Icons.Outlined.Shield,
-                                    title = if (isArabic) "مزرعة الدروع" else "Shield Farming & Vault",
-                                    trailingText = "${uiState.shieldsCount}",
-                                    iconTint = iconTint,
-                                    titleColor = aura.textPrimary,
-                                    subtitleColor = mutedText,
-                                    chevronTint = chevronTint,
-                                    modifier = Modifier.testTag("settings_shield_farming_row"),
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onOpenShieldFarming()
-                                    }
-                                )
-                                needsDivider = true
-                            }
-
-                            if (showAnalyticsRow) {
-                                if (needsDivider) SettingsIndentedDivider(color = dividerColor)
-                                SettingsNavigationRow(
-                                    icon = Icons.Outlined.BarChart,
-                                    title = if (isArabic) "الإحصائيات التفصيلية" else "Detailed Analytics",
-                                    trailingText = String.format(Locale.US, "%.1fh", totalWatchHours),
-                                    iconTint = iconTint,
-                                    titleColor = aura.textPrimary,
-                                    subtitleColor = mutedText,
-                                    chevronTint = chevronTint,
-                                    modifier = Modifier.testTag("settings_analytics_row"),
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onOpenStatistics()
-                                    }
-                                )
-                                needsDivider = true
-                            }
-
-                            if (showCheckUpdatesRow) {
-                                if (needsDivider) SettingsIndentedDivider(color = dividerColor)
-                                SettingsNavigationRow(
-                                    icon = Icons.Outlined.SystemUpdate,
-                                    title = if (isCheckingForUpdates) {
-                                        if (isArabic) "جاري التحقق من التحديثات..." else "Checking for updates..."
-                                    } else {
-                                        if (isArabic) "التحقق من التحديثات" else "Check for Updates"
-                                    },
-                                    trailingText = "v${BuildConfig.VERSION_NAME}",
-                                    iconTint = if (isCheckingForUpdates) aura.accentCyan else iconTint,
-                                    titleColor = aura.textPrimary,
-                                    subtitleColor = mutedText,
-                                    chevronTint = chevronTint,
-                                    modifier = Modifier.testTag("settings_updates_row"),
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onCheckForUpdates()
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 3. Section Header + Audio & Playback Grouped Card
+            // 2. Section Header + Audio & Playback Grouped Card
             val showAudioSection = showEqRow || showAutoResumeRow || showSpeedRow || showDefaultPlayerRow || showBgPlayRow
             if (showAudioSection) {
                 item(key = "settings_audio_section") {
@@ -773,12 +553,13 @@ fun SystemSettingsScreen(
                         Text(
                             text = if (isArabic) "الصوت وجودة التشغيل" else "AUDIO QUALITY",
                             style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = bodyFont,
                                 color = mutedText,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 11.5.sp,
                                 letterSpacing = 0.8.sp
                             ),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                         )
 
                         SettingsGroupedCard(containerColor = cardSurface, borderColor = cardBorder) {
@@ -973,7 +754,7 @@ fun SystemSettingsScreen(
                                     Spacer(modifier = Modifier.width(12.dp))
                                     SettingsPillSwitch(
                                         checked = backgroundPlayEnabled && isPremiumActivated,
-                                        activeTrackColor = Color(0xFF30D158),
+                                        activeTrackColor = emeraldAccent,
                                         onCheckedChange = { enabled ->
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             if (isPremiumActivated) {
@@ -1104,15 +885,11 @@ fun SystemSettingsScreen(
                             color = aura.textPrimary.copy(alpha = 0.85f),
                             onClick = { activeSheet = ActiveSettingsSheet.BACKUP }
                         )
-                        FooterLink(
-                            label = if (isArabic) "الإحصائيات" else "Stats",
-                            color = aura.textPrimary.copy(alpha = 0.85f),
-                            onClick = onOpenStatistics
-                        )
                     }
                     Text(
                         text = if (isArabic) "~مشغل الفيديو والموسيقى المحلي والوسائط دون اتصال" else "~Local Video & Music Media Playback Engine",
                         style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = bodyFont,
                             color = mutedText.copy(alpha = 0.8f),
                             fontSize = 11.5.sp,
                             textAlign = TextAlign.Center
@@ -1128,7 +905,7 @@ fun SystemSettingsScreen(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .stableStatusBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .padding(horizontal = 20.dp, vertical = 10.dp)
                     ) {
                         IconButton(
                             onClick = {
@@ -1147,7 +924,7 @@ fun SystemSettingsScreen(
                                     if (!glassConfig.enabled) {
                                         Modifier
                                             .background(backButtonBg)
-                                            .border(0.8.dp, cardBorder, CircleShape)
+                                            .border(1.dp, cardBorder, CircleShape)
                                     } else Modifier
                                 )
                                 .testTag("system_settings_back_button")
@@ -1156,7 +933,7 @@ fun SystemSettingsScreen(
                                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                                 contentDescription = if (isArabic) "رجوع" else "Back",
                                 tint = aura.textPrimary,
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }
@@ -1241,8 +1018,6 @@ fun SystemSettingsScreen(
                     onRestoreBackup = { restoreBackupLauncher.launch(arrayOf("application/json", "text/plain")) },
                     onCheckForUpdates = onCheckForUpdates,
                     isCheckingForUpdates = isCheckingForUpdates,
-                    onOpenStatistics = onOpenStatistics,
-                    onOpenRoadmap = onOpenRoadmap,
                     onNavigateToListen = onNavigateToListen,
                     onOpenLiquidGlassLab = { isLiquidGlassLabOpen = true },
                     onFeedback = { feedbackMessage = it }
@@ -1276,24 +1051,6 @@ fun SystemSettingsScreen(
                     }
                 },
                 onDismiss = { showPremiumDialog = false }
-            )
-        }
-
-        // Rank & Premium Code Dialog (moved from Account hub)
-        if (showAccountRankDialog) {
-            AccountRankAndRedeemDialog(
-                streakDays = uiState.streakDays,
-                currentRank = currentRank,
-                earnedTitle = earnedTitle,
-                isPremiumActivated = isPremiumActivated,
-                isArabic = isArabic,
-                onActivatePremiumWithCode = {
-                    streakViewModel.setPremiumActivated(true, isArabic = isArabic)
-                },
-                onDeactivatePremium = {
-                    streakViewModel.setPremiumActivated(false, isArabic = isArabic)
-                },
-                onDismiss = { showAccountRankDialog = false }
             )
         }
 
@@ -1452,9 +1209,9 @@ private fun SettingsGroupedCard(
         }
     } else {
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(20.dp),
             color = containerColor,
-            border = BorderStroke(0.6.dp, borderColor),
+            border = BorderStroke(0.8.dp, borderColor),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -1591,12 +1348,13 @@ private fun SettingsNavigationRow(
 @Composable
 internal fun SettingsPillSwitch(
     checked: Boolean,
-    activeTrackColor: Color = Color(0xFF30D158),
+    activeTrackColor: Color = if (MaterialTheme.aura.isDark) Color(0xFF22C55E) else Color(0xFF17A34A),
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val aura = MaterialTheme.aura
     val trackColor by animateColorAsState(
-        targetValue = if (checked) activeTrackColor else Color(0xFF39393D),
+        targetValue = if (checked) activeTrackColor else aura.progressTrack,
         animationSpec = tween(180),
         label = "switch_track"
     )

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -980,9 +981,9 @@ internal fun LocalMusicScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Person,
-                                    contentDescription = if (isArabic) "ملف المستمع" else "Listener Profile",
-                                    tint = aura.textSecondary,
+                                    imageVector = Icons.Default.GraphicEq,
+                                    contentDescription = if (isArabic) "استوديو الصوت" else "Audio Studio",
+                                    tint = aura.accentEmerald,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }

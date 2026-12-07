@@ -36,7 +36,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.DarkMode
@@ -49,7 +48,6 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Palette
@@ -120,7 +118,6 @@ import kotlin.math.roundToInt
 internal enum class ActiveSettingsSheet {
     EQUALIZER,
     SPEED,
-    DOWNLOADS,
     PLAYBACK,
     VAULT,
     APPEARANCE,
@@ -174,8 +171,6 @@ internal fun SettingsDetailPageScreen(
     onRestoreBackup: () -> Unit,
     onCheckForUpdates: () -> Unit,
     isCheckingForUpdates: Boolean,
-    onOpenStatistics: () -> Unit,
-    onOpenRoadmap: () -> Unit,
     onNavigateToListen: () -> Unit,
     onOpenLiquidGlassLab: () -> Unit = {},
     onFeedback: (String) -> Unit
@@ -183,20 +178,20 @@ internal fun SettingsDetailPageScreen(
     val aura = MaterialTheme.aura
     val glassConfig = LocalLiquidGlassConfig.current
     val context = LocalContext.current
+    val emeraldAccent = if (aura.isDark) Color(0xFF22C55E) else Color(0xFF17A34A)
 
     BackHandler {
         onBack()
     }
 
-    val screenBg = if (glassConfig.enabled) aura.background else if (aura.isDark) Color(0xFF000000) else aura.background
-    val cardBg = if (glassConfig.enabled) aura.surfaceCard else if (aura.isDark) Color(0xFF151517) else aura.surfaceCard
-    val dividerColor = if (glassConfig.enabled) aura.borderMuted else if (aura.isDark) Color(0x1CFFFFFF) else aura.borderMuted
-    val chipBg = if (glassConfig.enabled) aura.surfaceSubtle else if (aura.isDark) Color(0xFF28282D) else aura.surfaceSubtle
+    val screenBg = aura.background
+    val cardBg = aura.surfaceCard
+    val dividerColor = aura.borderMuted
+    val chipBg = aura.surfaceSubtle
 
     val pageTitle = when (activeSheet) {
         ActiveSettingsSheet.EQUALIZER -> if (isArabic) "المعادل والمؤثرات" else "Equalizer & Effects"
         ActiveSettingsSheet.SPEED -> if (isArabic) "سرعة التشغيل الافتراضية" else "Default Speed"
-        ActiveSettingsSheet.DOWNLOADS -> if (isArabic) "التنزيلات والملفات" else "Downloads"
         ActiveSettingsSheet.PLAYBACK -> if (isArabic) "إعدادات التشغيل" else "Playback"
         ActiveSettingsSheet.VAULT -> if (isArabic) "الخزنة السرية والخصوصية" else "Secret Vault"
         ActiveSettingsSheet.APPEARANCE -> if (isArabic) "المظهر والثيمات" else "Appearance"
@@ -204,7 +199,7 @@ internal fun SettingsDetailPageScreen(
         ActiveSettingsSheet.LOCAL_MUSIC -> if (isArabic) "الموسيقى المحلية" else "Local Music"
         ActiveSettingsSheet.STORAGE -> if (isArabic) "التخزين" else "Storage"
         ActiveSettingsSheet.BACKUP -> if (isArabic) "النسخ الاحتياطي" else "Backup & Restore"
-        ActiveSettingsSheet.MISCELLANEOUS -> if (isArabic) "التحديثات وخيارات أخرى" else "Miscellaneous"
+        ActiveSettingsSheet.MISCELLANEOUS -> if (isArabic) "التحديثات والنظام" else "Updates & System"
         ActiveSettingsSheet.LANGUAGE -> if (isArabic) "لغة التطبيق" else "Language"
     }
 
@@ -231,7 +226,7 @@ internal fun SettingsDetailPageScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
@@ -250,8 +245,8 @@ internal fun SettingsDetailPageScreen(
                         .then(
                             if (!glassConfig.enabled) {
                                 Modifier
-                                    .background(if (aura.isDark) Color(0xEB18181B) else aura.surfaceElevated)
-                                    .border(0.8.dp, dividerColor, CircleShape)
+                                    .background(aura.iconButtonBg)
+                                    .border(1.dp, dividerColor, CircleShape)
                             } else Modifier
                         )
                         .testTag("settings_detail_back_button")
@@ -260,7 +255,7 @@ internal fun SettingsDetailPageScreen(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                         contentDescription = if (isArabic) "رجوع" else "Back",
                         tint = aura.textPrimary,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -282,7 +277,7 @@ internal fun SettingsDetailPageScreen(
                         .weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp)
+                        .padding(horizontal = 20.dp)
                         .padding(top = 6.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
@@ -366,7 +361,7 @@ internal fun SettingsDetailPageScreen(
                                         valueRange = -1f..1f,
                                         colors = SliderDefaults.colors(
                                             thumbColor = Color.White,
-                                            activeTrackColor = Color(0xFF30D158)
+                                            activeTrackColor = emeraldAccent
                                         )
                                     )
                                 }
@@ -397,7 +392,7 @@ internal fun SettingsDetailPageScreen(
                                 valueRange = 0f..100f,
                                 colors = SliderDefaults.colors(
                                     thumbColor = Color.White,
-                                    activeTrackColor = Color(0xFF30D158)
+                                    activeTrackColor = emeraldAccent
                                 )
                             )
 
@@ -422,7 +417,7 @@ internal fun SettingsDetailPageScreen(
                                 title = if (isArabic) "التلاشي المتداخل (Crossfade)" else "Crossfade",
                                 subtitle = if (isArabic) "دمج نهاية الأغنية تدريجياً مع الأغنية التالية" else "Smoothly blend the end of one song into the next",
                                 checked = isCrossfadeEnabled,
-                                activeTrackColor = Color(0xFF30D158),
+                                activeTrackColor = emeraldAccent,
                                 rowModifier = Modifier.testTag("eq_crossfade_row"),
                                 switchModifier = Modifier.testTag("eq_crossfade_switch"),
                                 onCheckedChange = { enabled ->
@@ -482,89 +477,13 @@ internal fun SettingsDetailPageScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.Check,
                                             contentDescription = null,
-                                            tint = Color(0xFF30D158),
+                                            tint = emeraldAccent,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
                                 if (idx < speeds.lastIndex) {
                                     HorizontalDivider(thickness = 0.6.dp, color = dividerColor, modifier = Modifier.padding(start = 16.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                ActiveSettingsSheet.DOWNLOADS -> {
-                    val playlist by listenManager.playlist.collectAsState()
-                    val downloadedIds by listenManager.downloadedIds.collectAsState()
-                    val savedIds by streakViewModel.savedMediaIds.collectAsState()
-                    val offlineTracks = remember(playlist, downloadedIds) {
-                        playlist.filter { downloadedIds.contains(it.id) || it.isFromDevice }
-                    }
-
-                    SheetHeader(
-                        icon = Icons.Outlined.DownloadDone,
-                        title = if (isArabic) "التنزيلات والملفات المحفوظة" else "Downloads & offline",
-                        subtitle = if (isArabic) {
-                            "${offlineTracks.size} مقطع متاح أوفلاين • ${savedIds.size} عنصر محفوظ"
-                        } else {
-                            "${offlineTracks.size} offline audio tracks • ${savedIds.size} saved items"
-                        }
-                    )
-
-                    SettingsSectionCard(cardBg = cardBg, dividerColor = dividerColor) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (offlineTracks.isEmpty()) {
-                                Text(
-                                    text = if (isArabic) "لا توجد مقاطع مميزة للتشغيل أوفلاين بعد." else "No tracks marked offline yet.",
-                                    style = MaterialTheme.typography.bodyMedium.copy(color = aura.textSecondary)
-                                )
-                            } else {
-                                offlineTracks.take(8).forEachIndexed { idx, track ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .clickable {
-                                                val pIdx = playlist.indexOfFirst { it.id == track.id }
-                                                if (pIdx >= 0) {
-                                                    listenManager.playTrack(pIdx, isArabic)
-                                                    onBack()
-                                                    onNavigateToListen()
-                                                }
-                                            }
-                                            .padding(vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = track.title,
-                                                style = MaterialTheme.typography.bodyMedium.copy(color = aura.textPrimary, fontWeight = FontWeight.SemiBold),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = track.artist,
-                                                style = MaterialTheme.typography.bodySmall.copy(color = aura.textSecondary),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        if (downloadedIds.contains(track.id)) {
-                                            TextButton(onClick = { listenManager.toggleDownloaded(track.id, isArabic) }) {
-                                                Text(
-                                                    text = if (isArabic) "إزالة" else "Remove",
-                                                    color = aura.accentDanger
-                                                )
-                                            }
-                                        }
-                                    }
-                                    if (idx < offlineTracks.take(8).lastIndex) {
-                                        HorizontalDivider(thickness = 0.6.dp, color = dividerColor)
-                                    }
                                 }
                             }
                         }
@@ -588,7 +507,7 @@ internal fun SettingsDetailPageScreen(
                                 title = if (isArabic) "التلاشي المتداخل (Crossfade)" else "Crossfade",
                                 subtitle = if (isArabic) "دمج نهاية الأغنية تدريجياً مع الأغنية التالية" else "Smoothly blend between songs as one ends",
                                 checked = isCrossfadeEnabled,
-                                activeTrackColor = Color(0xFF30D158),
+                                activeTrackColor = emeraldAccent,
                                 rowModifier = Modifier.testTag("settings_crossfade_row"),
                                 switchModifier = Modifier.testTag("settings_crossfade_switch"),
                                 onCheckedChange = { enabled ->
@@ -637,7 +556,7 @@ internal fun SettingsDetailPageScreen(
                                     if (isArabic) "يتطلب Aura Pulse Premium" else "Requires Aura Pulse Premium"
                                 },
                                 checked = backgroundPlayEnabled && isPremiumActivated,
-                                activeTrackColor = Color(0xFF30D158),
+                                activeTrackColor = emeraldAccent,
                                 onCheckedChange = {
                                     if (isPremiumActivated) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -783,10 +702,10 @@ internal fun SettingsDetailPageScreen(
                                     val selected = currentThemeMode == mode
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        color = if (selected) Color(0xFF30D158).copy(alpha = 0.18f) else chipBg,
+                                        color = if (selected) emeraldAccent.copy(alpha = 0.16f) else chipBg,
                                         border = BorderStroke(
                                             1.dp,
-                                            if (selected) Color(0xFF30D158) else dividerColor
+                                            if (selected) emeraldAccent else dividerColor
                                         ),
                                         modifier = Modifier
                                             .weight(1f)
@@ -802,12 +721,12 @@ internal fun SettingsDetailPageScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.Center
                                         ) {
-                                            Icon(icon, null, tint = if (selected) Color(0xFF30D158) else aura.textSecondary, modifier = Modifier.size(16.dp))
+                                            Icon(icon, null, tint = if (selected) emeraldAccent else aura.textSecondary, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
                                                 text = label,
                                                 style = MaterialTheme.typography.labelMedium.copy(
-                                                    color = if (selected) Color(0xFF30D158) else aura.textPrimary,
+                                                    color = if (selected) emeraldAccent else aura.textPrimary,
                                                     fontWeight = FontWeight.SemiBold
                                                 )
                                             )
@@ -1142,10 +1061,10 @@ internal fun SettingsDetailPageScreen(
                                     val selected = minDurationSec == sec
                                     Surface(
                                         shape = RoundedCornerShape(10.dp),
-                                        color = if (selected) Color(0xFF30D158).copy(alpha = 0.20f) else chipBg,
+                                        color = if (selected) emeraldAccent.copy(alpha = 0.16f) else chipBg,
                                         border = BorderStroke(
                                             1.dp,
-                                            if (selected) Color(0xFF30D158) else dividerColor
+                                            if (selected) emeraldAccent else dividerColor
                                         ),
                                         modifier = Modifier
                                             .weight(1f)
@@ -1164,7 +1083,7 @@ internal fun SettingsDetailPageScreen(
                                             Text(
                                                 text = label,
                                                 style = MaterialTheme.typography.labelMedium.copy(
-                                                    color = if (selected) Color(0xFF30D158) else aura.textPrimary,
+                                                    color = if (selected) emeraldAccent else aura.textPrimary,
                                                     fontWeight = FontWeight.SemiBold
                                                 ),
                                                 maxLines = 1
@@ -1297,7 +1216,7 @@ internal fun SettingsDetailPageScreen(
                 ActiveSettingsSheet.MISCELLANEOUS -> {
                     SheetHeader(
                         icon = Icons.Outlined.SystemUpdate,
-                        title = if (isArabic) "التحديثات وخيارات أخرى" else "Miscellaneous",
+                        title = if (isArabic) "التحديثات والنظام" else "Updates & System",
                         subtitle = "Aura Pulse v${BuildConfig.VERSION_NAME}"
                     )
                     SettingsSectionCard(cardBg = cardBg, dividerColor = dividerColor) {
@@ -1313,26 +1232,6 @@ internal fun SettingsDetailPageScreen(
                                 onClick = {
                                     onBack()
                                     onCheckForUpdates()
-                                }
-                            )
-                            HorizontalDivider(thickness = 0.6.dp, color = dividerColor)
-                            SheetActionRow(
-                                icon = Icons.Outlined.BarChart,
-                                title = if (isArabic) "إحصائيات الاستماع والمشاهدة" else "Listening & watch analytics",
-                                trailing = if (isArabic) "فتح" else "Open",
-                                onClick = {
-                                    onBack()
-                                    onOpenStatistics()
-                                }
-                            )
-                            HorizontalDivider(thickness = 0.6.dp, color = dividerColor)
-                            SheetActionRow(
-                                icon = Icons.Outlined.Map,
-                                title = if (isArabic) "خارطة المستويات والمكافآت" else "XP roadmap & milestones",
-                                trailing = if (isArabic) "فتح" else "Open",
-                                onClick = {
-                                    onBack()
-                                    onOpenRoadmap()
                                 }
                             )
                         }
@@ -1376,7 +1275,7 @@ internal fun SettingsDetailPageScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.Check,
                                             contentDescription = null,
-                                            tint = Color(0xFF30D158),
+                                            tint = emeraldAccent,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -1403,11 +1302,11 @@ private fun SettingsSectionCard(
 ) {
     val glassConfig = LocalLiquidGlassConfig.current
     GlassSurface(
-        defaultRadiusDp = 18f,
+        defaultRadiusDp = 20f,
         minGlassRadiusDp = 14f,
         maxGlassRadiusDp = 30f,
         fallbackColor = cardBg,
-        fallbackBorder = BorderStroke(0.7.dp, dividerColor),
+        fallbackBorder = BorderStroke(0.8.dp, dividerColor),
         useAgslBackdrop = true,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -1438,7 +1337,7 @@ private fun SheetHeader(
                 )
                 .then(
                     if (!glassConfig.enabled) {
-                        Modifier.background(if (aura.isDark) Color(0xFF232328) else aura.surfaceSubtle)
+                        Modifier.background(aura.surfaceSubtle)
                     } else Modifier
                 ),
             contentAlignment = Alignment.Center
@@ -1471,7 +1370,7 @@ private fun SheetSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
-    activeTrackColor: Color = Color(0xFF30D158),
+    activeTrackColor: Color = if (MaterialTheme.aura.isDark) Color(0xFF22C55E) else Color(0xFF17A34A),
     rowModifier: Modifier = Modifier,
     switchModifier: Modifier = Modifier,
     onCheckedChange: (Boolean) -> Unit
@@ -1688,7 +1587,7 @@ internal fun SettingsPremiumDialog(
     } else {
         AlertDialog(
             onDismissRequest = onDismiss,
-            containerColor = if (aura.isDark) Color(0xFF18181B) else aura.dialogBg.copy(alpha = maxOf(aura.dialogBg.alpha, 0.95f)),
+            containerColor = aura.dialogBg,
             icon = {
                 Icon(
                     imageVector = Icons.Outlined.AutoAwesome,
@@ -1802,6 +1701,7 @@ internal fun SettingsVaultPinDialog(
 ) {
     val aura = MaterialTheme.aura
     val glassConfig = LocalLiquidGlassConfig.current
+    val emeraldAccent = if (aura.isDark) Color(0xFF22C55E) else Color(0xFF17A34A)
     if (glassConfig.enabled) {
         Dialog(onDismissRequest = onDismiss) {
             CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
@@ -1877,7 +1777,7 @@ internal fun SettingsVaultPinDialog(
                                 } else {
                                     if (isArabic) "فتح" else "Unlock"
                                 },
-                                color = Color(0xFF30D158),
+                                color = emeraldAccent,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -1889,7 +1789,7 @@ internal fun SettingsVaultPinDialog(
     } else {
         AlertDialog(
             onDismissRequest = onDismiss,
-            containerColor = if (aura.isDark) Color(0xFF18181B) else aura.dialogBg.copy(alpha = maxOf(aura.dialogBg.alpha, 0.95f)),
+            containerColor = aura.dialogBg,
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Lock, null, tint = aura.textPrimary, modifier = Modifier.size(20.dp))
@@ -1953,7 +1853,7 @@ internal fun SettingsVaultPinDialog(
                         } else {
                             if (isArabic) "فتح" else "Unlock"
                         },
-                        color = Color(0xFF30D158),
+                        color = emeraldAccent,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1976,6 +1876,7 @@ private fun CrossfadeDurationControl(
     onDurationChange: (Int) -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val emeraldAccent = if (aura.isDark) Color(0xFF22C55E) else Color(0xFF17A34A)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1995,13 +1896,13 @@ private fun CrossfadeDurationControl(
             )
             Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = Color(0xFF30D158).copy(alpha = 0.16f)
+                color = emeraldAccent.copy(alpha = 0.16f)
             ) {
                 Text(
                     text = if (isArabic) "$durationSeconds ثانية" else "${durationSeconds}s",
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     style = MaterialTheme.typography.labelSmall.copy(
-                        color = Color(0xFF30D158),
+                        color = emeraldAccent,
                         fontWeight = FontWeight.Bold
                     )
                 )
@@ -2020,7 +1921,7 @@ private fun CrossfadeDurationControl(
             },
             colors = SliderDefaults.colors(
                 thumbColor = Color.White,
-                activeTrackColor = Color(0xFF30D158),
+                activeTrackColor = emeraldAccent,
                 inactiveTrackColor = aura.progressTrack
             ),
             modifier = Modifier

@@ -1981,14 +1981,14 @@ fun WatchScreen(
                                     .size(42.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        Brush.linearGradient(listOf(aura.accentCyan, aura.accentViolet))
+                                        Brush.linearGradient(listOf(aura.accentEmerald, aura.accentCyan))
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.VideoLibrary,
                                     contentDescription = null,
-                                    tint = if (aura.isDark) TextDark else Color.White,
+                                    tint = Color.White,
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
@@ -2362,7 +2362,7 @@ fun WatchScreen(
                             if (watchSettings.sortBy != WatchSortBy.DEFAULT) aura.accentCyan.copy(alpha = 0.55f) else aura.borderSubtle
                         ),
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
                             .testTag("watch_quick_sort_button")
                     ) {
                         Row(
@@ -2399,7 +2399,7 @@ fun WatchScreen(
                         color = aura.unselectedChipBg,
                         border = BorderStroke(0.8.dp, aura.borderSubtle),
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
                             .testTag("watch_quick_sort_dir_button")
                     ) {
                         Box(
@@ -2427,7 +2427,7 @@ fun WatchScreen(
                             if (showUnwatchedOnly) aura.accentCyan.copy(alpha = 0.7f) else aura.borderSubtle
                         ),
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
                             .testTag("watch_quick_unwatched_button")
                     ) {
                         Row(
@@ -2923,7 +2923,7 @@ fun WatchScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 24.dp, vertical = 4.dp)
+                                    .padding(horizontal = 20.dp, vertical = 4.dp)
                                     .then(
                                         if (searchGlassEnabled) {
                                             Modifier.glassContainer(
@@ -3706,14 +3706,14 @@ private fun FolderMagazineCard(
                         Icon(
                             imageVector = Icons.Default.FolderOpen,
                             contentDescription = null,
-                            tint = Color(0xFF06101B),
+                            tint = aura.primaryCtaContent,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = if (isArabic) "فتح" else "OPEN",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                color = Color(0xFF06101B),
+                                color = aura.primaryCtaContent,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 0.7.sp,
                                 fontSize = 10.sp
@@ -4115,7 +4115,7 @@ private fun NewVideoBadgePill(
                         .clip(RoundedCornerShape(if (compact) 4.dp else 6.dp))
                         .background(
                             Brush.horizontalGradient(
-                                listOf(aura.accentCyan, Color(0xFF00B4FF))
+                                listOf(aura.accentEmerald, aura.accentCyan)
                             )
                         )
                         .border(
@@ -4332,7 +4332,7 @@ fun FileListItemCard(
                                 .fillMaxHeight()
                                 .background(
                                     Brush.horizontalGradient(
-                                        listOf(PulseCyan, Color(0xFF0088FF))
+                                        listOf(aura.accentEmerald, aura.accentCyan)
                                     )
                                 )
                         )
@@ -4609,7 +4609,7 @@ fun MagazineGridItemCard(
                                 .fillMaxHeight()
                                 .background(
                                     Brush.horizontalGradient(
-                                        listOf(PulseCyan, Color(0xFF0088FF))
+                                        listOf(aura.accentEmerald, aura.accentCyan)
                                     )
                                 )
                         )
@@ -5016,14 +5016,14 @@ private fun MagazineEditorialHeroCard(
                         Icon(
                             imageVector = Icons.Default.PlayArrow,
                             contentDescription = null,
-                            tint = Color(0xFF06101B),
+                            tint = aura.primaryCtaContent,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(3.dp))
                         Text(
                             text = if (isArabic) "مشاهدة" else "WATCH",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                color = Color(0xFF06101B),
+                                color = aura.primaryCtaContent,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 0.7.sp,
                                 fontSize = 10.sp

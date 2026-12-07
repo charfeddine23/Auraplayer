@@ -252,8 +252,8 @@ fun MySpaceScreen(
         "Lv.${xpState.unlockedLevel} · ${uiState.streakDays}d Streak"
     }
 
-    val canvasBg = if (!aura.isDark && !glassConfig.enabled) Color.White else aura.background
-    val dividerColor = if (aura.isDark) aura.borderMuted else Color(0xFFEAECEF)
+    val canvasBg = aura.background
+    val dividerColor = aura.borderMuted
     val bottomBarPad = LocalFloatingBottomBarPadding.current
 
     Box(
@@ -339,7 +339,7 @@ fun MySpaceScreen(
                     HorizontalDivider(
                         thickness = 0.75.dp,
                         color = dividerColor,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
                     )
                 }
             }
@@ -398,7 +398,7 @@ fun MySpaceScreen(
                     HorizontalDivider(
                         thickness = 0.75.dp,
                         color = dividerColor,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
                     )
                 }
             }
@@ -469,7 +469,7 @@ fun MySpaceScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .stableStatusBarsPadding()
-                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
                     .glassContainer(
                         defaultRadiusDp = 14f,
                         fallbackBg = aura.dialogBg,
@@ -621,7 +621,7 @@ private fun MySpaceSectionGroup(
             accentColor = ProfileEmeraldAccent,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .padding(horizontal = 20.dp, vertical = 6.dp)
         ) {
             Column(
                 modifier = Modifier

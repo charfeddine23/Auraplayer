@@ -145,6 +145,7 @@ import com.example.ui.components.VideoPulseBottomBar
 import com.example.ui.components.VideoPulseNavigationRail
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MilestoneRoadmapScreen
+import com.example.ui.screens.MimicSanctuaryScreen
 import com.example.ui.screens.MySpaceScreen
 import com.example.ui.screens.ListenScreen
 import com.example.ui.screens.ShieldFarmingScreen
@@ -611,6 +612,7 @@ fun VideoPulseApp(
     var isStatisticsOpen by remember { mutableStateOf(false) }
     var isSystemSettingsOpen by remember { mutableStateOf(false) }
     var isVaultOpen by remember { mutableStateOf(false) }
+    var isMimicSanctuaryOpen by remember { mutableStateOf(false) }
     var isRoadmapOpen by remember { mutableStateOf(false) }
     var isFlameShieldLabsOpen by remember { mutableStateOf(false) }
     var isKeyWorkshopsOpen by remember { mutableStateOf(false) }
@@ -766,6 +768,7 @@ fun VideoPulseApp(
         currentDestination == NavDestination.SHORT &&
         !isFullScreenVideoActive &&
         !isInSystemPipMode &&
+        !isMimicSanctuaryOpen &&
         !isRoadmapOpen &&
         !isVaultOpen &&
         !isSystemSettingsOpen &&
@@ -785,6 +788,7 @@ fun VideoPulseApp(
         isFullScreenVideoActive,
         isInSystemPipMode,
         currentDestination,
+        isMimicSanctuaryOpen,
         isRoadmapOpen,
         isPlayerScreenLocked,
         windowFocusTrigger
@@ -810,7 +814,7 @@ fun VideoPulseApp(
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
 
         val controller = WindowCompat.getInsetsController(window, view)
-        val useLightSystemBars = !aura.isDark && !isFullScreenVideoActive && !isInSystemPipMode && (currentDestination != NavDestination.SHORT || isRoadmapOpen)
+        val useLightSystemBars = !aura.isDark && !isFullScreenVideoActive && !isInSystemPipMode && (currentDestination != NavDestination.SHORT || isRoadmapOpen || isMimicSanctuaryOpen)
         controller.isAppearanceLightStatusBars = useLightSystemBars
         controller.isAppearanceLightNavigationBars = useLightSystemBars
         controller.systemBarsBehavior =
@@ -861,7 +865,7 @@ fun VideoPulseApp(
     // Android System Back Navigation Handling (always 1 step back across overlays and tab history;
     // when Mini-PiP is active, Back navigates the rest of the app naturally while video keeps playing)
     BackHandler(
-        enabled = !isPlayerScreenLocked && (showUpdateDialog || isFullScreenVideoActive || isFlameShieldLabsOpen || isKeyWorkshopsOpen || isRoadmapOpen || isVaultOpen || isSystemSettingsOpen || isStatisticsOpen || isShieldFarmingOpen || isEditingProfile || tabBackStack.size > 1)
+        enabled = !isPlayerScreenLocked && (showUpdateDialog || isFullScreenVideoActive || isFlameShieldLabsOpen || isKeyWorkshopsOpen || isRoadmapOpen || isMimicSanctuaryOpen || isVaultOpen || isSystemSettingsOpen || isStatisticsOpen || isShieldFarmingOpen || isEditingProfile || tabBackStack.size > 1)
     ) {
         if (isPlayerScreenLocked) return@BackHandler
         when {
@@ -870,6 +874,7 @@ fun VideoPulseApp(
             isFlameShieldLabsOpen -> isFlameShieldLabsOpen = false
             isKeyWorkshopsOpen -> isKeyWorkshopsOpen = false
             isRoadmapOpen -> isRoadmapOpen = false
+            isMimicSanctuaryOpen -> isMimicSanctuaryOpen = false
             isVaultOpen -> isVaultOpen = false
             isEditingProfile -> isEditingProfile = false
             isStatisticsOpen -> isStatisticsOpen = false
@@ -1054,8 +1059,8 @@ fun VideoPulseApp(
                             NavDestination.HOME -> {
                                 HomeScreen(
                                     streakViewModel = streakViewModel,
-                                    onNavigateToRoadmap = {
-                                        isRoadmapOpen = true
+                                    onOpenMimicSanctuary = {
+                                        isMimicSanctuaryOpen = true
                                     },
                                     onPlayMedia = { media ->
                                         isPlayerInMiniPip = false
@@ -1126,6 +1131,7 @@ fun VideoPulseApp(
                                 val isShortActive = currentDestination == NavDestination.SHORT &&
                                     !isFullScreenVideoActive &&
                                     !isInSystemPipMode &&
+                                    !isMimicSanctuaryOpen &&
                                     !isRoadmapOpen &&
                                     !isVaultOpen &&
                                     !isSystemSettingsOpen &&
@@ -1169,9 +1175,6 @@ fun VideoPulseApp(
                                     },
                                     onOpenVault = {
                                         isVaultOpen = true
-                                    },
-                                    onOpenRoadmap = {
-                                        isRoadmapOpen = true
                                     },
                                     onNavigateToEditProfile = {
                                         isEditingProfile = true
@@ -1385,7 +1388,28 @@ fun VideoPulseApp(
             )
         }
 
-        // Milestone Roadmap Screen Overlay (opened from Home or My Space)
+        // Mimic Sanctuary Screen Overlay (opened by tapping the Flame pill on Home)
+        AnimatedVisibility(
+            visible = isMimicSanctuaryOpen,
+            enter = overlayEnterSpec,
+            exit = overlayExitSpec
+        ) {
+            MimicSanctuaryScreen(
+                streakViewModel = streakViewModel,
+                onBack = {
+                    isMimicSanctuaryOpen = false
+                },
+                onOpenRoadmap = {
+                    isRoadmapOpen = true
+                },
+                onOpenFlameShieldLabs = {
+                    isFlameShieldLabsOpen = true
+                },
+                isArabic = isArabic
+            )
+        }
+
+        // Milestone Roadmap Screen Overlay (opened exclusively from bottom CTA inside Mimic Sanctuary)
         AnimatedVisibility(
             visible = isRoadmapOpen,
             enter = overlayEnterSpec,
@@ -1560,6 +1584,7 @@ fun VideoPulseApp(
                 isStatisticsOpen ||
                 isEditingProfile ||
                 isShieldFarmingOpen ||
+                isMimicSanctuaryOpen ||
                 isRoadmapOpen ||
                 isVaultOpen ||
                 isFlameShieldLabsOpen ||
@@ -1758,6 +1783,7 @@ fun VideoPulseApp(
                 isStatisticsOpen ||
                 isEditingProfile ||
                 isShieldFarmingOpen ||
+                isMimicSanctuaryOpen ||
                 isRoadmapOpen ||
                 isVaultOpen ||
                 isFlameShieldLabsOpen ||

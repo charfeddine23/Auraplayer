@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Tune
@@ -45,7 +44,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.MediaItem
-import com.example.data.model.VaultProgressionRegistry
 import com.example.media.ListenPlaybackManager
 import com.example.ui.components.HomeSnowfallLayer
 import com.example.ui.components.LocalFloatingBottomBarPadding
@@ -56,12 +54,11 @@ import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.aura
 import com.example.ui.theme.stableStatusBarsPadding
 import com.example.ui.viewmodel.StreakViewModel
-import java.util.Locale
 
 @Composable
 fun HomeScreen(
     streakViewModel: StreakViewModel,
-    onNavigateToRoadmap: () -> Unit,
+    onOpenMimicSanctuary: () -> Unit = {},
     onPlayMedia: (MediaItem) -> Unit = {},
     onNavigateToWatch: () -> Unit = {},
     onNavigateToListen: () -> Unit = {},
@@ -76,7 +73,6 @@ fun HomeScreen(
     val haptic = LocalHapticFeedback.current
 
     val uiState by streakViewModel.uiState.collectAsState()
-    val xpState by streakViewModel.xpState.collectAsState()
     val forgeState by streakViewModel.forgeState.collectAsState()
     val userName by streakViewModel.userName.collectAsState()
     val cyberAvatarConfig by streakViewModel.cyberAvatarConfig.collectAsState()
@@ -96,17 +92,12 @@ fun HomeScreen(
     val activeTabColor = aura.accentEmerald
     val canvasBackground = aura.background
 
-    val watchMin = uiState.dailyWatchSeconds / 60
-    val watchSec = uiState.dailyWatchSeconds % 60
-    val listenMin = uiState.dailyListenSeconds / 60
-    val listenSec = uiState.dailyListenSeconds % 60
     val watchTargetMin = (uiState.dailyGoalSeconds / 60).coerceAtLeast(1)
     val listenTargetMin = (uiState.dailyListenGoalSeconds / 60).coerceAtLeast(1)
 
     val allCarouselCards = remember(
         selectedTab,
         uiState,
-        xpState,
         forgeState,
         isArabic
     ) {
@@ -131,17 +122,6 @@ fun HomeScreen(
             onClick = { onNavigateToListen() }
         )
 
-        val roadmapCard = HomeTaskCardModel(
-            id = "xp_roadmap",
-            badgeText = if (isArabic) "مستوى ${xpState.unlockedLevel}" else "Lv.${xpState.unlockedLevel}",
-            title = if (isArabic) "خريطة النقاط\nوالمكافآت" else "XP Roadmap\nprogression",
-            progress = xpState.levelProgressFraction,
-            gradientStart = Color(0xFF0C1A13),
-            gradientEnd = Color(0xFF050B08),
-            testTag = "roadmap_shortcut",
-            onClick = { onNavigateToRoadmap() }
-        )
-
         val shieldRatio = (uiState.shieldsCount.toFloat() / uiState.maxShields.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
         val streakCard = HomeTaskCardModel(
             id = "streak_shields",
@@ -155,9 +135,9 @@ fun HomeScreen(
         )
 
         when (selectedTab) {
-            HomeFilterTab.ALL -> listOf(watchCard, listenCard, streakCard, roadmapCard)
+            HomeFilterTab.ALL -> listOf(watchCard, listenCard, streakCard)
             HomeFilterTab.VIDEOS -> listOf(watchCard, streakCard)
-            HomeFilterTab.AUDIO -> listOf(listenCard, roadmapCard)
+            HomeFilterTab.AUDIO -> listOf(listenCard)
         }
     }
 
@@ -168,14 +148,11 @@ fun HomeScreen(
         currentAudioIndex,
         uiState,
         forgeState,
-        xpState,
         totalPlaysCount,
         isArabic
     ) {
         val currentTrack = audioPlaylist.getOrNull(currentAudioIndex) ?: audioPlaylist.firstOrNull()
         val latestWatch = watchHistory.firstOrNull()
-        val curXp = VaultProgressionRegistry.formatXpCompact(xpState.currentLevelXp)
-        val reqXp = VaultProgressionRegistry.formatXpCompact(xpState.requiredLevelXp)
 
         val watchResumeRow = if (latestWatch != null) {
             HomeActivityRowModel(
@@ -247,79 +224,32 @@ fun HomeScreen(
             )
         }
 
-        val dailyWatchConditionRow = HomeActivityRowModel(
-            id = "today_watch_goal",
-            icon = Icons.Rounded.PlayArrow,
-            title = if (isArabic) "هدف المشاهدة اليومي" else "Daily Watch Condition",
-            subtitle = String.format(Locale.US, "%02d:%02d / %02d:00", watchMin, watchSec, watchTargetMin),
-            onClick = { showDailyGoalSheet = true },
-            menuActions = listOf(
-                HomeActivityMenuAction(
-                    label = if (isArabic) "عرض التفصيل" else "View breakdown",
-                    icon = Icons.Rounded.Tune,
-                    onClick = { showDailyGoalSheet = true }
-                ),
-                HomeActivityMenuAction(
-                    label = if (isArabic) "الذهاب للمشاهدة" else "Go to Watch",
-                    icon = Icons.Rounded.PlayArrow,
-                    onClick = { onNavigateToWatch() }
-                )
-            )
-        )
-
-        val dailyListenConditionRow = HomeActivityRowModel(
-            id = "today_listen_goal",
-            icon = Icons.Rounded.Headphones,
-            title = if (isArabic) "هدف الاستماع اليومي" else "Daily Listen Condition",
-            subtitle = String.format(Locale.US, "%02d:%02d / %02d:00", listenMin, listenSec, listenTargetMin),
-            onClick = { onNavigateToListen() },
-            menuActions = listOf(
-                HomeActivityMenuAction(
-                    label = if (isArabic) "فتح مشغل الصوتيات" else "Open Listen tab",
-                    icon = Icons.Rounded.Headphones,
-                    onClick = { onNavigateToListen() }
-                ),
-                HomeActivityMenuAction(
-                    label = if (isArabic) "عرض التفصيل" else "View breakdown",
-                    icon = Icons.Rounded.Tune,
-                    onClick = { showDailyGoalSheet = true }
-                )
-            )
-        )
-
         when (selectedTab) {
             HomeFilterTab.ALL -> buildList {
                 add(watchResumeRow)
                 if (audioResumeRow != null) add(audioResumeRow)
-                add(dailyWatchConditionRow)
-                add(dailyListenConditionRow)
             }
 
             HomeFilterTab.VIDEOS -> listOf(
-                watchResumeRow,
-                dailyWatchConditionRow
+                watchResumeRow
             )
 
-            HomeFilterTab.AUDIO -> buildList {
-                if (audioResumeRow != null) add(audioResumeRow)
-                add(dailyListenConditionRow)
-                add(
-                    HomeActivityRowModel(
-                        id = "audio_xp_progress",
-                        icon = Icons.Rounded.LocalFireDepartment,
-                        title = if (isArabic) "تقدم المستوى ${xpState.unlockedLevel}" else "Level ${xpState.unlockedLevel} Progress",
-                        subtitle = "$curXp / $reqXp XP",
-                        onClick = { onNavigateToRoadmap() },
-                        menuActions = listOf(
-                            HomeActivityMenuAction(
-                                label = if (isArabic) "عرض خريطة المستويات" else "View XP Roadmap",
-                                icon = Icons.AutoMirrored.Rounded.ArrowForward,
-                                onClick = { onNavigateToRoadmap() }
-                            )
+            HomeFilterTab.AUDIO -> listOf(
+                audioResumeRow ?: HomeActivityRowModel(
+                    id = "listen_hub_shortcut",
+                    icon = Icons.Rounded.Headphones,
+                    title = if (isArabic) "استكشف مكتبة الصوتيات" else "Explore audio library",
+                    subtitle = if (isArabic) "استمع $listenTargetMin دقائق لرفع نبض اليوم" else "Listen ${listenTargetMin}m to boost today's pulse",
+                    onClick = { onNavigateToListen() },
+                    menuActions = listOf(
+                        HomeActivityMenuAction(
+                            label = if (isArabic) "فتح صفحة الاستماع" else "Open Listen tab",
+                            icon = Icons.AutoMirrored.Rounded.ArrowForward,
+                            onClick = { onNavigateToListen() }
                         )
                     )
                 )
-            }
+            )
         }
     }
 
@@ -358,7 +288,7 @@ fun HomeScreen(
                     flameShieldsCount = forgeState.flameShieldsCount,
                     isArabic = isArabic,
                     bodyFont = bodyFont,
-                    onFlameShieldClick = onOpenFlameShieldLabs,
+                    onFlameShieldClick = onOpenMimicSanctuary,
                     onSearchClick = { showSearchSheet = true }
                 )
             }

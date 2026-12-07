@@ -29,7 +29,6 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Shield
@@ -98,7 +97,6 @@ fun MySpaceScreen(
     onLanguageChange: (AppLanguage) -> Unit,
     onBack: () -> Unit = {},
     onOpenVault: () -> Unit = {},
-    onOpenRoadmap: () -> Unit = {},
     onNavigateToEditProfile: () -> Unit = {},
     onOpenShieldFarming: () -> Unit = {},
     onOpenStatistics: () -> Unit = {},
@@ -367,14 +365,6 @@ fun MySpaceScreen(
                         trailingBadge = "${uiState.shieldsCount}/${uiState.maxShields}",
                         testTag = "myspace_lib_shields",
                         onClick = onOpenShieldFarming
-                    )
-                    MySpaceMenuRow(
-                        icon = Icons.Outlined.Map,
-                        title = if (isArabic) "خريطة المستويات (XP)" else "XP Roadmap",
-                        bodyFont = bodyFont,
-                        trailingBadge = "Lv.${xpState.unlockedLevel}",
-                        testTag = "myspace_lib_roadmap",
-                        onClick = onOpenRoadmap
                     )
                     MySpaceMenuRow(
                         icon = Icons.Outlined.BarChart,

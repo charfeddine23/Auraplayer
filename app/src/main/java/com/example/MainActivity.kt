@@ -1069,8 +1069,24 @@ fun VideoPulseApp(
                                         tabBackStack.remove(NavDestination.WATCH)
                                         tabBackStack.add(NavDestination.WATCH)
                                     },
+                                    onNavigateToListen = {
+                                        tabBackStack.remove(NavDestination.LISTEN)
+                                        tabBackStack.add(NavDestination.LISTEN)
+                                    },
                                     onOpenFlameShieldLabs = {
                                         isFlameShieldLabsOpen = true
+                                    },
+                                    onOpenEditProfile = {
+                                        isEditingProfile = true
+                                    },
+                                    onOpenSystemSettings = {
+                                        isSystemSettingsOpen = true
+                                    },
+                                    onOpenShieldFarming = {
+                                        isShieldFarmingOpen = true
+                                    },
+                                    onOpenStatistics = {
+                                        isStatisticsOpen = true
                                     },
                                     isArabic = isArabic
                                 )

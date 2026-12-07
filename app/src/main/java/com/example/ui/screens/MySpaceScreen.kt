@@ -1,17 +1,18 @@
 package com.example.ui.screens
 
-import android.content.Intent
 import android.net.Uri
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,8 +20,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,18 +47,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.model.LocalDeviceVideo
 import com.example.data.model.MediaItem
@@ -60,7 +72,10 @@ import com.example.ui.components.asHomeMediaItem
 import com.example.ui.components.formatCleanTitle
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.CairoFontFamily
+import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
 import com.example.ui.theme.glassContainer
@@ -71,6 +86,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 
 @Composable
 fun MySpaceScreen(
@@ -79,6 +96,8 @@ fun MySpaceScreen(
     onThemeModeChange: (ThemeMode) -> Unit,
     currentLanguage: AppLanguage,
     onLanguageChange: (AppLanguage) -> Unit,
+    onBack: () -> Unit = {},
+    onOpenVault: () -> Unit = {},
     onOpenRoadmap: () -> Unit = {},
     onNavigateToEditProfile: () -> Unit = {},
     onOpenShieldFarming: () -> Unit = {},
@@ -94,12 +113,14 @@ fun MySpaceScreen(
 ) {
     val context = LocalContext.current
     val aura = MaterialTheme.aura
-    val haptic = LocalHapticFeedback.current
+    val glassConfig = LocalLiquidGlassConfig.current
     val scope = rememberCoroutineScope()
 
     val uiState by streakViewModel.uiState.collectAsState()
     val xpState by streakViewModel.xpState.collectAsState()
     val userName by streakViewModel.userName.collectAsState()
+    val userAvatarUri by streakViewModel.userAvatarUri.collectAsState()
+    val userAvatarPreset by streakViewModel.userAvatarPreset.collectAsState()
     val cyberAvatarConfig by streakViewModel.cyberAvatarConfig.collectAsState()
     val isPremiumActivated by streakViewModel.isPremiumActivated.collectAsState()
     val savedMediaIds by streakViewModel.savedMediaIds.collectAsState()
@@ -107,13 +128,16 @@ fun MySpaceScreen(
     val bookmarkGroups by watchViewModel.bookmarkGroups.collectAsState()
 
     val isArabic = currentLanguage == AppLanguage.ARABIC
+    val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
     val prefsRepo = remember(context) { StreakPreferencesRepository.getInstance(context) }
 
     var showWatchlistSheet by remember { mutableStateOf(false) }
     var showLikedVideosSheet by remember { mutableStateOf(false) }
     var showHistorySheet by remember { mutableStateOf(false) }
     var showOfflineSheet by remember { mutableStateOf(false) }
-    var showPlaylistsSheet by remember { mutableStateOf(false) }
+    var showLanguageSheet by remember { mutableStateOf(false) }
+    var showDisplaySheet by remember { mutableStateOf(false) }
+    var showResetProfileDialog by remember { mutableStateOf(false) }
     var statusBanner by remember { mutableStateOf<String?>(null) }
 
     val localVideos = remember { mutableStateListOf<LocalDeviceVideo>() }
@@ -134,6 +158,54 @@ fun MySpaceScreen(
         if (statusBanner != null) {
             delay(2200)
             statusBanner = null
+        }
+    }
+
+    val pickAvatarPhotoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val persistedUri = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val sharedDir = File(context.filesDir, "shared").apply { mkdirs() }
+                        sharedDir.listFiles { f ->
+                            f.isFile && f.name.startsWith("profile_avatar_")
+                        }?.forEach { it.delete() }
+                        val destFile = File(sharedDir, "profile_avatar_${System.currentTimeMillis()}.jpg")
+                        val maxBytes = 10L * 1024L * 1024L
+                        var totalRead = 0L
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            FileOutputStream(destFile).use { output ->
+                                val buf = ByteArray(8192)
+                                while (true) {
+                                    val read = input.read(buf)
+                                    if (read == -1) break
+                                    totalRead += read
+                                    if (totalRead > maxBytes) {
+                                        throw IllegalStateException("Image exceeds 10 MB limit")
+                                    }
+                                    output.write(buf, 0, read)
+                                }
+                            }
+                        } ?: throw IllegalStateException("Cannot open picked image")
+                        if (destFile.exists() && destFile.length() > 0L) {
+                            Uri.fromFile(destFile).toString()
+                        } else {
+                            null
+                        }
+                    }.getOrNull()
+                }
+                if (persistedUri != null) {
+                    streakViewModel.clearEquippedCyberAvatar(isArabic = isArabic, silent = true)
+                    streakViewModel.updateProfile(
+                        name = userName.take(60),
+                        avatarUri = persistedUri,
+                        presetId = userAvatarPreset
+                    )
+                    statusBanner = if (isArabic) "تم تحديث صورة الحساب" else "Profile photo updated"
+                }
+            }
         }
     }
 
@@ -172,152 +244,223 @@ fun MySpaceScreen(
     }
 
     val displayName = userName.trim().ifBlank {
-        if (isArabic) "تسجيل الدخول" else "Sign in"
+        if (isArabic) "زائر أورا" else "Aura Explorer"
+    }
+    val profileSubtitle = if (isArabic) {
+        "المستوى ${xpState.unlockedLevel} · سلسلة ${uiState.streakDays} يوم"
+    } else {
+        "Lv.${xpState.unlockedLevel} · ${uiState.streakDays}d Streak"
     }
 
-    val glassConfig = LocalLiquidGlassConfig.current
+    val canvasBg = if (!aura.isDark && !glassConfig.enabled) Color.White else aura.background
+    val dividerColor = if (aura.isDark) aura.borderMuted else Color(0xFFEAECEF)
+    val bottomBarPad = LocalFloatingBottomBarPadding.current
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(aura.background)
+            .background(canvasBg)
             .testTag("my_space_screen")
     ) {
-        AuraAtmosphericLayer()
-        val bottomBarPad = LocalFloatingBottomBarPadding.current
+        if (aura.isDark || glassConfig.enabled) {
+            AuraAtmosphericLayer()
+        }
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 640.dp)
                 .align(Alignment.TopCenter)
                 .stableStatusBarsPadding(),
-            contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp + bottomBarPad),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp + bottomBarPad),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            item(key = "myspace_profile_row") {
-                val profileSummary = if (isArabic) {
-                    "المستوى ${xpState.unlockedLevel} · ${uiState.streakDays} يوم متواصل"
-                } else {
-                    "Lv.${xpState.unlockedLevel} · ${uiState.streakDays} day streak"
-                }
-                MeeTubeProfileRow(
+            item(key = "profile_top_bar") {
+                MySpaceProfileTopBar(
+                    isArabic = isArabic,
+                    bodyFont = bodyFont,
+                    onBackClick = onBack,
+                    onSettingsClick = onOpenSystemSettings
+                )
+            }
+
+            item(key = "profile_hero") {
+                MySpaceProfileHeroHeader(
                     displayName = displayName,
+                    subtitle = profileSubtitle,
+                    userAvatarUri = userAvatarUri,
+                    presetId = userAvatarPreset,
                     cyberAvatarConfig = cyberAvatarConfig,
                     isArabic = isArabic,
-                    subtitle = profileSummary,
-                    onAvatarClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onNavigateToEditProfile()
-                    },
-                    onCastClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        val castActions = listOf(
-                            Settings.ACTION_CAST_SETTINGS,
-                            "android.settings.WIFI_DISPLAY_SETTINGS",
-                            Settings.ACTION_BLUETOOTH_SETTINGS
+                    bodyFont = bodyFont,
+                    onPickPhotoClick = {
+                        pickAvatarPhotoLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
-                        val opened = castActions.any { action ->
-                            val intent = Intent(action).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            runCatching {
-                                if (intent.resolveActivity(context.packageManager) != null) {
-                                    context.startActivity(intent)
-                                    true
-                                } else {
-                                    false
-                                }
-                            }.getOrDefault(false)
+                    },
+                    onEditProfileClick = onNavigateToEditProfile
+                )
+            }
+
+            item(key = "section_library") {
+                MySpaceSectionGroup(useGlass = glassConfig.enabled) {
+                    MySpaceMenuRow(
+                        icon = Icons.Outlined.FavoriteBorder,
+                        title = if (isArabic) "المفضلة" else "Favourites",
+                        bodyFont = bodyFont,
+                        trailingBadge = likedLocalVideos.size.takeIf { it > 0 }?.toString(),
+                        testTag = "myspace_lib_liked",
+                        onClick = {
+                            likedVideoKeys = prefsRepo.getShortLikedVideoKeys()
+                            showLikedVideosSheet = true
                         }
-                        if (!opened) {
+                    )
+                    MySpaceMenuRow(
+                        icon = Icons.Outlined.BookmarkBorder,
+                        title = if (isArabic) "المشاهدة لاحقاً" else "Watch later",
+                        bodyFont = bodyFont,
+                        trailingBadge = savedMediaItems.size.takeIf { it > 0 }?.toString(),
+                        testTag = "myspace_lib_watch_later",
+                        onClick = { showWatchlistSheet = true }
+                    )
+                    MySpaceMenuRow(
+                        icon = Icons.Outlined.FileDownload,
+                        title = if (isArabic) "التنزيلات والملفات" else "Downloads",
+                        bodyFont = bodyFont,
+                        trailingBadge = localVideos.size.takeIf { it > 0 }?.toString(),
+                        testTag = "myspace_lib_downloads",
+                        onClick = { showOfflineSheet = true }
+                    )
+                }
+            }
+
+            if (!glassConfig.enabled) {
+                item(key = "divider_1") {
+                    HorizontalDivider(
+                        thickness = 0.75.dp,
+                        color = dividerColor,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            item(key = "section_preferences_and_features") {
+                MySpaceSectionGroup(useGlass = glassConfig.enabled) {
+                    MySpaceMenuRow(
+                        icon = Icons.Outlined.Language,
+                        title = if (isArabic) "اللغة" else "Language",
+                        bodyFont = bodyFont,
+                        trailingBadge = if (isArabic) currentLanguage.labelAr else currentLanguage.labelEn,
+                        onClick = { showLanguageSheet = true }
+                    )
+                    MySpaceMenuRow(
+                        icon = Icons.Outlined.Palette,
+                        title = if (isArabic) "المظهر والعرض" else "Display",
+                        bodyFont = bodyFont,
+                        trailingBadge = if (isArabic) currentThemeMode.labelAr else currentThemeMode.labelEn,
+                        onClick = { showDisplaySheet = true }
+                    )
+                    MySpaceMenuRow(
+                        icon = Icons.Outlined.Shield,
+                        title = if (isArabic) "الدروع والمختبر" else "Shields & Labs",
+                        bodyFont = bodyFont,
+                        trailingBadge = "${uiState.shieldsCount}/${uiState.maxShields}",
+                        testTag = "myspace_lib_shields",
+                        onClick = onOpenShieldFarming
+                    )
+                    MySpaceMenuRow(
+                        icon = Icons.Outlined.Map,
+                        title = if (isArabic) "خريطة المستويات (XP)" else "XP Roadmap",
+                        bodyFont = bodyFont,
+                        trailingBadge = "Lv.${xpState.unlockedLevel}",
+                        testTag = "myspace_lib_roadmap",
+                        onClick = onOpenRoadmap
+                    )
+                    MySpaceMenuRow(
+                        icon = Icons.Outlined.BarChart,
+                        title = if (isArabic) "الإحصائيات والتقارير" else "Statistics",
+                        bodyFont = bodyFont,
+                        testTag = "myspace_lib_analytics",
+                        onClick = onOpenStatistics
+                    )
+                    MySpaceMenuRow(
+                        icon = Icons.Outlined.CreditCard,
+                        title = if (isArabic) "الخزنة والعضوية" else "Subscription & Vault",
+                        bodyFont = bodyFont,
+                        trailingBadge = if (isPremiumActivated) "PRO" else null,
+                        onClick = onOpenVault
+                    )
+                }
+            }
+
+            if (!glassConfig.enabled) {
+                item(key = "divider_2") {
+                    HorizontalDivider(
+                        thickness = 0.75.dp,
+                        color = dividerColor,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            item(key = "section_maintenance") {
+                MySpaceSectionGroup(useGlass = glassConfig.enabled) {
+                    MySpaceMenuRow(
+                        icon = Icons.Outlined.DeleteOutline,
+                        title = if (isArabic) "مسح الذاكرة المؤقتة" else "Clear Cache",
+                        bodyFont = bodyFont,
+                        onClick = {
+                            val freedMb = streakViewModel.clearThumbnailCache()
                             statusBanner = if (isArabic) {
-                                "إعدادات البث اللاسلكي غير متاحة على هذا الجهاز"
+                                "تم تنظيف ${freedMb}MB من الذاكرة المؤقتة"
                             } else {
-                                "Wireless Cast settings unavailable on this device"
+                                "Cleared ${freedMb}MB of cache"
                             }
                         }
-                    }
-                )
+                    )
+                    MySpaceMenuRow(
+                        icon = Icons.Outlined.Schedule,
+                        title = if (isArabic) "سجل المشاهدة" else "Clear history",
+                        bodyFont = bodyFont,
+                        trailingBadge = watchHistory.size.takeIf { it > 0 }?.toString(),
+                        testTag = "myspace_history_row",
+                        onClick = { showHistorySheet = true }
+                    )
+                    MySpaceMenuRow(
+                        icon = Icons.AutoMirrored.Outlined.Logout,
+                        title = if (isArabic) "إعادة تعيين الحساب" else "Log Out",
+                        bodyFont = bodyFont,
+                        isDanger = true,
+                        onClick = { showResetProfileDialog = true }
+                    )
+                }
             }
 
-            item(key = "myspace_account_settings_pills") {
-                MeeTubeAccountSettingsPills(
-                    isArabic = isArabic,
-                    onAccountsClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onNavigateToEditProfile()
-                    },
-                    onSettingsClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onOpenSystemSettings()
-                    }
-                )
-            }
-
-            item(key = "myspace_history_row") {
-                MeeTubeHistoryHeaderRow(
-                    isArabic = isArabic,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        showHistorySheet = true
-                    }
-                )
-            }
-
-            item(key = "myspace_library_section") {
-                MeeTubeLibrarySection(
-                    isArabic = isArabic,
-                    onDownloadsClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        showOfflineSheet = true
-                    },
-                    onWatchLaterClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        showWatchlistSheet = true
-                    },
-                    onLikedVideosClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        likedVideoKeys = prefsRepo.getShortLikedVideoKeys()
-                        showLikedVideosSheet = true
-                    },
-                    onPlaylistsClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        showPlaylistsSheet = true
-                    },
-                    onMyVideosClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onNavigateToWatch()
-                    },
-                    onShieldFarmingClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onOpenShieldFarming()
-                    },
-                    onStatisticsClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onOpenStatistics()
-                    },
-                    onRoadmapClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onOpenRoadmap()
-                    }
-                )
-            }
-
-            item(key = "myspace_explore_section") {
-                MeeTubeExploreSection(
-                    isArabic = isArabic,
-                    onWatchClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onNavigateToWatch()
-                    },
-                    onListenClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onNavigateToListen()
-                    }
-                )
-            }
-
-            item(key = "myspace_bottom_spacer") {
-                Spacer(modifier = Modifier.height(8.dp))
+            item(key = "app_version_footer") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 14.dp, bottom = 6.dp)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = !isCheckingForUpdates) { onCheckForUpdates() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = when {
+                            isCheckingForUpdates && isArabic -> "جاري التحقق من التحديثات..."
+                            isCheckingForUpdates -> "Checking for updates..."
+                            isArabic -> "إصدار التطبيق ${BuildConfig.VERSION_NAME}"
+                            else -> "App version ${BuildConfig.VERSION_NAME}"
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = bodyFont,
+                            color = aura.textTertiary,
+                            fontSize = 12.5.sp
+                        ),
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
         }
 
@@ -338,21 +481,46 @@ fun MySpaceScreen(
                     text = statusBanner!!,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                     style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = bodyFont,
                         color = aura.textPrimary,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp
+                        fontSize = 12.5.sp
                     )
                 )
             }
         }
 
-        if (showPlaylistsSheet) {
-            MeeTubePlaylistsSheet(
-                bookmarkGroups = bookmarkGroups,
+        if (showLanguageSheet) {
+            MySpaceLanguageSheet(
+                currentLanguage = currentLanguage,
                 isArabic = isArabic,
-                onDismiss = { showPlaylistsSheet = false },
-                onOpenWatch = onNavigateToWatch,
-                onOpenListen = onNavigateToListen
+                bodyFont = bodyFont,
+                onSelectLanguage = onLanguageChange,
+                onDismiss = { showLanguageSheet = false }
+            )
+        }
+
+        if (showDisplaySheet) {
+            MySpaceDisplaySheet(
+                currentThemeMode = currentThemeMode,
+                isArabic = isArabic,
+                bodyFont = bodyFont,
+                onSelectThemeMode = onThemeModeChange,
+                onOpenFullSettings = onOpenSystemSettings,
+                onDismiss = { showDisplaySheet = false }
+            )
+        }
+
+        if (showResetProfileDialog) {
+            MySpaceResetProfileDialog(
+                isArabic = isArabic,
+                bodyFont = bodyFont,
+                onConfirmReset = {
+                    streakViewModel.clearEquippedCyberAvatar(isArabic = isArabic, silent = true)
+                    streakViewModel.updateProfile(name = "", avatarUri = null, presetId = 0)
+                    statusBanner = if (isArabic) "تمت إعادة تعيين الحساب" else "Profile identity reset"
+                },
+                onDismiss = { showResetProfileDialog = false }
             )
         }
 
@@ -411,6 +579,7 @@ fun MySpaceScreen(
                 },
                 onClearAll = {
                     streakViewModel.clearWatchHistory(isArabic = isArabic)
+                    statusBanner = if (isArabic) "تم مسح سجل المشاهدة" else "Watch history cleared"
                 },
                 onDismiss = { showHistorySheet = false }
             )
@@ -432,6 +601,39 @@ fun MySpaceScreen(
                 onOpenWatchHub = onNavigateToWatch,
                 onDismiss = { showOfflineSheet = false }
             )
+        }
+    }
+}
+
+@Composable
+private fun MySpaceSectionGroup(
+    useGlass: Boolean,
+    content: @Composable () -> Unit
+) {
+    val aura = MaterialTheme.aura
+    if (useGlass) {
+        GlassSurface(
+            defaultRadiusDp = 20f,
+            minGlassRadiusDp = 14f,
+            maxGlassRadiusDp = 28f,
+            fallbackColor = aura.surfaceCard,
+            fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+            accentColor = ProfileEmeraldAccent,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+            ) {
+                content()
+            }
+        }
+    } else {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            content()
         }
     }
 }

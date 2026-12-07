@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -7,693 +8,631 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Cast
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.OndemandVideo
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.data.local.CyberAvatarConfig
-import com.example.data.local.VideoBookmarkGroup
 import com.example.ui.components.CyberAvatarPortraitCanvas
+import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.GlassModalBottomSheet
-import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
-import com.example.ui.theme.auraCardBorderBrush
-import com.example.ui.theme.glassContainer
-import com.example.ui.theme.liquidGlassSurface
+
+internal val ProfileEmeraldAccent = Color(0xFF17A34A)
+internal val ProfileDangerCrimson = Color(0xFFDC2626)
 
 @Composable
-internal fun MeeTubeProfileRow(
-    displayName: String,
-    cyberAvatarConfig: CyberAvatarConfig,
+internal fun MySpaceProfileTopBar(
     isArabic: Boolean,
-    subtitle: String = "",
-    onAvatarClick: () -> Unit,
-    onCastClick: () -> Unit
+    bodyFont: FontFamily,
+    onBackClick: () -> Unit,
+    onSettingsClick: () -> Unit
 ) {
     val aura = MaterialTheme.aura
-    val equippedCyberAvatar = cyberAvatarConfig.equippedAvatar
-    val borderWidth = if (aura.isGlassStyle || aura.isNeumorphic) 1.2.dp else 0.85.dp
+    val haptic = LocalHapticFeedback.current
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 18.dp, end = 16.dp, top = 22.dp, bottom = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onBackClick()
+            },
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("myspace_back_button")
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                contentDescription = if (isArabic) "رجوع" else "Back",
+                tint = aura.textPrimary,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+
+        Text(
+            text = if (isArabic) "ملفي الشخصي" else "My Profile",
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontFamily = bodyFont,
+                color = aura.textPrimary,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 18.sp
+            ),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+
+        IconButton(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onSettingsClick()
+            },
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("myspace_settings_button")
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Settings,
+                contentDescription = if (isArabic) "الإعدادات" else "Settings",
+                tint = aura.textPrimary,
+                modifier = Modifier.size(23.dp)
+            )
+        }
+    }
+}
+
+@Composable
+internal fun MySpaceProfileHeroHeader(
+    displayName: String,
+    subtitle: String,
+    userAvatarUri: String?,
+    presetId: Int,
+    cyberAvatarConfig: CyberAvatarConfig,
+    isArabic: Boolean,
+    bodyFont: FontFamily,
+    onPickPhotoClick: () -> Unit,
+    onEditProfileClick: () -> Unit
+) {
+    val aura = MaterialTheme.aura
+    val haptic = LocalHapticFeedback.current
+    val equippedAvatar = cyberAvatarConfig.equippedAvatar
+    val preset = defaultAvatarPresets.find { it.id == presetId } ?: defaultAvatarPresets[0]
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(92.dp)
-                .glassContainer(
-                    isCircle = true,
-                    fallbackBg = aura.surfaceElevated,
-                    fallbackBorder = BorderStroke(1.2.dp, auraCardBorderBrush(aura))
-                )
-                .clickable(onClick = onAvatarClick)
+                .size(106.dp)
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onPickPhotoClick()
+                }
                 .testTag("profile_avatar_hero"),
             contentAlignment = Alignment.Center
         ) {
-            if (equippedCyberAvatar != null) {
-                CyberAvatarPortraitCanvas(
-                    avatar = equippedCyberAvatar,
-                    modifier = Modifier.fillMaxSize(),
-                    isCompact = true,
-                    showAuraFrame = cyberAvatarConfig.isAuraFrameEnabled
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Default.Person,
-                    contentDescription = displayName,
-                    tint = aura.textPrimary,
-                    modifier = Modifier.size(54.dp)
-                )
+            Box(
+                modifier = Modifier
+                    .size(102.dp)
+                    .clip(CircleShape)
+                    .background(aura.surfaceSubtle)
+                    .border(1.dp, aura.borderMuted, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                when {
+                    !userAvatarUri.isNullOrBlank() -> {
+                        AsyncImage(
+                            model = Uri.parse(userAvatarUri),
+                            contentDescription = displayName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    equippedAvatar != null -> {
+                        CyberAvatarPortraitCanvas(
+                            avatar = equippedAvatar,
+                            modifier = Modifier.fillMaxSize(),
+                            isCompact = true,
+                            showAuraFrame = cyberAvatarConfig.isAuraFrameEnabled
+                        )
+                    }
+                    else -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Brush.linearGradient(preset.gradient)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = preset.icon,
+                                contentDescription = displayName,
+                                tint = Color.White,
+                                modifier = Modifier.size(46.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = aura.surfaceElevated,
+                border = BorderStroke(1.dp, aura.borderSubtle),
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(32.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.PhotoCamera,
+                        contentDescription = if (isArabic) "تغيير الصورة" else "Change photo",
+                        tint = aura.textPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
 
-        Spacer(modifier = Modifier.width(18.dp))
+        Spacer(modifier = Modifier.width(20.dp))
 
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .clickable(onClick = onAvatarClick)
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center
         ) {
             Text(
                 text = displayName,
-                style = MaterialTheme.typography.headlineSmall.copy(
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontFamily = bodyFont,
                     color = aura.textPrimary,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 23.sp
+                    fontSize = 19.sp
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (subtitle.isNotBlank()) {
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = aura.textSecondary,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 12.5.sp,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
 
-        Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
-        Box(
-            modifier = Modifier.glassContainer(
-                isCircle = true,
-                fallbackBg = aura.surfaceCard,
-                fallbackBorder = BorderStroke(borderWidth, auraCardBorderBrush(aura))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = bodyFont,
+                    color = aura.textSecondary,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 13.sp,
+                    fontFeatureSettings = "tnum"
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-        ) {
-            IconButton(
-                onClick = onCastClick,
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("myspace_cast_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Cast,
-                    contentDescription = if (isArabic) "البث على الأجهزة" else "Cast",
-                    tint = aura.textPrimary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
-    }
-}
 
-@Composable
-internal fun MeeTubeAccountSettingsPills(
-    isArabic: Boolean,
-    onAccountsClick: () -> Unit,
-    onSettingsClick: () -> Unit
-) {
-    val aura = MaterialTheme.aura
-    val glassConfig = LocalLiquidGlassConfig.current
-    val outerCorner = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(16f, 36f) else 32f
+            Spacer(modifier = Modifier.height(12.dp))
 
-    Surface(
-        shape = RoundedCornerShape(outerCorner.dp),
-        color = if (glassConfig.enabled) Color.Transparent else aura.surfaceSubtle,
-        border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, aura.borderMuted),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .then(
-                if (glassConfig.enabled) {
-                    Modifier.liquidGlassSurface(
-                        config = glassConfig,
-                        cornerRadiusDp = outerCorner,
-                        useBackdropCapture = false
-                    )
-                } else {
-                    Modifier
-                }
-            )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
-                border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, aura.borderSubtle),
+            Button(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onEditProfileClick()
+                },
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = ProfileEmeraldAccent,
+                    contentColor = Color.White
+                ),
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
                 modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .then(
-                        if (glassConfig.enabled) {
-                            Modifier.liquidGlassSurface(
-                                config = glassConfig,
-                                isCircle = true,
-                                useBackdropCapture = false
-                            )
-                        } else {
-                            Modifier.clip(CircleShape)
-                        }
-                    )
-                    .clickable(onClick = onAccountsClick)
+                    .defaultMinSize(minWidth = 148.dp, minHeight = 44.dp)
                     .testTag("myspace_accounts_button")
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = if (isArabic) "الحساب" else "Account",
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            color = aura.textPrimary,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 14.5.sp
-                        )
-                    )
-                }
-            }
-
-            Surface(
-                shape = CircleShape,
-                color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
-                border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, aura.borderSubtle),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .then(
-                        if (glassConfig.enabled) {
-                            Modifier.liquidGlassSurface(
-                                config = glassConfig,
-                                isCircle = true,
-                                useBackdropCapture = false
-                            )
-                        } else {
-                            Modifier.clip(CircleShape)
-                        }
-                    )
-                    .clickable(onClick = onSettingsClick)
-                    .testTag("myspace_settings_button")
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = if (isArabic) "الإعدادات" else "Settings",
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            color = aura.textPrimary,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 14.5.sp
-                        )
-                    )
-                }
+                Text(
+                    text = if (isArabic) "تعديل الحساب" else "Edit Profile",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFamily = bodyFont,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
+                    ),
+                    maxLines = 1
+                )
             }
         }
     }
 }
 
 @Composable
-internal fun MeeTubeHistoryHeaderRow(
-    isArabic: Boolean,
+internal fun MySpaceMenuRow(
+    icon: ImageVector,
+    title: String,
+    bodyFont: FontFamily,
+    trailingBadge: String? = null,
+    isDanger: Boolean = false,
+    testTag: String? = null,
     onClick: () -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val haptic = LocalHapticFeedback.current
+    val contentTint = if (isDanger) ProfileDangerCrimson else aura.textPrimary
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 10.dp)
-            .testTag("myspace_history_row"),
+            .defaultMinSize(minHeight = 52.dp)
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+            .padding(horizontal = 24.dp, vertical = 13.dp)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = if (isArabic) "السجل" else "History",
-            style = MaterialTheme.typography.titleMedium.copy(
-                color = aura.textPrimary,
-                fontWeight = FontWeight.Bold,
-                fontSize = 19.sp
-            )
-        )
-        Spacer(modifier = Modifier.width(6.dp))
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            imageVector = icon,
             contentDescription = null,
-            tint = aura.accentCyan,
+            tint = contentTint,
+            modifier = Modifier.size(22.dp)
+        )
+
+        Spacer(modifier = Modifier.width(18.dp))
+
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontFamily = bodyFont,
+                color = contentTint,
+                fontWeight = if (isDanger) FontWeight.Medium else FontWeight.Normal,
+                fontSize = 15.5.sp
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+
+        if (!trailingBadge.isNullOrBlank()) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = trailingBadge,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = bodyFont,
+                    color = aura.textTertiary,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 12.5.sp,
+                    fontFeatureSettings = "tnum"
+                ),
+                maxLines = 1
+            )
+        }
+
+        Spacer(modifier = Modifier.width(6.dp))
+
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = if (isDanger) ProfileDangerCrimson.copy(alpha = 0.78f) else aura.textSecondary,
             modifier = Modifier.size(20.dp)
         )
     }
 }
 
-@Composable
-internal fun MeeTubeLibrarySection(
-    isArabic: Boolean,
-    onDownloadsClick: () -> Unit,
-    onWatchLaterClick: () -> Unit,
-    onLikedVideosClick: () -> Unit,
-    onPlaylistsClick: () -> Unit,
-    onMyVideosClick: () -> Unit,
-    onShieldFarmingClick: () -> Unit = {},
-    onStatisticsClick: () -> Unit = {},
-    onRoadmapClick: () -> Unit = {}
-) {
-    val aura = MaterialTheme.aura
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-    ) {
-        Text(
-            text = if (isArabic) "المكتبة" else "Library",
-            style = MaterialTheme.typography.headlineSmall.copy(
-                color = aura.textPrimary,
-                fontWeight = FontWeight.Bold,
-                fontSize = 22.sp
-            ),
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        val glassConfig = LocalLiquidGlassConfig.current
-        val containerCorner = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(14f, 32f) else 24f
-        Surface(
-            shape = RoundedCornerShape(containerCorner.dp),
-            color = if (glassConfig.enabled) Color.Transparent else aura.surfaceSubtle,
-            border = if (glassConfig.enabled) null else BorderStroke(0.9.dp, aura.borderMuted),
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (glassConfig.enabled) {
-                        Modifier.liquidGlassSurface(
-                            config = glassConfig,
-                            cornerRadiusDp = containerCorner,
-                            useBackdropCapture = false
-                        )
-                    } else {
-                        Modifier
-                    }
-                )
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Row 1: 4 tiles (Downloads, Watch later, Liked videos, Playlists) — NO Subscriptions
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    MeeTubeSquareTile(
-                        icon = Icons.Default.Download,
-                        label = if (isArabic) "التنزيلات" else "Downloads",
-                        onClick = onDownloadsClick,
-                        testTag = "myspace_lib_downloads",
-                        modifier = Modifier.weight(1f)
-                    )
-                    MeeTubeSquareTile(
-                        icon = Icons.Default.Schedule,
-                        label = if (isArabic) "المشاهدة لاحقاً" else "Watch later",
-                        onClick = onWatchLaterClick,
-                        testTag = "myspace_lib_watch_later",
-                        modifier = Modifier.weight(1f)
-                    )
-                    MeeTubeSquareTile(
-                        icon = Icons.Default.ThumbUp,
-                        label = if (isArabic) "المعجب بها" else "Liked videos",
-                        onClick = onLikedVideosClick,
-                        testTag = "myspace_lib_liked",
-                        modifier = Modifier.weight(1f)
-                    )
-                    MeeTubeSquareTile(
-                        icon = Icons.AutoMirrored.Filled.PlaylistPlay,
-                        label = if (isArabic) "القوائم" else "Playlists",
-                        onClick = onPlaylistsClick,
-                        testTag = "myspace_lib_playlists",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                // Row 2: 4 balanced tiles (My videos, Shield Vault, Analytics, XP Roadmap)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    MeeTubeSquareTile(
-                        icon = Icons.Default.OndemandVideo,
-                        label = if (isArabic) "فيديوهاتي" else "My videos",
-                        onClick = onMyVideosClick,
-                        testTag = "myspace_lib_my_videos",
-                        modifier = Modifier.weight(1f)
-                    )
-                    MeeTubeSquareTile(
-                        icon = Icons.Default.Shield,
-                        label = if (isArabic) "الدروع" else "Shields",
-                        onClick = onShieldFarmingClick,
-                        testTag = "myspace_lib_shields",
-                        modifier = Modifier.weight(1f)
-                    )
-                    MeeTubeSquareTile(
-                        icon = Icons.Default.BarChart,
-                        label = if (isArabic) "الإحصائيات" else "Analytics",
-                        onClick = onStatisticsClick,
-                        testTag = "myspace_lib_analytics",
-                        modifier = Modifier.weight(1f)
-                    )
-                    MeeTubeSquareTile(
-                        icon = Icons.Default.Map,
-                        label = if (isArabic) "المستويات" else "Roadmap",
-                        onClick = onRoadmapClick,
-                        testTag = "myspace_lib_roadmap",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun MeeTubeExploreSection(
-    isArabic: Boolean,
-    onWatchClick: () -> Unit,
-    onListenClick: () -> Unit
-) {
-    val aura = MaterialTheme.aura
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-    ) {
-        Text(
-            text = if (isArabic) "استكشاف" else "Explore",
-            style = MaterialTheme.typography.headlineSmall.copy(
-                color = aura.textPrimary,
-                fontWeight = FontWeight.Bold,
-                fontSize = 22.sp
-            ),
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        val glassConfig = LocalLiquidGlassConfig.current
-        val exploreCorner = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(14f, 32f) else 24f
-        Surface(
-            shape = RoundedCornerShape(exploreCorner.dp),
-            color = if (glassConfig.enabled) Color.Transparent else aura.surfaceSubtle,
-            border = if (glassConfig.enabled) null else BorderStroke(0.9.dp, aura.borderMuted),
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (glassConfig.enabled) {
-                        Modifier.liquidGlassSurface(
-                            config = glassConfig,
-                            cornerRadiusDp = exploreCorner,
-                            useBackdropCapture = false
-                        )
-                    } else {
-                        Modifier
-                    }
-                )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                MeeTubeSquareTile(
-                    icon = Icons.Default.VideoLibrary,
-                    label = if (isArabic) "مشاهدة" else "Watch",
-                    onClick = onWatchClick,
-                    testTag = "myspace_explore_watch",
-                    useWideAspect = true,
-                    iconTint = aura.accentCyan,
-                    modifier = Modifier.weight(1f)
-                )
-                MeeTubeSquareTile(
-                    icon = Icons.Default.Headphones,
-                    label = if (isArabic) "استماع" else "Listen",
-                    onClick = onListenClick,
-                    testTag = "myspace_explore_listen",
-                    useWideAspect = true,
-                    iconTint = aura.accentViolet,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MeeTubeSquareTile(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    testTag: String,
-    useWideAspect: Boolean = false,
-    iconTint: Color? = null,
-    modifier: Modifier = Modifier
-) {
-    val aura = MaterialTheme.aura
-    val glassConfig = LocalLiquidGlassConfig.current
-    val tileCorner = if (glassConfig.enabled) (glassConfig.cornerRadiusDp * 0.78f).coerceIn(10f, 26f) else 18f
-
-    Surface(
-        shape = RoundedCornerShape(tileCorner.dp),
-        color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
-        border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, aura.borderSubtle),
-        modifier = modifier
-            .then(
-                if (useWideAspect) Modifier.height(92.dp) else Modifier.aspectRatio(0.92f)
-            )
-            .then(
-                if (glassConfig.enabled) {
-                    Modifier.liquidGlassSurface(
-                        config = glassConfig,
-                        cornerRadiusDp = tileCorner,
-                        accentColor = iconTint ?: aura.accentCyan,
-                        useBackdropCapture = false
-                    )
-                } else {
-                    Modifier.clip(RoundedCornerShape(tileCorner.dp))
-                }
-            )
-            .clickable(onClick = onClick)
-            .testTag(testTag)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 4.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = iconTint ?: aura.textPrimary,
-                modifier = Modifier.size(23.dp)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    color = aura.textSecondary,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 11.sp
-                ),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun AccountsHubOptionRow(
-    icon: ImageVector,
-    title: String,
-    onClick: () -> Unit
-) {
-    val aura = MaterialTheme.aura
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .glassContainer(
-                defaultRadiusDp = 14f,
-                fallbackBg = aura.surfaceCard,
-                fallbackBorder = BorderStroke(0.8.dp, aura.borderSubtle)
-            )
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = aura.accentCyan,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    color = aura.textPrimary,
-                    fontWeight = FontWeight.Medium
-                ),
-                modifier = Modifier.weight(1f)
-            )
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = aura.textTertiary,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MeeTubePlaylistsSheet(
-    bookmarkGroups: List<VideoBookmarkGroup>,
+internal fun MySpaceLanguageSheet(
+    currentLanguage: AppLanguage,
     isArabic: Boolean,
-    onDismiss: () -> Unit,
-    onOpenWatch: () -> Unit,
-    onOpenListen: () -> Unit
+    bodyFont: FontFamily,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    onDismiss: () -> Unit
 ) {
     val aura = MaterialTheme.aura
 
     GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = aura.dialogBg,
-        contentColor = aura.textPrimary,
+        accentColor = ProfileEmeraldAccent,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isArabic) "لغة التطبيق" else "App Language",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = bodyFont,
+                        color = aura.textPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = if (isArabic) "إغلاق" else "Close",
+                        tint = aura.textSecondary
+                    )
+                }
+            }
+
+            AppLanguage.entries.forEach { lang ->
+                val isSelected = lang == currentLanguage
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isSelected) ProfileEmeraldAccent.copy(alpha = 0.12f) else aura.surfaceSubtle,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isSelected) ProfileEmeraldAccent else aura.borderSubtle
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 54.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable {
+                            onSelectLanguage(lang)
+                            onDismiss()
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isArabic) lang.labelAr else lang.labelEn,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontFamily = bodyFont,
+                                color = aura.textPrimary,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        )
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = null,
+                                tint = ProfileEmeraldAccent
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MySpaceDisplaySheet(
+    currentThemeMode: ThemeMode,
+    isArabic: Boolean,
+    bodyFont: FontFamily,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    onOpenFullSettings: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val aura = MaterialTheme.aura
+
+    GlassModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = aura.dialogBg,
+        accentColor = ProfileEmeraldAccent,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isArabic) "المظهر والعرض" else "Display & Theme",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = bodyFont,
+                        color = aura.textPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = if (isArabic) "إغلاق" else "Close",
+                        tint = aura.textSecondary
+                    )
+                }
+            }
+
+            ThemeMode.entries.forEach { mode ->
+                val isSelected = mode == currentThemeMode
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isSelected) ProfileEmeraldAccent.copy(alpha = 0.12f) else aura.surfaceSubtle,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isSelected) ProfileEmeraldAccent else aura.borderSubtle
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 54.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable {
+                            onSelectThemeMode(mode)
+                            onDismiss()
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isArabic) mode.labelAr else mode.labelEn,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontFamily = bodyFont,
+                                color = aura.textPrimary,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            )
+                        )
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = null,
+                                tint = ProfileEmeraldAccent
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            TextButton(
+                onClick = {
+                    onDismiss()
+                    onOpenFullSettings()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+            ) {
+                Text(
+                    text = if (isArabic) "فتح إعدادات الزجاج والألوان المتقدمة" else "Open advanced Liquid Glass & settings",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFamily = bodyFont,
+                        color = ProfileEmeraldAccent,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MySpaceResetProfileDialog(
+    isArabic: Boolean,
+    bodyFont: FontFamily,
+    onConfirmReset: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val aura = MaterialTheme.aura
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = aura.dialogBg,
+        title = {
             Text(
-                text = if (isArabic) "قوائم التشغيل والمجموعات" else "Playlists & Collections",
-                style = MaterialTheme.typography.titleLarge.copy(
+                text = if (isArabic) "إعادة تعيين الملف الشخصي؟" else "Reset profile identity?",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = bodyFont,
                     color = aura.textPrimary,
                     fontWeight = FontWeight.Bold
                 )
             )
-            Spacer(modifier = Modifier.height(12.dp))
-            if (bookmarkGroups.isEmpty()) {
-                Text(
-                    text = if (isArabic) "لا توجد قوائم فيديو محفوظة بعد. يمكنك فتح قسم Watch أو Listen." else "No saved playlists yet. Jump into Watch or Listen to create collections.",
-                    color = aura.textSecondary,
-                    fontSize = 13.5.sp
+        },
+        text = {
+            Text(
+                text = if (isArabic) {
+                    "سيتم مسح اسم الحساب والصورة المخصصة فقط مع الاحتفاظ بسلسلتك ونقاطك ومكتبتك."
+                } else {
+                    "This clears your display name and custom avatar photo while keeping your streak, XP, and media library."
+                },
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = bodyFont,
+                    color = aura.textSecondary
                 )
-                Spacer(modifier = Modifier.height(14.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AccountsHubOptionRow(
-                        icon = Icons.Default.VideoLibrary,
-                        title = if (isArabic) "الانتقال إلى Watch" else "Open Watch",
-                        onClick = { onDismiss(); onOpenWatch() }
-                    )
-                    AccountsHubOptionRow(
-                        icon = Icons.Default.Headphones,
-                        title = if (isArabic) "الانتقال إلى Listen" else "Open Listen",
-                        onClick = { onDismiss(); onOpenListen() }
-                    )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(bookmarkGroups) { group ->
-                        AccountsHubOptionRow(
-                            icon = Icons.AutoMirrored.Filled.PlaylistPlay,
-                            title = "${group.videoTitle} (${group.bookmarks.size})",
-                            onClick = { onDismiss(); onOpenWatch() }
-                        )
-                    }
-                }
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onConfirmReset()
+                onDismiss()
+            }) {
+                Text(
+                    text = if (isArabic) "إعادة تعيين" else "Reset",
+                    color = ProfileDangerCrimson,
+                    fontFamily = bodyFont,
+                    fontWeight = FontWeight.Bold
+                )
             }
-            Spacer(modifier = Modifier.height(14.dp))
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = if (isArabic) "إلغاء" else "Cancel",
+                    color = aura.textSecondary,
+                    fontFamily = bodyFont
+                )
+            }
         }
-    }
+    )
 }

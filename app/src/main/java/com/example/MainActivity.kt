@@ -1171,6 +1171,17 @@ fun VideoPulseApp(
                                     onThemeModeChange = onThemeModeChange,
                                     currentLanguage = currentLanguage,
                                     onLanguageChange = onLanguageChange,
+                                    onBack = {
+                                        if (tabBackStack.size > 1) {
+                                            tabBackStack.removeAt(tabBackStack.lastIndex)
+                                        } else {
+                                            tabBackStack.clear()
+                                            tabBackStack.add(NavDestination.HOME)
+                                        }
+                                    },
+                                    onOpenVault = {
+                                        isVaultOpen = true
+                                    },
                                     onOpenRoadmap = {
                                         isRoadmapOpen = true
                                     },

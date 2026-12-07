@@ -289,7 +289,6 @@ fun WatchScreen(
     isArabic: Boolean = false,
     streakViewModel: StreakViewModel? = null,
     bottomBarPadding: Dp = 0.dp,
-    onBottomBarHiddenChange: (Boolean) -> Unit = {},
     onPlayMediaWithQueue: ((MediaItem, List<MediaItem>) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -443,7 +442,7 @@ fun WatchScreen(
             isLoading = true
             activeThumbJob?.cancel()
             val scanned = withContext(Dispatchers.IO) {
-                LocalMediaScanner.scanDeviceVideos(context)
+                LocalMediaScanner.scanDeviceVideos(context, forceRefresh = true)
             }
             // Preserve any user-imported files from the system picker
             val userImported = localVideos.filter { it.id.startsWith("picked_") }
@@ -951,7 +950,10 @@ fun WatchScreen(
                 }
             }
             when (result) {
-                is LocalMediaScanner.MediaFileOpResult.Success -> applyMediaOpSuccess(op, result)
+                is LocalMediaScanner.MediaFileOpResult.Success -> {
+                    LocalMediaScanner.invalidateVideoScanCache()
+                    applyMediaOpSuccess(op, result)
+                }
                 is LocalMediaScanner.MediaFileOpResult.RequiresUserIntent -> {
                     pendingMediaOp = result.pendingOp
                     pendingOpAlreadyHandled = result.alreadyHandledBySystemDialog

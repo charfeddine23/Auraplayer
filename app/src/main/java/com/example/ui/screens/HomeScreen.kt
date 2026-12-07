@@ -93,7 +93,7 @@ fun HomeScreen(
 
     val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
     val displayName = userName.ifBlank { if (isArabic) "زائر أورا" else "Aura Explorer" }
-    val activeTabColor = if (aura.isDark) Color(0xFF4ADE80) else Color(0xFF17A34A)
+    val activeTabColor = aura.accentEmerald
     val canvasBackground = aura.background
 
     val watchMin = uiState.dailyWatchSeconds / 60
@@ -459,11 +459,6 @@ fun HomeScreen(
                 }
             }
         }
-
-        HomeSnowfallLayer(
-            isActive = uiState.streakDays == 0,
-            isForegroundBokeh = true
-        )
 
         if (showDailyGoalSheet) {
             DailyGoalBreakdownSheet(

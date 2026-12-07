@@ -917,7 +917,7 @@ fun VideoPulseApp(
             durationMillis = bottomBarHideDuration,
             easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
         ),
-        label = "watch_bottom_bar_hide_progress"
+        label = "bottom_bar_hide_progress"
     )
     val effectiveBottomBarHideProgress = if (currentDestination == NavDestination.SHORT && !isInSystemPipMode) {
         shortClearProgress.coerceIn(0f, 1f)
@@ -1212,8 +1212,7 @@ fun VideoPulseApp(
             if (!useNavigationRail) {
                 val bottomFadeHeight = (bottomBarHeightDp - 18.dp).coerceAtLeast(62.dp)
                 val bottomFadeGlassAlpha by animateFloatAsState(
-                    targetValue = if (currentDestination == NavDestination.WATCH ||
-                        currentDestination == NavDestination.LISTEN ||
+                    targetValue = if (currentDestination == NavDestination.LISTEN ||
                         currentDestination == NavDestination.SHORT
                     ) {
                         (1f - effectiveBottomBarHideProgress).coerceIn(0f, 1f)
@@ -1250,7 +1249,7 @@ fun VideoPulseApp(
                     )
                 }
 
-                // Overlaid bottom navigation bar; smoothly slides away during Listen full player, Watch scrolling, and Short Clear Screen
+                // Overlaid bottom navigation bar; smoothly slides away during Listen full player and Short Clear Screen
                 if (effectiveBottomBarHideProgress < 0.99f) {
                     VideoPulseBottomBar(
                         currentDestination = currentDestination,
@@ -1457,22 +1456,23 @@ fun VideoPulseApp(
         ) {
             val playerMedia = activePlayerMedia ?: lastPlayerMedia
             if (playerMedia != null) {
-                val playerBottomBarPad = if (configuration.screenWidthDp >= 600 && !isInSystemPipMode) 0.dp else bottomBarHeightDp
-                ExoVideoPlayer(
-                    mediaItem = playerMedia,
-                    streakViewModel = streakViewModel,
-                    playlist = activePlayerPlaylist,
-                    onSelectMedia = { nextMedia ->
-                        isPlayerInMiniPip = false
-                        activePlayerMedia = nextMedia
-                    },
-                    onClose = {
-                        if (!isPlayerScreenLocked) {
-                            isPlayerScreenLocked = false
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val playerBottomBarPad = if (maxWidth >= 600.dp && !isInSystemPipMode) 0.dp else bottomBarHeightDp
+                    ExoVideoPlayer(
+                        mediaItem = playerMedia,
+                        streakViewModel = streakViewModel,
+                        playlist = activePlayerPlaylist,
+                        onSelectMedia = { nextMedia ->
                             isPlayerInMiniPip = false
-                            activePlayerMedia = null
-                        }
-                    },
+                            activePlayerMedia = nextMedia
+                        },
+                        onClose = {
+                            if (!isPlayerScreenLocked) {
+                                isPlayerScreenLocked = false
+                                isPlayerInMiniPip = false
+                                activePlayerMedia = null
+                            }
+                        },
                     onScreenLockChanged = { locked ->
                         isPlayerScreenLocked = locked
                     },
@@ -1503,7 +1503,8 @@ fun VideoPulseApp(
                         playerPipSourceRect = rect
                     },
                     pipRemoteCommandTrigger = pipRemoteCommandTrigger
-                )
+                    )
+                }
             }
         }
 

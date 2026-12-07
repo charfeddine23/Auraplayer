@@ -17,6 +17,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Log
 import android.util.Rational
 import android.view.LayoutInflater
 import android.view.TextureView
@@ -798,7 +799,9 @@ fun ExoVideoPlayer(
                         thumbnailRes = mediaItem.posterRes
                     )
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                Log.w("ExoVideoPlayer", "Failed saving progress on close", e)
+            }
             onClose()
         }
     }
@@ -958,7 +961,9 @@ fun ExoVideoPlayer(
             }
 
             exoPlayer.play()
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w("ExoVideoPlayer", "Failed preparing playback source", e)
+        }
     }
 
     // Player Event Listener
@@ -1004,7 +1009,9 @@ fun ExoVideoPlayer(
                     exoPlayer.setMediaItem(fallbackItem)
                     exoPlayer.prepare()
                     exoPlayer.play()
-                } catch (_: Throwable) {}
+                } catch (e: Exception) {
+                    Log.w("ExoVideoPlayer", "Fallback playback preparation failed", e)
+                }
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -1058,7 +1065,9 @@ fun ExoVideoPlayer(
                         thumbnailRes = mediaItem.posterRes
                     )
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                Log.w("ExoVideoPlayer", "Failed saving progress on dispose", e)
+            }
             exoPlayer.removeListener(listener)
             exoPlayer.release()
             (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -1314,7 +1323,9 @@ fun ExoVideoPlayer(
                 if (isHoldSpeedActive) {
                     exoPlayer.playbackParameters = PlaybackParameters(uiState.playbackSpeed)
                 }
-            } catch (_: Throwable) {}
+            } catch (e: Exception) {
+                Log.w("ExoVideoPlayer", "Failed restoring playback speed on dispose", e)
+            }
         }
     }
 
@@ -1650,7 +1661,9 @@ fun ExoVideoPlayer(
                                         val targetIndex = (newVol * maxStreamVolume).toInt().coerceIn(0, maxStreamVolume)
                                         try {
                                             am.setStreamVolume(AudioManager.STREAM_MUSIC, targetIndex, 0)
-                                        } catch (_: Exception) {}
+                                        } catch (e: Exception) {
+                                            Log.w("ExoVideoPlayer", "Unable to adjust stream volume", e)
+                                        }
                                     }
                                     gestureOverlayType = "VOLUME"
                                 }

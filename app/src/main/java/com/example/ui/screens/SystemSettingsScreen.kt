@@ -159,7 +159,7 @@ fun SystemSettingsScreen(
     val isFullScreenMode by streakViewModel.isFullScreenMode.collectAsState()
     val glassConfig = LocalLiquidGlassConfig.current
     val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
-    val emeraldAccent = if (aura.isDark) Color(0xFF22C55E) else Color(0xFF17A34A)
+    val emeraldAccent = aura.accentEmerald
 
     var isMultiThemeEngineOpen by remember { mutableStateOf(false) }
     var isLiquidGlassLabOpen by remember { mutableStateOf(false) }
@@ -611,7 +611,7 @@ fun SystemSettingsScreen(
                                     Spacer(modifier = Modifier.width(12.dp))
                                     SettingsPillSwitch(
                                         checked = isAutoResumeEnabled,
-                                        activeTrackColor = Color(0xFF30D158),
+                                        activeTrackColor = emeraldAccent,
                                         onCheckedChange = { enabled ->
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             isAutoResumeEnabled = enabled
@@ -1348,7 +1348,7 @@ private fun SettingsNavigationRow(
 @Composable
 internal fun SettingsPillSwitch(
     checked: Boolean,
-    activeTrackColor: Color = if (MaterialTheme.aura.isDark) Color(0xFF22C55E) else Color(0xFF17A34A),
+    activeTrackColor: Color = MaterialTheme.aura.accentEmerald,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {

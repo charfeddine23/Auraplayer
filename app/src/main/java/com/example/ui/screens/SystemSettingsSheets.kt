@@ -178,7 +178,7 @@ internal fun SettingsDetailPageScreen(
     val aura = MaterialTheme.aura
     val glassConfig = LocalLiquidGlassConfig.current
     val context = LocalContext.current
-    val emeraldAccent = if (aura.isDark) Color(0xFF22C55E) else Color(0xFF17A34A)
+    val emeraldAccent = aura.accentEmerald
 
     BackHandler {
         onBack()
@@ -1370,7 +1370,7 @@ private fun SheetSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
-    activeTrackColor: Color = if (MaterialTheme.aura.isDark) Color(0xFF22C55E) else Color(0xFF17A34A),
+    activeTrackColor: Color = MaterialTheme.aura.accentEmerald,
     rowModifier: Modifier = Modifier,
     switchModifier: Modifier = Modifier,
     onCheckedChange: (Boolean) -> Unit
@@ -1701,7 +1701,7 @@ internal fun SettingsVaultPinDialog(
 ) {
     val aura = MaterialTheme.aura
     val glassConfig = LocalLiquidGlassConfig.current
-    val emeraldAccent = if (aura.isDark) Color(0xFF22C55E) else Color(0xFF17A34A)
+    val emeraldAccent = aura.accentEmerald
     if (glassConfig.enabled) {
         Dialog(onDismissRequest = onDismiss) {
             CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
@@ -1876,7 +1876,7 @@ private fun CrossfadeDurationControl(
     onDurationChange: (Int) -> Unit
 ) {
     val aura = MaterialTheme.aura
-    val emeraldAccent = if (aura.isDark) Color(0xFF22C55E) else Color(0xFF17A34A)
+    val emeraldAccent = aura.accentEmerald
     Column(
         modifier = Modifier
             .fillMaxWidth()

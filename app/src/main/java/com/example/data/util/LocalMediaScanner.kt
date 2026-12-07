@@ -17,6 +17,7 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.util.Log
 import android.util.LruCache
 import android.util.Size
 import androidx.core.content.ContextCompat
@@ -30,6 +31,7 @@ import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -41,8 +43,23 @@ import kotlinx.coroutines.withContext
 
 object LocalMediaScanner {
 
+    private const val TAG = "LocalMediaScanner"
     private const val THUMB_MAX_WIDTH = 1280
     private const val THUMB_MAX_HEIGHT = 720
+    private const val VIDEO_SCAN_CACHE_TTL_MS = 12_000L
+
+    private val videoScanLock = Any()
+    @Volatile
+    private var cachedVideoList: List<LocalDeviceVideo>? = null
+    @Volatile
+    private var cachedVideoListTimestampMs: Long = 0L
+
+    fun invalidateVideoScanCache() {
+        synchronized(videoScanLock) {
+            cachedVideoList = null
+            cachedVideoListTimestampMs = 0L
+        }
+    }
     private const val THUMB_MIN_ACCEPTABLE_OS_LONG_SIDE = 960
     private const val DISK_CACHE_DIR = "video_thumbs_hd_720"
     private const val LEGACY_HD_DISK_CACHE_DIR = "video_thumbs_hd"
@@ -584,12 +601,16 @@ object LocalMediaScanner {
                 if (artBytes != null && artBytes.isNotEmpty()) {
                     BitmapFactory.decodeByteArray(artBytes, 0, artBytes.size)
                 } else null
-            } catch (_: Throwable) {
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Log.w(TAG, "Failed extracting embedded album art", e)
                 null
             } finally {
                 try {
                     retriever.release()
-                } catch (_: Throwable) {}
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed releasing MediaMetadataRetriever", e)
+                }
             }
         }
         if (bmp == null && !albumArtUriStr.isNullOrBlank() && !isHdDownloadedCover) {
@@ -633,7 +654,9 @@ object LocalMediaScanner {
                 uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w(TAG, "Persistable URI permission unavailable for $uri", e)
+        }
 
         var displayName: String? = null
         try {
@@ -643,7 +666,9 @@ object LocalMediaScanner {
                     displayName = cursor.getString(nameIndex)
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed querying audio display name for $uri", e)
+        }
 
         if (displayName.isNullOrBlank()) {
             displayName = uri.lastPathSegment?.substringAfterLast('/') ?: "Audio_${System.currentTimeMillis()}.mp3"
@@ -667,11 +692,14 @@ object LocalMediaScanner {
             retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.let {
                 if (it.isNotBlank()) title = it
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed reading metadata for picked audio $uri", e)
         } finally {
             try {
                 retriever.release()
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed releasing audio retriever", e)
+            }
         }
 
         val durationSeconds = (durationMs / 1000).toInt().coerceAtLeast(1)
@@ -703,7 +731,14 @@ object LocalMediaScanner {
         return effectiveH > effectiveW
     }
 
-    fun scanDeviceVideos(context: Context): List<LocalDeviceVideo> {
+    fun scanDeviceVideos(context: Context, forceRefresh: Boolean = false): List<LocalDeviceVideo> {
+        val now = System.currentTimeMillis()
+        if (!forceRefresh) {
+            val cached = cachedVideoList
+            if (cached != null && now - cachedVideoListTimestampMs in 0 until VIDEO_SCAN_CACHE_TTL_MS) {
+                return cached
+            }
+        }
         val videos = mutableListOf<LocalDeviceVideo>()
         val projectionList = mutableListOf(
             MediaStore.Video.Media._ID,
@@ -763,7 +798,8 @@ object LocalMediaScanner {
                             MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
                             id
                         )
-                    } catch (_: Throwable) {
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Failed resolving content URI for video id=$id", e)
                         null
                     }
 
@@ -794,8 +830,12 @@ object LocalMediaScanner {
                     )
                 }
             }
-        } catch (_: Throwable) {
-            // Guard against any security or cursor errors
+        } catch (e: Exception) {
+            Log.w(TAG, "MediaStore video scan error", e)
+        }
+        synchronized(videoScanLock) {
+            cachedVideoList = videos.toList()
+            cachedVideoListTimestampMs = System.currentTimeMillis()
         }
         return videos
     }
@@ -899,7 +939,9 @@ object LocalMediaScanner {
                     }
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed querying picked video metadata for $uri", e)
+        }
         if (resolvedTimestampMs <= 0L) {
             resolvedTimestampMs = System.currentTimeMillis()
         }
@@ -919,11 +961,14 @@ object LocalMediaScanner {
             width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
             height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
             rotationDegrees = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed extracting metadata for picked video $uri", e)
         } finally {
             try {
                 retriever.release()
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed releasing video retriever", e)
+            }
         }
 
         val folderName = when {
@@ -1081,6 +1126,7 @@ object LocalMediaScanner {
         newDisplayName: String,
         allowSystemPrompt: Boolean = true
     ): MediaFileOpResult {
+        invalidateVideoScanCache()
         val rawUri = video.uriString ?: return MediaFileOpResult.Error(
             "Video file URI is unavailable.",
             "مسار الفيديو غير متوفر."
@@ -1174,6 +1220,7 @@ object LocalMediaScanner {
         video: LocalDeviceVideo,
         allowSystemPrompt: Boolean = true
     ): MediaFileOpResult {
+        invalidateVideoScanCache()
         val rawUri = video.uriString ?: return MediaFileOpResult.Error(
             "Video file URI is unavailable.",
             "مسار الفيديو غير متوفر."
@@ -1248,6 +1295,7 @@ object LocalMediaScanner {
         targetRelativePath: String? = null,
         allowSystemPrompt: Boolean = true
     ): MediaFileOpResult {
+        invalidateVideoScanCache()
         val rawUri = video.uriString ?: return MediaFileOpResult.Error(
             "Video file URI is unavailable.",
             "مسار الفيديو غير متوفر."
@@ -1470,6 +1518,7 @@ object LocalMediaScanner {
         newFolderName: String,
         allowSystemPrompt: Boolean = true
     ): MediaFileOpResult {
+        invalidateVideoScanCache()
         val cleanFolder = newFolderName.trim().replace(Regex("[\\\\/:*?\"<>|]"), "")
         if (cleanFolder.isBlank()) {
             return MediaFileOpResult.Error("Folder name cannot be empty.", "اسم المجلد غير صالح.")
@@ -1576,6 +1625,7 @@ object LocalMediaScanner {
         videos: List<LocalDeviceVideo>,
         allowSystemPrompt: Boolean = true
     ): MediaFileOpResult {
+        invalidateVideoScanCache()
         if (videos.isEmpty()) {
             return MediaFileOpResult.Error("Folder is already empty.", "المجلد فارغ بالفعل.")
         }

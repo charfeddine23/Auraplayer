@@ -33,7 +33,28 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
-          cache: 'gradle'
+
+      - name: Ensure Android SDK Licenses & Platform 36.1
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ -z "$SDK_ROOT" ]; then
+            SDK_ROOT="/usr/local/lib/android/sdk"
+          fi
+          mkdir -p "$SDK_ROOT/licenses"
+          printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee" >> "$SDK_ROOT/licenses/android-sdk-license"
+          printf "\nd56f5187479451eabf01fb78af6dfcb131a6481e" >> "$SDK_ROOT/licenses/android-sdk-license"
+          printf "\n84831b9409646a918e30573bab4c9c91346d8abd" >> "$SDK_ROOT/licenses/android-sdk-preview-license"
+
+          SDKMANAGER=""
+          for candidate in "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager "$SDK_ROOT"/tools/bin/sdkmanager; do
+            if [ -x "$candidate" ]; then
+              SDKMANAGER="$candidate"
+            fi
+          done
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36.1" "build-tools;36.0.0" || true
+          fi
 
       - name: Configure Keystore for Consistent Release Signing
         env:
@@ -42,22 +63,43 @@ jobs:
           KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
           KEYSTORE_FILE="${{ github.workspace }}/my-upload-key.jks"
+          DEBUG_KEYSTORE_FILE="${{ github.workspace }}/debug.keystore"
           BASE64_OUT_FILE="${{ runner.temp }}/my-upload-key.jks.base64.txt"
           CLEAN_KEYSTORE_BASE64="$(printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]')"
           EFFECTIVE_STORE_PASS="${STORE_PASS:-android}"
           EFFECTIVE_KEY_PASS="${KEY_PASS:-$EFFECTIVE_STORE_PASS}"
 
+          rm -f "$KEYSTORE_FILE"
+
+          if [ ! -f "$DEBUG_KEYSTORE_FILE" ] && [ -f "${{ github.workspace }}/debug.keystore.base64" ]; then
+            tr -d '[:space:]' < "${{ github.workspace }}/debug.keystore.base64" | base64 --decode > "$DEBUG_KEYSTORE_FILE"
+            echo "RESTORED_DEBUG_KEYSTORE=true" >> "$GITHUB_ENV"
+          fi
+
           if [ -n "$CLEAN_KEYSTORE_BASE64" ]; then
-            echo "Decoding persistent release keystore from GitHub Secret to my-upload-key.jks..."
+            echo "Decoding persistent release keystore from KEYSTORE_BASE64 secret..."
             printf '%s' "$CLEAN_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
             if [ ! -s "$KEYSTORE_FILE" ]; then
               echo "::error::Decoded KEYSTORE_BASE64 is empty. Ensure KEYSTORE_BASE64 contains valid base64 of your .jks keystore."
               exit 1
             fi
             echo "KEYSTORE_GENERATED=false" >> "$GITHUB_ENV"
+          elif [ -f "$DEBUG_KEYSTORE_FILE" ]; then
+            echo "Using deterministic repository signing certificate from debug.keystore so all releases install in-place without uninstalling."
+            keytool -importkeystore -noprompt \
+              -srckeystore "$DEBUG_KEYSTORE_FILE" \
+              -srcstoretype JKS \
+              -srcstorepass android \
+              -srcalias androiddebugkey \
+              -srckeypass android \
+              -destkeystore "$KEYSTORE_FILE" \
+              -deststoretype JKS \
+              -deststorepass "$EFFECTIVE_STORE_PASS" \
+              -destalias upload \
+              -destkeypass "$EFFECTIVE_KEY_PASS"
+            echo "KEYSTORE_GENERATED=false" >> "$GITHUB_ENV"
           else
-            echo "::warning::KEYSTORE_BASE64 secret is empty; generating my-upload-key.jks with alias 'upload'."
-            rm -f "$KEYSTORE_FILE"
+            echo "::warning::No KEYSTORE_BASE64 or debug.keystore found; generating a new keystore."
             keytool -genkeypair -v \
               -keystore "$KEYSTORE_FILE" \
               -storetype JKS \
@@ -70,7 +112,6 @@ jobs:
               -dname "CN=Charfeddine Ka, O=Aura, C=DZ"
             base64 < "$KEYSTORE_FILE" | tr -d '\n' > "$BASE64_OUT_FILE"
             echo "KEYSTORE_GENERATED=true" >> "$GITHUB_ENV"
-            echo "::notice::Generated my-upload-key.jks. Download the 'release-keystore-base64' artifact from this run and save its contents in the KEYSTORE_BASE64 secret for future in-place APK updates."
           fi
 
           if ! keytool -list -keystore "$KEYSTORE_FILE" -storepass "$EFFECTIVE_STORE_PASS" -alias upload >/dev/null 2>&1; then
@@ -78,6 +119,22 @@ jobs:
             exit 1
           fi
 
+          # Verify both STORE_PASSWORD and KEY_PASSWORD can sign with alias 'upload' before running Gradle
+          DUMMY_DIR="${{ runner.temp }}/sign-check"
+          rm -rf "$DUMMY_DIR"
+          mkdir -p "$DUMMY_DIR"
+          printf "verify\n" > "$DUMMY_DIR/check.txt"
+          jar cf "$DUMMY_DIR/check.jar" -C "$DUMMY_DIR" check.txt
+          if ! jarsigner -keystore "$KEYSTORE_FILE" -storepass "$EFFECTIVE_STORE_PASS" -keypass "$EFFECTIVE_KEY_PASS" "$DUMMY_DIR/check.jar" upload >/dev/null 2>&1; then
+            rm -rf "$DUMMY_DIR"
+            echo "::error::Private key verification failed for alias 'upload'. Ensure KEY_PASSWORD and STORE_PASSWORD match your keystore."
+            exit 1
+          fi
+          rm -rf "$DUMMY_DIR"
+
+          CERT_SHA256=$(keytool -list -v -keystore "$KEYSTORE_FILE" -storepass "$EFFECTIVE_STORE_PASS" -alias upload | awk -F'SHA256: ' '/SHA256:/{print $2; exit}')
+          echo "Active signing certificate SHA-256: ${CERT_SHA256:-unknown}"
+          echo "CERT_SHA256=${CERT_SHA256:-unknown}" >> "$GITHUB_ENV"
           echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
           echo "STORE_PASSWORD=$EFFECTIVE_STORE_PASS" >> "$GITHUB_ENV"
           echo "KEY_PASSWORD=$EFFECTIVE_KEY_PASS" >> "$GITHUB_ENV"
@@ -92,16 +149,15 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          LATEST_TAG=$(gh release list --limit 1 --json tagName --jq '.[0].tagName // ""' 2>/dev/null || echo "")
-          LATEST_BODY=""
-          if [ -n "$LATEST_TAG" ]; then
-            LATEST_BODY=$(gh release view "$LATEST_TAG" --json body --jq '.body // ""' 2>/dev/null || echo "")
-          fi
-          export LATEST_TAG LATEST_BODY
+          RELEASES_JSON=$(gh release list --limit 100 --json tagName,name 2>/dev/null || echo "[]")
+          GIT_TAGS=$(git tag -l 'v*' 2>/dev/null || echo "")
+          export RELEASES_JSON GIT_TAGS
 
           python3 - << 'PYEOF'
+          import json
           import os
           import re
+          import subprocess
           import xml.etree.ElementTree as ET
 
           gradle_path = "app/build.gradle.kts"
@@ -115,26 +171,58 @@ jobs:
           gradle_name = name_match.group(1).strip() if name_match else "1.0.0"
 
           def parse_semver(ver: str):
-              clean = ver.lstrip("vV").split("-")[0]
+              clean = ver.strip().lstrip("vV").split("-")[0]
               nums = [int(x) for x in re.findall(r'\d+', clean)]
+              if not nums:
+                  return (1, 0, 0)
               while len(nums) < 3:
                   nums.append(0)
               return (max(1, nums[0]), nums[1], nums[2])
 
-          latest_tag = os.environ.get("LATEST_TAG", "").strip()
-          latest_body = os.environ.get("LATEST_BODY", "")
+          best_remote_tuple = (1, 0, 0)
+          highest_release_tag = ""
+
+          try:
+              releases = json.loads(os.environ.get("RELEASES_JSON", "[]") or "[]")
+          except Exception:
+              releases = []
+
+          for rel in releases:
+              tag = (rel.get("tagName") or "").strip()
+              rel_name = (rel.get("name") or "").strip()
+              for cand in (tag, rel_name):
+                  if re.search(r'\d+\.\d+', cand):
+                      t = parse_semver(cand)
+                      if t > best_remote_tuple:
+                          best_remote_tuple = t
+                          highest_release_tag = tag or highest_release_tag
+              if tag and not highest_release_tag:
+                  highest_release_tag = tag
+
+          for tag in (os.environ.get("GIT_TAGS", "") or "").splitlines():
+              tag = tag.strip()
+              if re.search(r'\d+\.\d+', tag):
+                  t = parse_semver(tag)
+                  if t > best_remote_tuple:
+                      best_remote_tuple = t
 
           remote_code = 0
-          remote_tuple = (1, 0, 0)
-          if latest_tag:
-              remote_tuple = parse_semver(latest_tag)
-              m_code = re.search(r'Version Code:\*\*\s*`?(\d+)`?', latest_body)
-              if m_code:
-                  remote_code = int(m_code.group(1))
+          if highest_release_tag:
+              try:
+                  latest_body = subprocess.check_output(
+                      ["gh", "release", "view", highest_release_tag, "--json", "body", "--jq", ".body // \"\""],
+                      text=True,
+                      stderr=subprocess.DEVNULL,
+                  )
+                  m_code = re.search(r'Version\s*Code(?:\*\*)?:\s*(?:\*\*)?\s*`?(\d+)`?', latest_body, re.IGNORECASE)
+                  if m_code:
+                      remote_code = int(m_code.group(1))
+              except Exception:
+                  pass
 
           gradle_tuple = parse_semver(gradle_name)
-          base_tuple = max(gradle_tuple, remote_tuple)
-          new_code = max(gradle_code, remote_code) + 1
+          base_tuple = max(gradle_tuple, best_remote_tuple)
+          new_code = max(gradle_code, remote_code, 1) + 1
           new_name = f"{base_tuple[0]}.{base_tuple[1]}.{base_tuple[2] + 1}"
 
           updated_gradle = re.sub(
@@ -186,7 +274,14 @@ jobs:
           KEYSTORE_PATH: ${{ env.KEYSTORE_PATH }}
           STORE_PASSWORD: ${{ env.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ env.KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --stacktrace
+          GRADLE_OPTS: "-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+        run: |
+          ./gradlew assembleRelease \
+            --no-daemon \
+            --no-configuration-cache \
+            --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            -Dorg.gradle.workers.max=2
 
       - name: Upload Generated Keystore Base64 (One-Time Setup)
         if: env.KEYSTORE_GENERATED == 'true'
@@ -202,6 +297,9 @@ jobs:
           rm -f "${{ github.workspace }}/my-upload-key.jks" \
                 "${{ runner.temp }}/release-upload-key.jks" \
                 "${{ runner.temp }}/my-upload-key.jks.base64.txt"
+          if [ "${{ env.RESTORED_DEBUG_KEYSTORE }}" = "true" ]; then
+            rm -f "${{ github.workspace }}/debug.keystore"
+          fi
 
       - name: Verify Signature & Rename APK
         run: |
@@ -215,12 +313,12 @@ jobs:
           fi
 
           FINAL_APK="$APK_DIR/${{ env.APK_FILENAME }}"
-          cp "$SOURCE_APK" "$FINAL_APK"
+          mv -f "$SOURCE_APK" "$FINAL_APK"
 
           BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -n1 || true)
           if [ -n "$BUILD_TOOLS_DIR" ] && [ -x "$BUILD_TOOLS_DIR/apksigner" ]; then
             echo "Verifying APK signing certificate for in-place upgrade compatibility..."
-            "$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$FINAL_APK"
+            "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$FINAL_APK"
           fi
           if [ -n "$BUILD_TOOLS_DIR" ] && [ -x "$BUILD_TOOLS_DIR/aapt2" ]; then
             "$BUILD_TOOLS_DIR/aapt2" dump badging "$FINAL_APK" | head -n 5
@@ -252,6 +350,7 @@ jobs:
           draft: false
           prerelease: false
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: ${{ env.FINAL_APK_PATH }}
           body: |
             ## Aura Pulse — ${{ env.RELEASE_TAG }} (Build ${{ env.VERSION_CODE }})
@@ -261,31 +360,32 @@ jobs:
             - **Application ID:** `com.aistudio.videopulse.vstrm`
             - **Version Name:** `${{ env.VERSION_NAME }}`
             - **Version Code:** `${{ env.VERSION_CODE }}`
+            - **Signing SHA-256:** `${{ env.CERT_SHA256 }}`
             - **Git Commit:** `${{ github.sha }}`
             - **Branch:** `${{ github.ref_name }}`
 
             ### Direct Update Compatibility
-            - Signed with the persistent release keystore (`upload` alias) and strictly incremented `versionCode`.
-            - Installs directly over any previous version without uninstalling or losing app data.
+            - Signed consistently and strictly incremented `versionCode` for seamless in-place updates over any previous installation without uninstalling.
 
       - name: Delete Old Releases & Stale Tags (Keep Only Latest)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release list --limit 100 --json tagName --jq '.[].tagName' | while IFS= read -r old_tag; do
+          gh release list --limit 200 --json tagName --jq '.[].tagName' | while IFS= read -r old_tag; do
             if [ -n "$old_tag" ] && [ "$old_tag" != "${{ env.RELEASE_TAG }}" ]; then
               echo "Deleting old release and tag: $old_tag"
               gh release delete "$old_tag" --yes --cleanup-tag || true
             fi
           done
 
-          git fetch --tags --prune
-          git tag -l 'v*' | while IFS= read -r tag; do
-            if [ -n "$tag" ] && [ "$tag" != "${{ env.RELEASE_TAG }}" ]; then
-              echo "Deleting stale tag: $tag"
-              git push origin --delete "$tag" 2>/dev/null || true
-            fi
-          done
+          gh api --paginate "repos/${{ github.repository }}/git/refs/tags" --jq '.[].ref' 2>/dev/null \
+            | while IFS= read -r ref_name; do
+                tag="${ref_name#refs/tags/}"
+                if [ -n "$tag" ] && [[ "$tag" == v* ]] && [ "$tag" != "${{ env.RELEASE_TAG }}" ]; then
+                  echo "Deleting stale tag: $tag"
+                  gh api -X DELETE "repos/${{ github.repository }}/git/refs/tags/${tag}" || true
+                fi
+              done
 
       - name: Clean Up Previous Actions Workflow Runs
         env:

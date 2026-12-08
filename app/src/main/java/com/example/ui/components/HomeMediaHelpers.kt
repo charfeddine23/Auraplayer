@@ -5,7 +5,7 @@ import com.example.data.model.LocalDeviceVideo
 import com.example.data.model.MediaItem
 import com.example.data.model.MediaRepository
 
-fun allCatalogMediaItems(): List<MediaItem> {
+fun allPulseCatalogMediaItems(): List<MediaItem> {
     val combined = listOf(MediaRepository.heroItem) +
         MediaRepository.pulseOriginals +
         MediaRepository.trendingNow +
@@ -14,7 +14,7 @@ fun allCatalogMediaItems(): List<MediaItem> {
     return combined.distinctBy { it.id }
 }
 
-fun LocalDeviceVideo.asHomeMediaItem(): MediaItem {
+fun LocalDeviceVideo.toPulseHomeMediaItem(): MediaItem {
     return MediaItem(
         id = id,
         title = formatCleanTitle(title, true),

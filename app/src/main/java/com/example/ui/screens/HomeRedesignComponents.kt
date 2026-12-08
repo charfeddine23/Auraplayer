@@ -86,7 +86,7 @@ import com.example.data.model.MediaItem
 import com.example.data.preferences.VideoProgressInfo
 import com.example.data.util.LocalMediaScanner
 import com.example.ui.components.CyberAvatarPortraitCanvas
-import com.example.ui.components.allCatalogMediaItems
+import com.example.ui.components.allPulseCatalogMediaItems
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.GlassModalBottomSheet
 import com.example.ui.theme.GlassSurface
@@ -670,7 +670,7 @@ internal fun HomeSearchSheet(
         }
     }
 
-    val catalogVideos = remember { allCatalogMediaItems() }
+    val catalogVideos = remember { allPulseCatalogMediaItems() }
     val trimmed = query.trim().lowercase(Locale.getDefault())
 
     val filteredDeviceVideos = remember(deviceVideos, trimmed) {

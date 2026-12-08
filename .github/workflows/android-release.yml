@@ -28,6 +28,18 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Remove Obsolete Legacy Files
+        run: |
+          git rm -f --ignore-unmatch \
+            app/src/main/java/com/example/ui/components/HomeDiscoveryComponents.kt \
+            app/src/main/java/com/example/ui/components/HomeStreamingComponents.kt \
+            app/src/main/java/com/example/ui/components/HomeModals.kt \
+            app/src/main/java/com/example/ui/components/AccountRankAndRedeemDialog.kt \
+            app/src/main/java/com/example/ui/components/AuraPulseBrandHeader.kt \
+            app/src/main/java/com/example/ui/components/SearchOverlay.kt \
+            app/src/main/java/com/example/ui/components/HomeMimicsEngine.kt \
+            app/src/main/java/com/example/ui/components/FlameParticleComponent.kt
+
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -332,8 +344,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          if ! git diff --quiet app/build.gradle.kts; then
-            git add app/build.gradle.kts
+          git add app/build.gradle.kts
+          if ! git diff --cached --quiet; then
             git commit -m "chore: bump version to ${{ env.RELEASE_TAG }} (build ${{ env.VERSION_CODE }}) [skip ci]"
             if ! git pull --rebase origin "${{ github.ref_name }}"; then
               git rebase --abort || true

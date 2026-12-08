@@ -66,8 +66,8 @@ import com.example.ui.components.MySpaceHistorySheet
 import com.example.ui.components.MySpaceLikedVideosSheet
 import com.example.ui.components.MySpaceOfflineMediaSheet
 import com.example.ui.components.MySpaceWatchlistSheet
-import com.example.ui.components.allCatalogMediaItems
-import com.example.ui.components.asHomeMediaItem
+import com.example.ui.components.allPulseCatalogMediaItems
+import com.example.ui.components.toPulseHomeMediaItem
 import com.example.ui.components.formatCleanTitle
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AuraAtmosphericLayer
@@ -219,18 +219,18 @@ fun MySpaceScreen(
                 localVideos.clear()
                 localVideos.addAll(merged)
                 resolved.firstOrNull()?.let { first ->
-                    onPlayMedia(first.asHomeMediaItem())
+                    onPlayMedia(first.toPulseHomeMediaItem())
                 }
             }
         }
     }
 
-    val allCatalog = remember { allCatalogMediaItems() }
+    val allCatalog = remember { allPulseCatalogMediaItems() }
     val localThumbMap = remember(localVideos.toList()) {
         localVideos.associate { it.id to it.bitmap }
     }
     val savedMediaItems = remember(savedMediaIds, allCatalog, localVideos.toList()) {
-        val localAsMedia = localVideos.map { it.asHomeMediaItem() }
+        val localAsMedia = localVideos.map { it.toPulseHomeMediaItem() }
         val pool = allCatalog + localAsMedia
         pool.filter { it.id in savedMediaIds }.distinctBy { it.id }
     }
@@ -536,7 +536,7 @@ fun MySpaceScreen(
                 likedVideos = likedLocalVideos,
                 isArabic = isArabic,
                 onPlayLocalVideo = { video ->
-                    onPlayMedia(video.asHomeMediaItem())
+                    onPlayMedia(video.toPulseHomeMediaItem())
                 },
                 onUnlikeVideo = { video ->
                     val updated = prefsRepo.setShortLiked(video.id, video.uriString, liked = false)
@@ -581,7 +581,7 @@ fun MySpaceScreen(
                 bookmarkGroups = bookmarkGroups,
                 isArabic = isArabic,
                 onPlayLocalVideo = { video ->
-                    onPlayMedia(video.asHomeMediaItem())
+                    onPlayMedia(video.toPulseHomeMediaItem())
                 },
                 onPickLocalVideo = {
                     pickLocalVideoLauncher.launch(

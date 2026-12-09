@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.LocalAuraPowerSave
 import com.example.ui.theme.aura
 import kotlinx.coroutines.isActive
 import kotlin.math.PI
@@ -156,9 +157,15 @@ fun HomeSnowfallLayer(
     if (visibilityAlpha <= 0.01f) return
 
     val aura = MaterialTheme.aura
+    val powerSave = LocalAuraPowerSave.current
+    val shouldAnimate = isActive &&
+        powerSave.isAppInForeground &&
+        !powerSave.suppressAmbientAnimations &&
+        !powerSave.isUltraBatterySaverActive
+
     val simulation = remember(isForegroundBokeh) {
         SnowFieldSimulation(
-            count = if (isForegroundBokeh) 14 else 78,
+            count = if (isForegroundBokeh) 10 else 44,
             foregroundOnly = isForegroundBokeh,
             seed = if (isForegroundBokeh) 4099 else 1337
         )
@@ -166,7 +173,8 @@ fun HomeSnowfallLayer(
 
     var frameClockSec by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(isActive, isForegroundBokeh) {
+    LaunchedEffect(shouldAnimate, isForegroundBokeh) {
+        if (!shouldAnimate) return@LaunchedEffect
         var lastNanos = 0L
         var elapsed = 0f
         while (coroutineContext.isActive) {

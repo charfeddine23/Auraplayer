@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import com.example.data.local.AmbientBlackBlurMode
 import com.example.ui.theme.LiquidGlassBackdropSurface
+import com.example.ui.theme.LocalAuraPowerSave
 import com.example.ui.theme.LocalLiquidGlassBackdrop
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.LocalMinGlassOpacity
@@ -246,16 +247,24 @@ fun BlackBlurAmbientBackdrop(
         return
     }
 
-    val driftTransition = rememberInfiniteTransition(label = "luxury_blur_drift")
-    val driftPhaseState = driftTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 28_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "drift_phase"
-    )
+    val powerSave = LocalAuraPowerSave.current
+    val shouldAnimateDrift = powerSave.isAppInForeground &&
+        !powerSave.isUltraBatterySaverActive &&
+        !powerSave.suppressAmbientAnimations
+    val driftPhaseState = if (shouldAnimateDrift) {
+        val driftTransition = rememberInfiniteTransition(label = "luxury_blur_drift")
+        driftTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 28_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "drift_phase"
+        )
+    } else {
+        remember { mutableStateOf(0f) }
+    }
 
     val temporalEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
     val temporalColorDuration = when (mode) {

@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.example.data.model.PlayerSeekbarStyle
+import com.example.ui.theme.LocalAuraPowerSave
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -289,10 +290,16 @@ fun PlasmaKatanaSeekbar(
     var dragVelocityBoost by remember { mutableFloatStateOf(0f) }
     val sparkAges = remember { FloatArray(10) { SEEKBAR_PARTICLES_POOL[it].seedA } }
 
-    LaunchedEffect(Unit) {
+    val powerSave = LocalAuraPowerSave.current
+    val shouldTickLoop = powerSave.isAppInForeground &&
+        !isAntiCheatLocked &&
+        (isDragging || (isPlaying && !powerSave.isUltraBatterySaverActive))
+
+    LaunchedEffect(shouldTickLoop) {
+        smoothedRatio = latestRatioProvider().coerceIn(0f, 1f)
+        if (!shouldTickLoop) return@LaunchedEffect
         var lastNs = 0L
-        var lastRatio = latestRatioProvider().coerceIn(0f, 1f)
-        smoothedRatio = lastRatio
+        var lastRatio = smoothedRatio
         while (true) {
             withFrameNanos { frameNs ->
                 if (lastNs != 0L) {
@@ -338,7 +345,7 @@ fun PlasmaKatanaSeekbar(
             onSeekFinish = onSeekFinish
         )
     ) {
-        val ratio = smoothedRatio.coerceIn(0f, 1f)
+        val ratio = (if (shouldTickLoop) smoothedRatio else progressRatioProvider()).coerceIn(0f, 1f)
         val padPx = 10.dp.toPx()
         val trackW = (size.width - padPx * 2f).coerceAtLeast(1f)
         val cy = size.height / 2f
@@ -523,7 +530,14 @@ fun QuantumColliderSeekbar(
     var dragBoost by remember { mutableFloatStateOf(if (isDragging) 1f else if (isPlaying) 0.4f else 0f) }
     val streamProgress = remember { FloatArray(12) { SEEKBAR_PARTICLES_POOL[it].seedA } }
 
-    LaunchedEffect(Unit) {
+    val powerSave = LocalAuraPowerSave.current
+    val shouldTickLoop = powerSave.isAppInForeground &&
+        !isAntiCheatLocked &&
+        (isDragging || (isPlaying && !powerSave.isUltraBatterySaverActive))
+
+    LaunchedEffect(shouldTickLoop) {
+        smoothedRatio = latestRatioProvider().coerceIn(0f, 1f)
+        if (!shouldTickLoop) return@LaunchedEffect
         var lastNs = 0L
         while (true) {
             withFrameNanos { frameNs ->
@@ -562,7 +576,7 @@ fun QuantumColliderSeekbar(
             onSeekFinish = onSeekFinish
         )
     ) {
-        val ratio = smoothedRatio.coerceIn(0f, 1f)
+        val ratio = (if (shouldTickLoop) smoothedRatio else progressRatioProvider()).coerceIn(0f, 1f)
         val padPx = 10.dp.toPx()
         val trackW = (size.width - padPx * 2f).coerceAtLeast(1f)
         val cy = size.height / 2f
@@ -745,7 +759,14 @@ fun DoubleHelixGeneSeekbar(
     var dragBoost by remember { mutableFloatStateOf(if (isDragging) 1f else if (isPlaying) 0.4f else 0f) }
     var smoothedAngVel by remember { mutableFloatStateOf(if (isPlaying) 4.2f else 1.4f) }
 
-    LaunchedEffect(Unit) {
+    val powerSave = LocalAuraPowerSave.current
+    val shouldTickLoop = powerSave.isAppInForeground &&
+        !isAntiCheatLocked &&
+        (isDragging || (isPlaying && !powerSave.isUltraBatterySaverActive))
+
+    LaunchedEffect(shouldTickLoop) {
+        smoothedRatio = latestRatioProvider().coerceIn(0f, 1f)
+        if (!shouldTickLoop) return@LaunchedEffect
         var lastNs = 0L
         while (true) {
             withFrameNanos { frameNs ->
@@ -787,7 +808,7 @@ fun DoubleHelixGeneSeekbar(
             onSeekFinish = onSeekFinish
         )
     ) {
-        val ratio = smoothedRatio.coerceIn(0f, 1f)
+        val ratio = (if (shouldTickLoop) smoothedRatio else progressRatioProvider()).coerceIn(0f, 1f)
         val padPx = 10.dp.toPx()
         val trackW = (size.width - padPx * 2f).coerceAtLeast(1f)
         val cy = size.height / 2f
@@ -965,7 +986,14 @@ fun EventHorizonSeekbar(
     var twinkleClock by remember { mutableFloatStateOf(0f) }
     val starPulls = remember { FloatArray(18) { SEEKBAR_PARTICLES_POOL[it].seedC } }
 
-    LaunchedEffect(Unit) {
+    val powerSave = LocalAuraPowerSave.current
+    val shouldTickLoop = powerSave.isAppInForeground &&
+        !isAntiCheatLocked &&
+        (isDragging || (isPlaying && !powerSave.isUltraBatterySaverActive))
+
+    LaunchedEffect(shouldTickLoop) {
+        smoothedRatio = latestRatioProvider().coerceIn(0f, 1f)
+        if (!shouldTickLoop) return@LaunchedEffect
         var lastNs = 0L
         while (true) {
             withFrameNanos { frameNs ->
@@ -1007,7 +1035,7 @@ fun EventHorizonSeekbar(
             onSeekFinish = onSeekFinish
         )
     ) {
-        val ratio = smoothedRatio.coerceIn(0f, 1f)
+        val ratio = (if (shouldTickLoop) smoothedRatio else progressRatioProvider()).coerceIn(0f, 1f)
         val padPx = 10.dp.toPx()
         val trackW = (size.width - padPx * 2f).coerceAtLeast(1f)
         val cy = size.height / 2f
@@ -1179,7 +1207,14 @@ fun CyberMatrixCodeSeekbar(
     val columnCount = 26
     val colCycles = remember { FloatArray(columnCount) { (it * 0.37f) % 1f } }
 
-    LaunchedEffect(Unit) {
+    val powerSave = LocalAuraPowerSave.current
+    val shouldTickLoop = powerSave.isAppInForeground &&
+        !isAntiCheatLocked &&
+        (isDragging || (isPlaying && !powerSave.isUltraBatterySaverActive))
+
+    LaunchedEffect(shouldTickLoop) {
+        smoothedRatio = latestRatioProvider().coerceIn(0f, 1f)
+        if (!shouldTickLoop) return@LaunchedEffect
         var lastNs = 0L
         while (true) {
             withFrameNanos { frameNs ->
@@ -1221,7 +1256,7 @@ fun CyberMatrixCodeSeekbar(
             onSeekFinish = onSeekFinish
         )
     ) {
-        val ratio = smoothedRatio.coerceIn(0f, 1f)
+        val ratio = (if (shouldTickLoop) smoothedRatio else progressRatioProvider()).coerceIn(0f, 1f)
         val padPx = 10.dp.toPx()
         val trackW = (size.width - padPx * 2f).coerceAtLeast(1f)
         val cy = size.height / 2f

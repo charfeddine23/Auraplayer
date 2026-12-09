@@ -84,6 +84,7 @@ import com.example.data.model.ForgeSlotState
 import com.example.data.model.ForgeUiState
 import com.example.ui.theme.GlassAlertDialog
 import com.example.ui.theme.GlassSurface
+import com.example.ui.theme.LocalAuraPowerSave
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.PulseCyan
 import com.example.ui.theme.aura
@@ -163,34 +164,43 @@ fun ForgeSectionView(
     @Suppress("UNUSED_VARIABLE")
     val unusedCancelHandler = onCancelForge
 
-    val infiniteTransition = rememberInfiniteTransition(label = "forge_ambient")
-    val emberPhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(3600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "forge_ember_phase"
-    )
-    val furnacePulse by infiniteTransition.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "forge_furnace_pulse"
-    )
-    val keyMechanicsPhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(6400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "key_workshops_mechanics_phase"
-    )
+    val powerSave = LocalAuraPowerSave.current
+    val animateForgeAmbient = powerSave.isAppInForeground &&
+        !powerSave.isUltraBatterySaverActive &&
+        !powerSave.suppressAmbientAnimations
+    val (emberPhase, furnacePulse, keyMechanicsPhase) = if (animateForgeAmbient) {
+        val infiniteTransition = rememberInfiniteTransition(label = "forge_ambient")
+        val ember by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(3600, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "forge_ember_phase"
+        )
+        val furnace by infiniteTransition.animateFloat(
+            initialValue = 0.55f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "forge_furnace_pulse"
+        )
+        val keyPhase by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(6400, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "key_workshops_mechanics_phase"
+        )
+        Triple(ember, furnace, keyPhase)
+    } else {
+        Triple(0.25f, 0.75f, 0.15f)
+    }
 
     // Dedicated LABORATORY chamber: Active Labs Summary + The Flame Shield Portal + Key Workshops Portal
     val bottomBarPad = LocalFloatingBottomBarPadding.current
@@ -2442,12 +2452,18 @@ private fun ActiveMetalworkingParticleOverlay(
     sparkScale: Float,
     modifier: Modifier = Modifier
 ) {
+    val powerSave = LocalAuraPowerSave.current
+    val shouldAnimateSparks = showIngotOnAnvil &&
+        powerSave.isAppInForeground &&
+        !powerSave.isUltraBatterySaverActive &&
+        !powerSave.suppressAmbientAnimations
     val engine = remember(emissionOriginY) { MetalworkingEngine(emissionOriginY) }
     var frameTick by remember { mutableLongStateOf(0L) }
 
-    LaunchedEffect(engine) {
+    LaunchedEffect(engine, shouldAnimateSparks) {
+        if (!shouldAnimateSparks) return@LaunchedEffect
         var lastNanos = 0L
-        while (true) {
+        while (shouldAnimateSparks) {
             withFrameNanos { now ->
                 if (lastNanos != 0L) {
                     val dt = (now - lastNanos) / 1_000_000_000f

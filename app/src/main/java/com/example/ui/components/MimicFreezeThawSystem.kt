@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.LocalAuraPowerSave
 import kotlinx.coroutines.isActive
 import kotlin.math.PI
 import kotlin.math.cos
@@ -93,12 +94,19 @@ fun rememberThawScaledLoopPhase(
     tapImpulse: Float = 0f,
     baseCyclesPerSecond: Float = 0.09f
 ): Float {
+    val powerSave = LocalAuraPowerSave.current
     val kineticState by rememberUpdatedState(kineticFactor)
     val activeState by rememberUpdatedState(isPlayerActive)
     val tapState by rememberUpdatedState(tapImpulse)
     var phase by remember { mutableFloatStateOf(0.18f) }
 
-    LaunchedEffect(Unit) {
+    val shouldAnimateLoop = powerSave.isAppInForeground &&
+        !powerSave.suppressAmbientAnimations &&
+        !powerSave.isUltraBatterySaverActive &&
+        (kineticFactor > 0.001f || tapImpulse > 0.001f)
+
+    LaunchedEffect(shouldAnimateLoop) {
+        if (!shouldAnimateLoop) return@LaunchedEffect
         var lastNanos = 0L
         while (isActive) {
             withFrameNanos { now ->

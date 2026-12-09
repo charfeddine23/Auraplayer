@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.LocalAuraPowerSave
 import com.example.ui.theme.aura
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -108,6 +109,12 @@ fun DnaChromosomeCanvas(
     // Smooth continuous ice encasement fading linearly from 1.0 at Day 0 down to 0.0 at Day 60
     val iceFactor = thawState.freezeFactor
 
+    val powerSave = LocalAuraPowerSave.current
+    val shouldAnimateDna = !isFrozen &&
+        powerSave.isAppInForeground &&
+        !powerSave.suppressAmbientAnimations &&
+        !powerSave.isUltraBatterySaverActive
+
     // Target angular velocity (rad/s): 0 when frozen, ramps smoothly along kineticFactor up to 6.4 rad/s at Day 60
     val targetAngularVelocity = 6.4f * thawState.kineticFactor
     val currentVelocity by rememberUpdatedState(targetAngularVelocity)
@@ -115,7 +122,8 @@ fun DnaChromosomeCanvas(
 
     // Continuous smooth rotation accumulator using vsync frame deltas (zero jumps when speed changes)
     var rotationRad by remember { mutableFloatStateOf(0.45f) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(shouldAnimateDna) {
+        if (!shouldAnimateDna) return@LaunchedEffect
         var lastNanos = 0L
         while (isActive) {
             withFrameNanos { frameNanos ->
@@ -173,9 +181,12 @@ fun DnaChromosomeCanvas(
         }
     }
 
-    LaunchedEffect(clampedDays, isCompact) {
+    LaunchedEffect(clampedDays, isCompact, shouldAnimateDna) {
+        if (clampedDays == 0 || !shouldAnimateDna) {
+            if (clampedDays == 0) bioParticles.clear()
+            return@LaunchedEffect
+        }
         bioParticles.clear()
-        if (clampedDays == 0) return@LaunchedEffect
         val maxCount = if (isCompact) 18 else (22 + (progression * 46).toInt())
         val random = Random(System.currentTimeMillis())
         while (isActive) {

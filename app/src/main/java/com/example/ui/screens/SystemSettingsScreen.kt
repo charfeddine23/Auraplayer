@@ -109,6 +109,7 @@ import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.LiquidGlassBackdropSurface
+import com.example.ui.theme.LocalAuraPowerSave
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.PlusJakartaSansFontFamily
@@ -336,7 +337,7 @@ fun SystemSettingsScreen(
                 icon = Icons.Outlined.Speed,
                 titleEn = "Display & Performance",
                 titleAr = "الشاشة والأداء",
-                keywords = "performance display fullscreen eye protection notifications الأداء ملء الشاشة",
+                keywords = "performance display fullscreen eye protection notifications battery power saver ultra الأداء ملء الشاشة توفير الطاقة البطارية بطارية",
                 sheet = ActiveSettingsSheet.PERFORMANCE
             ),
             SettingsListItemSpec(
@@ -407,7 +408,8 @@ fun SystemSettingsScreen(
             )
             .testTag("system_settings_screen")
     ) {
-        if (glassConfig.enabled) {
+        val powerSave = LocalAuraPowerSave.current
+        if (glassConfig.enabled && !powerSave.isUltraBatterySaverActive) {
             AuraAtmosphericLayer()
         }
         val settingsDir = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1

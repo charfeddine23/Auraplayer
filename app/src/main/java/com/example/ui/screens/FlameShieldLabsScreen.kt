@@ -84,6 +84,7 @@ import com.example.data.model.FlameShieldCraftOption
 import com.example.data.model.FlameShieldForgeSlotState
 import com.example.data.model.ForgeUiState
 import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.LocalAuraPowerSave
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.aura
@@ -126,25 +127,34 @@ fun FlameShieldLabsScreen(
     val activeLabsCount = forgeState.flameShieldSlots.count { it.isActive && !it.isReadyToClaim(nowEpochMs) }
     val readyLabsCount = forgeState.flameShieldSlots.count { it.isReadyToClaim(nowEpochMs) }
 
-    val ambientTransition = rememberInfiniteTransition(label = "flame_labs_ambient")
-    val ambientPulse by ambientTransition.animateFloat(
-        initialValue = 0.65f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "flame_labs_pulse"
-    )
-    val ambientWave by ambientTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(4200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "flame_labs_wave"
-    )
+    val powerSave = LocalAuraPowerSave.current
+    val animateAmbient = powerSave.isAppInForeground &&
+        !powerSave.isUltraBatterySaverActive &&
+        !powerSave.suppressAmbientAnimations
+    val (ambientPulse, ambientWave) = if (animateAmbient) {
+        val ambientTransition = rememberInfiniteTransition(label = "flame_labs_ambient")
+        val pulse by ambientTransition.animateFloat(
+            initialValue = 0.65f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(2200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "flame_labs_pulse"
+        )
+        val wave by ambientTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(4200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "flame_labs_wave"
+        )
+        pulse to wave
+    } else {
+        0.82f to 0.25f
+    }
 
     BackHandler {
         onBack()
@@ -1380,12 +1390,18 @@ private fun LuxuryFlameShieldCrucibleStage(
     ambientWave: Float,
     modifier: Modifier = Modifier
 ) {
+    val powerSave = LocalAuraPowerSave.current
+    val shouldAnimateCrucible = (isForging || isReady) &&
+        powerSave.isAppInForeground &&
+        !powerSave.isUltraBatterySaverActive &&
+        !powerSave.suppressAmbientAnimations
     val engine = remember { FlameCrucibleVfxEngine() }
     var frameTick by remember { mutableLongStateOf(0L) }
 
-    LaunchedEffect(engine, isForging, isReady) {
+    LaunchedEffect(engine, shouldAnimateCrucible, isForging, isReady) {
+        if (!shouldAnimateCrucible) return@LaunchedEffect
         var lastNanos = 0L
-        while (true) {
+        while (shouldAnimateCrucible) {
             withFrameNanos { now ->
                 if (lastNanos != 0L) {
                     val dt = (now - lastNanos) / 1_000_000_000f

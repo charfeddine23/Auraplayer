@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.example.data.model.HomeMimicItem
+import com.example.ui.theme.LocalAuraPowerSave
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
@@ -226,7 +227,14 @@ fun QuantumReactorCanvas(
     var pulseClock by remember { mutableFloatStateOf(0f) }
     var smoothedActivity by remember { mutableFloatStateOf(if (isPlayerActive) 1.0f else if (streakDays > 0) 0.50f else 0.34f) }
 
-    LaunchedEffect(Unit) {
+    val powerSave = LocalAuraPowerSave.current
+    val shouldAnimate = powerSave.isAppInForeground &&
+        !powerSave.suppressAmbientAnimations &&
+        !powerSave.isUltraBatterySaverActive &&
+        (thawState.kineticFactor > 0.001f || tapImpulse > 0.001f)
+
+    LaunchedEffect(shouldAnimate) {
+        if (!shouldAnimate) return@LaunchedEffect
         var lastNanos = 0L
         while (true) {
             withFrameNanos { now ->
@@ -421,7 +429,14 @@ fun AcousticSingularityCanvas(
     var wavePhase by remember { mutableFloatStateOf(0f) }
     var reactiveBoost by remember { mutableFloatStateOf(if (isPlayerActive) 1.0f else 0.38f) }
 
-    LaunchedEffect(Unit) {
+    val powerSave = LocalAuraPowerSave.current
+    val shouldAnimate = powerSave.isAppInForeground &&
+        !powerSave.suppressAmbientAnimations &&
+        !powerSave.isUltraBatterySaverActive &&
+        (thawState.kineticFactor > 0.001f || tapImpulse > 0.001f)
+
+    LaunchedEffect(shouldAnimate) {
+        if (!shouldAnimate) return@LaunchedEffect
         var lastNanos = 0L
         while (true) {
             withFrameNanos { now ->
@@ -603,7 +618,14 @@ fun HolographicCyberVinylCanvas(
     var spinDegrees by remember { mutableFloatStateOf(0f) }
     var floatPhase by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(Unit) {
+    val powerSave = LocalAuraPowerSave.current
+    val shouldAnimate = powerSave.isAppInForeground &&
+        !powerSave.suppressAmbientAnimations &&
+        !powerSave.isUltraBatterySaverActive &&
+        (thawState.kineticFactor > 0.001f || tapImpulse > 0.001f)
+
+    LaunchedEffect(shouldAnimate) {
+        if (!shouldAnimate) return@LaunchedEffect
         var lastNanos = 0L
         var currentSpeed = 26f * kineticState
         while (true) {
@@ -781,7 +803,14 @@ fun LiquidTimeCrystalHourglassCanvas(
     var lowerRipplePhase by remember { mutableFloatStateOf(0f) }
     var smoothedFlowBoost by remember { mutableFloatStateOf(if (isPlayerActive) 1f else 0.4f) }
 
-    LaunchedEffect(Unit) {
+    val powerSave = LocalAuraPowerSave.current
+    val shouldAnimate = powerSave.isAppInForeground &&
+        !powerSave.suppressAmbientAnimations &&
+        !powerSave.isUltraBatterySaverActive &&
+        (thawState.kineticFactor > 0.001f || tapImpulse > 0.001f)
+
+    LaunchedEffect(shouldAnimate) {
+        if (!shouldAnimate) return@LaunchedEffect
         var lastNanos = 0L
         while (true) {
             withFrameNanos { now ->
@@ -1018,7 +1047,14 @@ fun CyberneticNeuralWebCanvas(
     var driftPhaseY by remember { mutableFloatStateOf(0f) }
     var smoothedSpeedBoost by remember { mutableFloatStateOf(if (isPlayerActive) 1.40f else 1.0f) }
 
-    LaunchedEffect(Unit) {
+    val powerSave = LocalAuraPowerSave.current
+    val shouldAnimate = powerSave.isAppInForeground &&
+        !powerSave.suppressAmbientAnimations &&
+        !powerSave.isUltraBatterySaverActive &&
+        (thawState.kineticFactor > 0.001f || tapImpulse > 0.001f)
+
+    LaunchedEffect(shouldAnimate) {
+        if (!shouldAnimate) return@LaunchedEffect
         var lastNanos = 0L
         while (true) {
             withFrameNanos { now ->

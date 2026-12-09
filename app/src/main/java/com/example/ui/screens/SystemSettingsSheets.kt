@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.DarkMode
@@ -918,15 +919,33 @@ internal fun SettingsDetailPageScreen(
                 ActiveSettingsSheet.PERFORMANCE -> {
                     var smartNotif by remember { mutableStateOf(streakViewModel.isSmartNotificationsEnabled()) }
                     var wifiDirect by remember { mutableStateOf(streakViewModel.isWifiDirectSharingEnabled()) }
+                    val autoUltraBatterySaver by streakViewModel.autoUltraBatterySaver.collectAsState()
 
                     SheetHeader(
                         icon = Icons.Outlined.Fullscreen,
                         title = if (isArabic) "الشاشة والأداء" else "Display & performance",
-                        subtitle = if (isArabic) "ملء الشاشة وحماية العين والمشاركة المحلية" else "Full screen, eye comfort & local sharing"
+                        subtitle = if (isArabic) "ملء الشاشة، توفير البطارية، وحماية العين" else "Full screen, battery saver & eye comfort"
                     )
 
                     SettingsSectionCard(cardBg = cardBg, dividerColor = dividerColor) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            SheetSwitchRow(
+                                icon = Icons.Outlined.BatterySaver,
+                                title = if (isArabic) "توفير البطارية التلقائي الفائق" else "Auto Ultra Battery Saver",
+                                subtitle = if (isArabic) {
+                                    "تفعيل تلقائي أثناء مشاهدة الفيديو، مشغل الموسيقى الكامل، أو عند قفل الشاشة"
+                                } else {
+                                    "Auto-enable during video, full music player, or when screen locks"
+                                },
+                                checked = autoUltraBatterySaver,
+                                rowModifier = Modifier.testTag("auto_ultra_battery_saver_row"),
+                                switchModifier = Modifier.testTag("auto_ultra_battery_saver_switch"),
+                                onCheckedChange = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    streakViewModel.setAutoUltraBatterySaverEnabled(it)
+                                }
+                            )
+                            HorizontalDivider(thickness = 0.6.dp, color = dividerColor)
                             SheetSwitchRow(
                                 icon = Icons.Outlined.Fullscreen,
                                 title = if (isArabic) "وضع ملء الشاشة (Full Screen)" else "Full screen mode",

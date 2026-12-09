@@ -146,7 +146,7 @@ class MusicPlaybackService : MediaSessionService() {
         fadeOutPlayer?.let { return it }
         return ExoPlayer.Builder(this)
             .setAudioAttributes(mediaAudioAttributes, /* handleAudioFocus = */ false)
-            .setWakeMode(C.WAKE_MODE_LOCAL)
+            .setWakeMode(C.WAKE_MODE_NONE)
             .build().apply {
                 volume = 0f
                 playWhenReady = false
@@ -169,17 +169,21 @@ class MusicPlaybackService : MediaSessionService() {
     }
 
     private fun startCrossfadeMonitor() {
+        if (!pendingCrossfadeEnabled || pendingCrossfadeSeconds <= 0) {
+            preloadedFadeKey = null
+            stopCrossfadeMonitor()
+            return
+        }
         if (monitorJob?.isActive == true) return
         monitorJob = serviceScope.launch {
             while (isActive) {
                 val p = primaryPlayer ?: break
                 if (!pendingCrossfadeEnabled || pendingCrossfadeSeconds <= 0) {
                     preloadedFadeKey = null
-                    delay(350L)
-                    continue
+                    break
                 }
                 if (isCrossfading || !p.isPlaying || p.playbackState != Player.STATE_READY) {
-                    delay(180L)
+                    delay(400L)
                     continue
                 }
 
@@ -194,13 +198,13 @@ class MusicPlaybackService : MediaSessionService() {
                     p.mediaItemCount <= 1 ||
                     ListenPlaybackManager.isSleepTimerStoppingSoon()
                 ) {
-                    delay(250L)
+                    delay(750L)
                     continue
                 }
 
                 val currentItem = p.currentMediaItem
                 if (currentItem == null) {
-                    delay(200L)
+                    delay(500L)
                     continue
                 }
 
@@ -229,7 +233,11 @@ class MusicPlaybackService : MediaSessionService() {
                     )
                 }
 
-                delay(if (remaining in 0L..(fadeMs + 3500L)) 100L else 250L)
+                val sleepMs = when {
+                    remaining <= fadeMs + 3500L -> 100L
+                    else -> (remaining - fadeMs - 3000L).coerceIn(250L, 1500L)
+                }
+                delay(sleepMs)
             }
         }
     }
@@ -331,6 +339,7 @@ class MusicPlaybackService : MediaSessionService() {
 
     private fun onCrossfadeConfigChanged(enabled: Boolean) {
         if (!enabled) {
+            stopCrossfadeMonitor()
             cancelActiveCrossfade(restorePrimaryVolume = true)
             releaseFadeOutPlayer()
         } else if (primaryPlayer?.isPlaying == true) {

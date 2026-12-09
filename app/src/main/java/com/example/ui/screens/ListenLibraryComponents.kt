@@ -98,6 +98,7 @@ import com.example.data.preferences.UserAudioPlaylist
 import com.example.data.util.LocalMediaScanner
 import com.example.ui.theme.LiquidGlassBackdropSurface
 import com.example.ui.theme.LiquidGlassConfig
+import com.example.ui.theme.LocalAuraPowerSave
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.aura
 import com.example.ui.theme.liquidGlassSurface
@@ -986,25 +987,35 @@ internal fun FloatingMiniPlayerCircleButton(
         }
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "mini_player_disc")
-    val discRotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 12000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "disc_rotation"
-    )
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.07f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "disc_pulse"
-    )
+    val powerSave = LocalAuraPowerSave.current
+    val shouldAnimateDisc = isPlaying &&
+        powerSave.isAppInForeground &&
+        !powerSave.suppressAmbientAnimations &&
+        !powerSave.isUltraBatterySaverActive
+    val (discRotation, pulseScale) = if (shouldAnimateDisc) {
+        val infiniteTransition = rememberInfiniteTransition(label = "mini_player_disc")
+        val rot by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 12000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "disc_rotation"
+        )
+        val pulse by infiniteTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.07f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "disc_pulse"
+        )
+        rot to pulse
+    } else {
+        0f to 1f
+    }
     val actionLabel = if (isArabic) {
         "فتح مشغل الموسيقى الرئيسي: ${track.title}"
     } else {

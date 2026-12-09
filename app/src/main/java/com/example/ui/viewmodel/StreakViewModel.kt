@@ -526,6 +526,7 @@ class StreakViewModel(
             _xpState.value = repository.loadRoadmapXpState()
             _userName.value = repository.getUserName()
             _isFullScreenMode.value = repository.isFullScreenModeEnabled()
+            _autoUltraBatterySaver.value = repository.isAutoUltraBatterySaverEnabled()
             _liquidGlassConfig.value = repository.loadLiquidGlassConfig()
         }
         return ok
@@ -619,6 +620,14 @@ class StreakViewModel(
     fun setFullScreenModeEnabled(enabled: Boolean) {
         repository.setFullScreenModeEnabled(enabled)
         _isFullScreenMode.value = enabled
+    }
+
+    private val _autoUltraBatterySaver = MutableStateFlow(repository.isAutoUltraBatterySaverEnabled())
+    val autoUltraBatterySaver: StateFlow<Boolean> = _autoUltraBatterySaver.asStateFlow()
+
+    fun setAutoUltraBatterySaverEnabled(enabled: Boolean) {
+        repository.setAutoUltraBatterySaverEnabled(enabled)
+        _autoUltraBatterySaver.value = enabled
     }
 
     fun getLastStatusBarHeightDp(): Float = repository.getLastStatusBarHeightDp()
@@ -798,6 +807,7 @@ class StreakViewModel(
     }
 
     fun tickThemeTrialTimer(isArabic: Boolean = true) {
+        if (_activeThemeTrial.value == null && !repository.hasActiveTrial()) return
         val reverted = repository.expireTrialIfNeeded()
         if (reverted != null) {
             _activeThemeTrial.value = null

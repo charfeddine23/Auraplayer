@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.data.model.StoreAvatarItem
+import com.example.ui.theme.LocalAuraPowerSave
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -48,17 +49,27 @@ fun CyberAvatarPortraitCanvas(
     isCompact: Boolean = false,
     showAuraFrame: Boolean = true
 ) {
-    val infinite = rememberInfiniteTransition(label = "cyber_avatar_${avatar.id}")
-    // Smooth unbroken continuous loop cycle (integer-multiple harmonic frequencies ensure zero seam snap)
-    val cycle by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 7200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "cyber_avatar_cycle"
-    )
+    val powerSave = LocalAuraPowerSave.current
+    val shouldAnimate = powerSave.isAppInForeground &&
+        !powerSave.suppressAmbientAnimations &&
+        !powerSave.isUltraBatterySaverActive
+
+    val cycle = if (shouldAnimate) {
+        val infinite = rememberInfiniteTransition(label = "cyber_avatar_${avatar.id}")
+        // Smooth unbroken continuous loop cycle (integer-multiple harmonic frequencies ensure zero seam snap)
+        val animatedCycle by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 7200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "cyber_avatar_cycle"
+        )
+        animatedCycle
+    } else {
+        0.15f
+    }
 
     val clipCirclePath = remember { Path() }
     val workPathA = remember { Path() }

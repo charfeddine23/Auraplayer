@@ -170,6 +170,7 @@ class StreakPreferencesRepository private constructor(context: Context) {
         private const val KEY_PIP_MODE = "key_pip_mode"
         private const val KEY_EYE_PROTECTION = "key_eye_protection"
         private const val KEY_FULL_SCREEN_MODE = "key_full_screen_mode"
+        private const val KEY_AUTO_ULTRA_BATTERY_SAVER = "key_auto_ultra_battery_saver"
         private const val KEY_LAST_STATUS_BAR_HEIGHT_DP = "key_last_status_bar_height_dp"
 
         // The Forge (Shields & Keys Smelting + The Flame Shield)
@@ -514,6 +515,8 @@ class StreakPreferencesRepository private constructor(context: Context) {
             .commit()
         return expiresAt
     }
+
+    fun hasActiveTrial(): Boolean = !prefs.getString(KEY_TRIAL_THEME_ID, null).isNullOrBlank()
 
     fun getActiveTrialInfo(nowMillis: Long = System.currentTimeMillis()): Pair<StoreTheme, Int>? {
         val trialId = prefs.getString(KEY_TRIAL_THEME_ID, null) ?: return null
@@ -1438,6 +1441,11 @@ class StreakPreferencesRepository private constructor(context: Context) {
         prefs.edit().putBoolean(KEY_FULL_SCREEN_MODE, enabled).apply()
     }
 
+    fun isAutoUltraBatterySaverEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_ULTRA_BATTERY_SAVER, true)
+    fun setAutoUltraBatterySaverEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_ULTRA_BATTERY_SAVER, enabled).apply()
+    }
+
     fun getLastStatusBarHeightDp(): Float = prefs.getFloat(KEY_LAST_STATUS_BAR_HEIGHT_DP, 0f)
     fun saveLastStatusBarHeightDp(heightDp: Float) {
         if (heightDp > 0f) {
@@ -1464,6 +1472,7 @@ class StreakPreferencesRepository private constructor(context: Context) {
               "rgbAccent": ${getRgbAccentColor()},
               "oledBlack": ${isOledBlackEnabled()},
               "fullScreenMode": ${isFullScreenModeEnabled()},
+              "autoUltraBatterySaver": ${isAutoUltraBatterySaverEnabled()},
               "autoResume": ${getAutoResumePlayback()},
               "defaultSpeed": ${getDefaultPlaybackSpeed()},
               "listenMinDurationSeconds": ${getListenMinDurationSeconds()},
@@ -1488,6 +1497,7 @@ class StreakPreferencesRepository private constructor(context: Context) {
             val rgb = jsonObject.optLong("rgbAccent", 0xFF00FFCCL)
             val oled = jsonObject.optBoolean("oledBlack", false)
             val fullScreen = jsonObject.optBoolean("fullScreenMode", false)
+            val autoUltraBatterySaver = jsonObject.optBoolean("autoUltraBatterySaver", isAutoUltraBatterySaverEnabled())
             val minDur = jsonObject.optInt("listenMinDurationSeconds", getListenMinDurationSeconds()).coerceAtLeast(0)
             val capsuleMini = jsonObject.optBoolean("listenCapsuleMiniPlayer", isListenCapsuleMiniPlayerEnabled())
             val crossfadeEnabled = jsonObject.optBoolean("listenCrossfadeEnabled", isListenCrossfadeEnabled())
@@ -1506,6 +1516,7 @@ class StreakPreferencesRepository private constructor(context: Context) {
                 .putLong(KEY_RGB_ACCENT, rgb)
                 .putBoolean(KEY_OLED_BLACK, oled)
                 .putBoolean(KEY_FULL_SCREEN_MODE, fullScreen)
+                .putBoolean(KEY_AUTO_ULTRA_BATTERY_SAVER, autoUltraBatterySaver)
                 .putInt(KEY_LISTEN_MIN_DURATION_SECONDS, minDur)
                 .putBoolean(KEY_LISTEN_MINI_PLAYER_CAPSULE, capsuleMini)
                 .putBoolean(KEY_LISTEN_CROSSFADE_ENABLED, crossfadeEnabled)

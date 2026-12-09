@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.LocalAudioTrack
 import com.example.data.util.LocalMediaScanner
 import com.example.ui.theme.AuraPalette
+import com.example.ui.theme.LocalAuraPowerSave
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
@@ -338,25 +339,35 @@ internal fun LuxuryAmbientBackdrop(
     palette: AlbumDynamicPalette,
     isPlaying: Boolean
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "luxury_ambient_mesh")
-    val orbitPhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 18000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "mesh_orbit"
-    )
-    val breathe by infiniteTransition.animateFloat(
-        initialValue = 0.90f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "mesh_breathe"
-    )
+    val powerSave = LocalAuraPowerSave.current
+    val shouldAnimate = isPlaying &&
+        powerSave.isAppInForeground &&
+        !powerSave.isUltraBatterySaverActive &&
+        !powerSave.suppressAmbientAnimations
+    val (orbitPhase, breathe) = if (shouldAnimate) {
+        val infiniteTransition = rememberInfiniteTransition(label = "luxury_ambient_mesh")
+        val orbit by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2f * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 18000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "mesh_orbit"
+        )
+        val breathVal by infiniteTransition.animateFloat(
+            initialValue = 0.90f,
+            targetValue = 1.12f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "mesh_breathe"
+        )
+        orbit to breathVal
+    } else {
+        0.5f to 1.0f
+    }
     val motionEnergy by animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0.45f,
         animationSpec = tween(750),
@@ -435,16 +446,25 @@ internal fun MiniPlayingBars(
     color: Color = Color.White,
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "mini_eq_bars")
-    val phase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "mini_eq_phase"
-    )
+    val powerSave = LocalAuraPowerSave.current
+    val shouldAnimate = isPlaying &&
+        powerSave.isAppInForeground &&
+        !powerSave.isUltraBatterySaverActive &&
+        !powerSave.suppressAmbientAnimations
+    val phase = if (shouldAnimate) {
+        val infiniteTransition = rememberInfiniteTransition(label = "mini_eq_bars")
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2f * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "mini_eq_phase"
+        ).value
+    } else {
+        1.1f
+    }
     val level by animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0.2f,
         animationSpec = tween(320),
@@ -601,16 +621,25 @@ internal fun ListenCoverAmbientBackdrop(
         return
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "listen_light_ambient_mesh")
-    val orbitPhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 18000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "light_mesh_orbit"
-    )
+    val powerSave = LocalAuraPowerSave.current
+    val shouldAnimate = isPlaying &&
+        powerSave.isAppInForeground &&
+        !powerSave.isUltraBatterySaverActive &&
+        !powerSave.suppressAmbientAnimations
+    val orbitPhase = if (shouldAnimate) {
+        val infiniteTransition = rememberInfiniteTransition(label = "listen_light_ambient_mesh")
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2f * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 18000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "light_mesh_orbit"
+        ).value
+    } else {
+        0.5f
+    }
     val motionEnergy by animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0.45f,
         animationSpec = tween(750),

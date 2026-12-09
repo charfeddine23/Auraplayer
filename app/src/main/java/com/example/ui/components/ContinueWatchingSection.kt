@@ -83,6 +83,7 @@ import com.example.data.model.MediaRepository
 import com.example.data.preferences.StreakPreferencesRepository
 import com.example.data.util.EpisodeParser
 import com.example.data.util.LocalMediaScanner
+import com.example.ui.theme.LocalAuraPowerSave
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.PulseCyan
 import com.example.ui.theme.aura
@@ -147,25 +148,34 @@ fun ContinueWatchingSection(
     }
 
     // Breathing pulse for live resume radar dot & button sheen
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse_radar")
-    val radarPulse by infiniteTransition.animateFloat(
-        initialValue = 0.4f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1300, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "radar_pulse"
-    )
-    val buttonGlowAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.75f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1500, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "button_glow"
-    )
+    val powerSave = LocalAuraPowerSave.current
+    val shouldPulseRadar = powerSave.isAppInForeground &&
+        !powerSave.isUltraBatterySaverActive &&
+        !powerSave.suppressAmbientAnimations
+    val (radarPulse, buttonGlowAlpha) = if (shouldPulseRadar) {
+        val infiniteTransition = rememberInfiniteTransition(label = "pulse_radar")
+        val radar by infiniteTransition.animateFloat(
+            initialValue = 0.4f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1300, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "radar_pulse"
+        )
+        val glow by infiniteTransition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 0.75f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "button_glow"
+        )
+        radar to glow
+    } else {
+        0.7f to 0.55f
+    }
 
     // Resolve active media item (excluding any video hidden in Private Vault)
     val visibleLocalVideos = remember(localVideos, vaultedKeys) {

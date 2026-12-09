@@ -239,6 +239,7 @@ import com.example.ui.theme.Charcoal950
 import com.example.ui.theme.GlassAlertDialog
 import com.example.ui.theme.GlassModalBottomSheet
 import com.example.ui.theme.LiquidGlassBackdropSurface
+import com.example.ui.theme.LocalAuraPowerSave
 import com.example.ui.theme.LocalLiquidGlassBackdrop
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.LocalMinGlassOpacity
@@ -1145,9 +1146,13 @@ fun ExoVideoPlayer(
         }
     }
 
+    val powerSave = LocalAuraPowerSave.current
+    val shouldTrackSmoothSeekbar = uiState.isPlaying && !isDraggingSeekbar &&
+        powerSave.isAppInForeground && !powerSave.isUltraBatterySaverActive
+
     // VSync-locked progress tracker for silky-smooth 60-120 FPS Canvas seekbar motion
-    LaunchedEffect(uiState.isPlaying, isDraggingSeekbar) {
-        while (uiState.isPlaying && !isDraggingSeekbar) {
+    LaunchedEffect(shouldTrackSmoothSeekbar, isDraggingSeekbar) {
+        while (shouldTrackSmoothSeekbar) {
             withFrameNanos {
                 val pos = exoPlayer.currentPosition
                 val dur = exoPlayer.duration.coerceAtLeast(0L)
@@ -1169,6 +1174,9 @@ fun ExoVideoPlayer(
             delay(250)
             val pos = exoPlayer.currentPosition
             val dur = exoPlayer.duration.coerceAtLeast(0L)
+            if (!shouldTrackSmoothSeekbar) {
+                smoothPositionMs = pos
+            }
             uiState = uiState.copy(
                 currentPositionMs = pos,
                 durationMs = dur
@@ -1290,27 +1298,31 @@ fun ExoVideoPlayer(
         }
     }
 
-    // Glowing Neon Pulse
-    val infiniteTransition = rememberInfiniteTransition(label = "player_neon_pulse")
-    val neonGlowAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 0.90f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "neon_alpha"
-    )
-
-    val ambientBreathScale by infiniteTransition.animateFloat(
-        initialValue = 1.02f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(3000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "ambient_breath_scale"
-    )
+    // Glowing Neon Pulse (bypassed during Ultra Battery Saver or background)
+    val (neonGlowAlpha, ambientBreathScale) = if (powerSave.isAppInForeground && !powerSave.isUltraBatterySaverActive) {
+        val infiniteTransition = rememberInfiniteTransition(label = "player_neon_pulse")
+        val glow by infiniteTransition.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 0.90f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(2000, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "neon_alpha"
+        )
+        val breath by infiniteTransition.animateFloat(
+            initialValue = 1.02f,
+            targetValue = 1.08f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(3000, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "ambient_breath_scale"
+        )
+        glow to breath
+    } else {
+        0.65f to 1.04f
+    }
 
     val density = LocalDensity.current
     val latestScreenLocked by rememberUpdatedState(uiState.isScreenLocked)
@@ -3349,25 +3361,33 @@ fun ExoVideoPlayer(
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         val currentProgress = toolbarCollapseProgress.value
-                        val infiniteTransition = rememberInfiniteTransition(label = "indicator")
-                        val bounceOffset by infiniteTransition.animateFloat(
-                            initialValue = -5f,
-                            targetValue = 5f,
-                            animationSpec = infiniteRepeatable(
-                                animation = tween(500, easing = FastOutSlowInEasing),
-                                repeatMode = RepeatMode.Reverse
-                            ),
-                            label = "bounce"
-                        )
-                        val glowAnim by infiniteTransition.animateFloat(
-                            initialValue = 0.45f,
-                            targetValue = 1f,
-                            animationSpec = infiniteRepeatable(
-                                animation = tween(500, easing = FastOutSlowInEasing),
-                                repeatMode = RepeatMode.Reverse
-                            ),
-                            label = "glow"
-                        )
+                        val animateIndicator = uiState.areControlsVisible &&
+                            powerSave.isAppInForeground &&
+                            !powerSave.isUltraBatterySaverActive
+                        val (bounceOffset, glowAnim) = if (animateIndicator) {
+                            val infiniteTransition = rememberInfiniteTransition(label = "indicator")
+                            val bounce by infiniteTransition.animateFloat(
+                                initialValue = -5f,
+                                targetValue = 5f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(500, easing = FastOutSlowInEasing),
+                                    repeatMode = RepeatMode.Reverse
+                                ),
+                                label = "bounce"
+                            )
+                            val glow by infiniteTransition.animateFloat(
+                                initialValue = 0.45f,
+                                targetValue = 1f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(500, easing = FastOutSlowInEasing),
+                                    repeatMode = RepeatMode.Reverse
+                                ),
+                                label = "glow"
+                            )
+                            bounce to glow
+                        } else {
+                            0f to 0.72f
+                        }
 
                         @Composable
                         fun ToolbarActionButtons() {
@@ -5201,9 +5221,14 @@ private fun WaveformAudioSeekbar(
         }
     }
 
+    val powerSave = LocalAuraPowerSave.current
+    val shouldTickLoop = powerSave.isAppInForeground &&
+        !isAntiCheatLocked &&
+        (isDragging || (isPlaying && !powerSave.isUltraBatterySaverActive))
+
     var wavePhase by remember { mutableFloatStateOf(0f) }
     var glowClock by remember { mutableFloatStateOf(0f) }
-    var motionWeight by remember { mutableFloatStateOf(if ((isPlaying || isDragging) && !isAntiCheatLocked) 1f else 0f) }
+    var motionWeight by remember { mutableFloatStateOf(if (shouldTickLoop) 1f else 0f) }
     var smoothedRatio by remember { mutableFloatStateOf(progressRatioProvider().coerceIn(0f, 1f)) }
 
     val latestIsPlaying by androidx.compose.runtime.rememberUpdatedState(isPlaying)
@@ -5211,11 +5236,16 @@ private fun WaveformAudioSeekbar(
     val latestLocked by androidx.compose.runtime.rememberUpdatedState(isAntiCheatLocked)
     val latestProgressProvider by androidx.compose.runtime.rememberUpdatedState(progressRatioProvider)
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(shouldTickLoop) {
+        if (!shouldTickLoop) {
+            motionWeight = 0f
+            smoothedRatio = latestProgressProvider().coerceIn(0f, 1f)
+            return@LaunchedEffect
+        }
         var lastNanos = 0L
         val twoPi = (2.0 * PI).toFloat()
         smoothedRatio = latestProgressProvider().coerceIn(0f, 1f)
-        while (true) {
+        while (shouldTickLoop) {
             withFrameNanos { now ->
                 if (lastNanos == 0L) {
                     lastNanos = now
@@ -5304,7 +5334,7 @@ private fun WaveformAudioSeekbar(
                 }
             }
     ) {
-        val progressRatio = smoothedRatio.coerceIn(0f, 1f)
+        val progressRatio = (if (shouldTickLoop) smoothedRatio else progressRatioProvider()).coerceIn(0f, 1f)
         val glowPulse = 0.89f + 0.11f * sin(glowClock)
         val thumbHaloAlpha = if (isAntiCheatLocked) 0.3f else ((0.14f + 0.26f * glowPulse * motionWeight) * glowScale).coerceIn(0.05f, 0.75f)
         val thumbHaloColor = if (isAntiCheatLocked) lockedColor.copy(alpha = 0.3f) else activePrimaryColor.copy(alpha = thumbHaloAlpha)
@@ -5445,11 +5475,16 @@ private fun ShootingStarSeekbar(
     onSeekFinish: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val powerSave = LocalAuraPowerSave.current
+    val shouldTickLoop = powerSave.isAppInForeground &&
+        !isAntiCheatLocked &&
+        (isDragging || (isPlaying && !powerSave.isUltraBatterySaverActive))
+
     var boltPhase by remember { mutableFloatStateOf(0f) }
     var diagPhase by remember { mutableFloatStateOf(0f) }
     var twinkleClock by remember { mutableFloatStateOf(0f) }
     var sparkRotation by remember { mutableFloatStateOf(0f) }
-    var motionWeight by remember { mutableFloatStateOf(if ((isPlaying || isDragging) && !isAntiCheatLocked) 1f else 0f) }
+    var motionWeight by remember { mutableFloatStateOf(if (shouldTickLoop) 1f else 0f) }
     var smoothedRatio by remember { mutableFloatStateOf(progressRatioProvider().coerceIn(0f, 1f)) }
 
     val latestIsPlaying by androidx.compose.runtime.rememberUpdatedState(isPlaying)
@@ -5457,11 +5492,16 @@ private fun ShootingStarSeekbar(
     val latestLocked by androidx.compose.runtime.rememberUpdatedState(isAntiCheatLocked)
     val latestProgressProvider by androidx.compose.runtime.rememberUpdatedState(progressRatioProvider)
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(shouldTickLoop) {
+        if (!shouldTickLoop) {
+            motionWeight = 0f
+            smoothedRatio = latestProgressProvider().coerceIn(0f, 1f)
+            return@LaunchedEffect
+        }
         var lastNanos = 0L
         val twoPi = (2.0 * PI).toFloat()
         smoothedRatio = latestProgressProvider().coerceIn(0f, 1f)
-        while (true) {
+        while (shouldTickLoop) {
             withFrameNanos { now ->
                 if (lastNanos == 0L) {
                     lastNanos = now
@@ -5553,7 +5593,7 @@ private fun ShootingStarSeekbar(
                 }
             }
     ) {
-        val progressRatio = smoothedRatio.coerceIn(0f, 1f)
+        val progressRatio = (if (shouldTickLoop) smoothedRatio else progressRatioProvider()).coerceIn(0f, 1f)
         val twinkleCycle = 0.5f + 0.5f * sin(twinkleClock)
         val padPx = 10.dp.toPx()
         val trackWidth = (size.width - padPx * 2f).coerceAtLeast(1f)
@@ -5801,11 +5841,16 @@ private fun AngrySnakeSeekbar(
     onSeekFinish: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val powerSave = LocalAuraPowerSave.current
+    val shouldTickLoop = powerSave.isAppInForeground &&
+        !isAntiCheatLocked &&
+        (isDragging || (isPlaying && !powerSave.isUltraBatterySaverActive))
+
     // Continuous VSync frame state (never wraps discontinuously!)
     var slitherAngle by remember { mutableFloatStateOf(0f) }
     var tongueAngle by remember { mutableFloatStateOf(0f) }
     var strikeClock by remember { mutableFloatStateOf(0f) }
-    var smoothedMotion by remember { mutableFloatStateOf(if (isPlaying || isDragging) 1f else 0f) }
+    var smoothedMotion by remember { mutableFloatStateOf(if (shouldTickLoop) 1f else 0f) }
     var smoothedRage by remember { mutableFloatStateOf(0f) }
     var dragVelocityBoost by remember { mutableFloatStateOf(0f) }
     var smoothedRatio by remember { mutableFloatStateOf(progressRatioProvider().coerceIn(0f, 1f)) }
@@ -5815,12 +5860,19 @@ private fun AngrySnakeSeekbar(
     val latestLocked by androidx.compose.runtime.rememberUpdatedState(isAntiCheatLocked)
     val latestProgressProvider by androidx.compose.runtime.rememberUpdatedState(progressRatioProvider)
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(shouldTickLoop) {
+        if (!shouldTickLoop) {
+            smoothedMotion = 0f
+            smoothedRage = 0f
+            dragVelocityBoost = 0f
+            smoothedRatio = latestProgressProvider().coerceIn(0f, 1f)
+            return@LaunchedEffect
+        }
         var lastNanos = 0L
         var lastRatio = latestProgressProvider().coerceIn(0f, 1f)
         smoothedRatio = lastRatio
 
-        while (true) {
+        while (shouldTickLoop) {
             withFrameNanos { now ->
                 if (lastNanos == 0L) {
                     lastNanos = now
@@ -5923,7 +5975,7 @@ private fun AngrySnakeSeekbar(
             }
     ) {
         val motion = smoothedMotion.coerceIn(0f, 1f)
-        val progressRatio = smoothedRatio.coerceIn(0f, 1f)
+        val progressRatio = (if (shouldTickLoop) smoothedRatio else progressRatioProvider()).coerceIn(0f, 1f)
         val padPx = 14.dp.toPx()
         val trackWidth = (size.width - padPx * 2f).coerceAtLeast(1f)
         val centerY = size.height / 2f

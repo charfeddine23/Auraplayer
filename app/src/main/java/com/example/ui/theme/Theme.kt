@@ -129,6 +129,16 @@ val LightAuraPalette = AuraPalette(
 
 val LocalAuraPalette = staticCompositionLocalOf { DarkAuraPalette }
 
+@Immutable
+data class AuraPowerSaveState(
+    val autoUltraBatterySaverEnabled: Boolean = true,
+    val isUltraBatterySaverActive: Boolean = false,
+    val isAppInForeground: Boolean = true,
+    val suppressAmbientAnimations: Boolean = false
+)
+
+val LocalAuraPowerSave = staticCompositionLocalOf { AuraPowerSaveState() }
+
 val MaterialTheme.aura: AuraPalette
     @Composable
     get() = LocalAuraPalette.current

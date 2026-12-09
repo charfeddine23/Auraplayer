@@ -156,7 +156,9 @@ import com.example.ui.screens.VaultScreen
 import com.example.ui.screens.WatchScreen
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.AuraPowerSaveState
 import com.example.ui.theme.LiquidGlassBackdropHolder
+import com.example.ui.theme.LocalAuraPowerSave
 import com.example.ui.theme.LocalLiquidGlassBackdrop
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.LocalStableStatusBarTop
@@ -169,8 +171,10 @@ import com.example.ui.theme.liquidGlassSurface
 import com.example.ui.theme.resolvedCornerDp
 import com.example.ui.theme.rememberStableStatusBarTopDp
 import com.example.ui.viewmodel.StreakViewModel
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -488,6 +492,7 @@ fun VideoPulseApp(
 
     val streakState by streakViewModel.uiState.collectAsState()
     val isFullScreenMode by streakViewModel.isFullScreenMode.collectAsState()
+    val autoUltraBatterySaver by streakViewModel.autoUltraBatterySaver.collectAsState()
     val activeThemeTrial by streakViewModel.activeThemeTrial.collectAsState()
     val view = LocalView.current
 
@@ -849,14 +854,27 @@ fun VideoPulseApp(
 
     // Active foreground app usage tracker + 1-minute free store theme trial countdown:
     // Core Rules: Background usage does NOT count. Awards 10 shields per 1 full hour.
+    // Batches SharedPreferences writes every 10 seconds and flushes cleanly when leaving foreground.
     LaunchedEffect(isAppInForeground, isArabic) {
         if (isAppInForeground) {
             streakViewModel.tickThemeTrialTimer(isArabic = isArabic)
-            while (isActive) {
-                delay(1000L)
-                if (isAppInForeground) {
-                    streakViewModel.tickActiveForegroundUsage(1)
+            var pendingSeconds = 0
+            try {
+                while (isActive) {
+                    delay(1000L)
+                    if (!isAppInForeground) break
+                    pendingSeconds++
                     streakViewModel.tickThemeTrialTimer(isArabic = isArabic)
+                    if (pendingSeconds >= 10) {
+                        streakViewModel.tickActiveForegroundUsage(pendingSeconds)
+                        pendingSeconds = 0
+                    }
+                }
+            } finally {
+                if (pendingSeconds > 0) {
+                    withContext(NonCancellable) {
+                        streakViewModel.tickActiveForegroundUsage(pendingSeconds)
+                    }
                 }
             }
         }
@@ -931,11 +949,41 @@ fun VideoPulseApp(
     }
 
     val glassConfig = LocalLiquidGlassConfig.current
+    val isBackgroundOverlayBlockingMainTabs =
+        isFullScreenVideoActive ||
+            isSystemSettingsOpen ||
+            isEditingProfile ||
+            isShieldFarmingOpen ||
+            isStatisticsOpen ||
+            isVaultOpen ||
+            isMimicSanctuaryOpen ||
+            isRoadmapOpen ||
+            isFlameShieldLabsOpen ||
+            isKeyWorkshopsOpen
+    val isUltraBatterySaverActive = autoUltraBatterySaver && (
+        !isAppInForeground ||
+            isFullScreenVideoActive ||
+            isInSystemPipMode ||
+            (currentDestination == NavDestination.LISTEN && isListenFullPlayerOpen)
+        )
+    val rootPowerSaveState = AuraPowerSaveState(
+        autoUltraBatterySaverEnabled = autoUltraBatterySaver,
+        isUltraBatterySaverActive = isUltraBatterySaverActive,
+        isAppInForeground = isAppInForeground,
+        suppressAmbientAnimations = isUltraBatterySaverActive
+    )
+    val tabsPowerSaveState = rootPowerSaveState.copy(
+        suppressAmbientAnimations = isUltraBatterySaverActive || isBackgroundOverlayBlockingMainTabs
+    )
     val rootBackdropLayer = rememberGraphicsLayer()
     var rootBackdropOrigin by remember { mutableStateOf(Offset.Zero) }
-    val captureRootBackdrop = !isInSystemPipMode
+    val captureRootBackdrop = glassConfig.enabled &&
+        !isInSystemPipMode &&
+        !isUltraBatterySaverActive &&
+        !isBackgroundOverlayBlockingMainTabs
 
     CompositionLocalProvider(
+        LocalAuraPowerSave provides rootPowerSaveState,
         LocalStableStatusBarTop provides stableStatusBarTop,
         LocalFloatingBottomBarPadding provides bottomBarHeightDp,
         LocalLiquidGlassBackdrop provides if (captureRootBackdrop) {
@@ -949,7 +997,7 @@ fun VideoPulseApp(
             .fillMaxSize()
             .background(aura.background)
     ) {
-        if (glassConfig.enabled) {
+        if (glassConfig.enabled && !isUltraBatterySaverActive) {
             AuraAtmosphericLayer()
         }
         BoxWithConstraints(
@@ -989,7 +1037,10 @@ fun VideoPulseApp(
                         .weight(1f)
                         .fillMaxHeight()
                 ) {
-            CompositionLocalProvider(LocalLiquidGlassBackdrop provides null) {
+            CompositionLocalProvider(
+                LocalLiquidGlassBackdrop provides null,
+                LocalAuraPowerSave provides tabsPowerSaveState
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

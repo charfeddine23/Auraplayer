@@ -172,6 +172,7 @@ import com.example.media.SyncedLyricLine
 import com.example.media.TrackLyricsResult
 import com.example.media.TrackLyricsUiState
 import com.example.ui.theme.aura
+import com.example.ui.theme.LocalAuraPowerSave
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.glassContainer
 import com.example.ui.theme.stableStatusBarsPadding
@@ -459,17 +460,19 @@ internal fun ListenNowPlayingOverlay(
     )
 
     // 60fps interpolated position for ultra-smooth karaoke highlight & seekbar progress
+    val powerSave = LocalAuraPowerSave.current
+    val shouldInterpolate60Fps = powerSave.isAppInForeground && !powerSave.isUltraBatterySaverActive
     var isScrubbing by remember { mutableStateOf(false) }
     var smoothPositionMs by remember(currentTrack.id) { mutableFloatStateOf(currentPositionMs) }
 
-    LaunchedEffect(currentPositionMs, isScrubbing, isPlaying) {
-        if (!isScrubbing && (kotlin.math.abs(smoothPositionMs - currentPositionMs) > 260f || !isPlaying)) {
+    LaunchedEffect(currentPositionMs, isScrubbing, isPlaying, shouldInterpolate60Fps) {
+        if (!isScrubbing && (!shouldInterpolate60Fps || kotlin.math.abs(smoothPositionMs - currentPositionMs) > 260f || !isPlaying)) {
             smoothPositionMs = currentPositionMs
         }
     }
 
-    LaunchedEffect(isPlaying, currentTrack.id, isScrubbing, currentDurationMs) {
-        if (isPlaying && !isScrubbing) {
+    LaunchedEffect(isPlaying, currentTrack.id, isScrubbing, currentDurationMs, shouldInterpolate60Fps) {
+        if (isPlaying && !isScrubbing && shouldInterpolate60Fps) {
             var lastFrame = withFrameMillis { it }
             while (isActive) {
                 val now = withFrameMillis { it }

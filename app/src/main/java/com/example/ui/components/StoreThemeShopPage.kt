@@ -120,6 +120,7 @@ import com.example.data.model.StoreItemRarity
 import com.example.data.preferences.StreakPreferencesRepository
 import com.example.ui.theme.AuraPalette
 import com.example.ui.theme.GlassSurface
+import com.example.ui.theme.LocalAuraPowerSave
 import com.example.ui.theme.LocalLiquidGlassBackdrop
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.StoreTheme
@@ -248,25 +249,34 @@ fun StoreThemeShopPage(
     }
     val themeRows = remember(displayedThemes) { displayedThemes.chunked(2) }
 
-    val fxTransition = rememberInfiniteTransition(label = "shop_category_live_fx")
-    val animPhase by fxTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(3200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "shop_fx_phase"
-    )
-    val pulsePhase by fxTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "shop_pulse_phase"
-    )
+    val powerSave = LocalAuraPowerSave.current
+    val animateShopFx = powerSave.isAppInForeground &&
+        !powerSave.isUltraBatterySaverActive &&
+        !powerSave.suppressAmbientAnimations
+    val (animPhase, pulsePhase) = if (animateShopFx) {
+        val fxTransition = rememberInfiniteTransition(label = "shop_category_live_fx")
+        val anim by fxTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(3200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "shop_fx_phase"
+        )
+        val pulse by fxTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "shop_pulse_phase"
+        )
+        anim to pulse
+    } else {
+        0.25f to 0.5f
+    }
 
     Column(
         modifier = modifier

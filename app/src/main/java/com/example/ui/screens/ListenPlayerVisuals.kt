@@ -13,12 +13,17 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,25 +32,36 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.example.data.model.LocalAudioTrack
 import com.example.data.util.LocalMediaScanner
 import com.example.ui.theme.AuraPalette
+import com.example.ui.theme.LiquidGlassBackdropSurface
+import com.example.ui.theme.LiquidGlassConfig
 import com.example.ui.theme.LocalAuraPowerSave
+import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.aura
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import android.graphics.Color as AndroidColor
 
@@ -533,8 +549,20 @@ internal fun Modifier.behindCoverLuxuryGlow(
 private fun tuneLightSurfaceAccent(color: Color): Color {
     val hsv = FloatArray(3)
     AndroidColor.colorToHSV(color.toArgb(), hsv)
-    hsv[1] = hsv[1].coerceIn(0.55f, 0.88f)
-    hsv[2] = hsv[2].coerceIn(0.40f, 0.66f)
+    val hue = hsv[0]
+    hsv[1] = hsv[1].coerceIn(0.62f, 0.92f)
+    // Keep yellows/chartreuse/cyans deeper on white/frosted porcelain so text & borders stay legible
+    val maxV = if (hue in 40f..170f) 0.44f else 0.52f
+    hsv[2] = hsv[2].coerceIn(0.28f, maxV)
+    return Color(AndroidColor.HSVToColor(hsv))
+}
+
+private fun tuneDarkSurfaceAccent(color: Color): Color {
+    val hsv = FloatArray(3)
+    AndroidColor.colorToHSV(color.toArgb(), hsv)
+    hsv[1] = hsv[1].coerceIn(0.48f, 0.88f)
+    // Lift ultra-dark navy/crimson hues so text, icons & borders remain luminous on obsidian surfaces
+    hsv[2] = hsv[2].coerceIn(0.74f, 0.96f)
     return Color(AndroidColor.HSVToColor(hsv))
 }
 
@@ -543,61 +571,65 @@ internal fun rememberCoverAdaptedAuraPalette(
     albumPalette: AlbumDynamicPalette
 ): AuraPalette {
     return if (baseAura.isDark) {
-        val deepSurface = lerp(albumPalette.bottomMesh, Color(0xFF0A0D14), 0.42f)
-        val elevatedSurface = lerp(albumPalette.centerMesh, Color(0xFF101622), 0.36f)
-        val tintedCard = lerp(albumPalette.topMesh, Color(0xFF0D131F), 0.44f)
+        val darkPrimary = tuneDarkSurfaceAccent(albumPalette.vibrantPrimary)
+        val darkSecondary = tuneDarkSurfaceAccent(albumPalette.vibrantSecondary)
+        val deepSurface = lerp(Color(0xFF0A0F18), albumPalette.bottomMesh, 0.20f)
+        val elevatedSurface = lerp(Color(0xFF121824), albumPalette.centerMesh, 0.16f)
+        val tintedCard = lerp(Color(0xFF0E141F), albumPalette.topMesh, 0.16f)
+        val ctaBg = Color(0xFFF6F8FC)
         baseAura.copy(
-            background = lerp(albumPalette.bottomMesh, Color(0xFF07090F), 0.28f),
-            backgroundAlt = lerp(albumPalette.bottomMesh, Color.Black, 0.42f),
-            surfaceCard = tintedCard.copy(alpha = 0.74f),
-            surfaceElevated = elevatedSurface.copy(alpha = 0.86f),
-            surfaceSubtle = albumPalette.vibrantPrimary.copy(alpha = 0.16f),
-            surfaceGlass = albumPalette.glowHighlight.copy(alpha = 0.14f),
-            dialogBg = deepSurface.copy(alpha = 0.96f),
-            bottomBarBg = lerp(albumPalette.bottomMesh, Color(0xFF080A10), 0.58f).copy(alpha = 0.94f),
-            iconButtonBg = albumPalette.glowHighlight.copy(alpha = 0.17f),
-            borderSubtle = lerp(albumPalette.glowHighlight, Color.White, 0.22f).copy(alpha = 0.28f),
-            borderMuted = albumPalette.vibrantPrimary.copy(alpha = 0.18f),
-            progressTrack = albumPalette.glowHighlight.copy(alpha = 0.24f),
-            accentCyan = albumPalette.vibrantPrimary,
-            accentCyanSoft = albumPalette.vibrantPrimary.copy(alpha = 0.24f),
-            accentViolet = albumPalette.vibrantSecondary,
-            primaryCtaBg = lerp(Color.White, albumPalette.glowHighlight, 0.20f),
-            primaryCtaContent = lerp(albumPalette.deepShadowTint, Color(0xFF06090F), 0.62f),
-            unselectedChipBg = elevatedSurface.copy(alpha = 0.55f),
-            ambientPrimary = albumPalette.vibrantPrimary,
-            ambientSecondary = albumPalette.vibrantSecondary,
+            background = lerp(albumPalette.bottomMesh, Color(0xFF07090F), 0.30f),
+            backgroundAlt = lerp(albumPalette.bottomMesh, Color.Black, 0.44f),
+            surfaceCard = tintedCard.copy(alpha = 0.80f),
+            surfaceElevated = elevatedSurface.copy(alpha = 0.88f),
+            surfaceSubtle = lerp(Color(0xFF151C2A), darkPrimary, 0.08f).copy(alpha = 0.85f),
+            surfaceGlass = Color(0xFF141B29).copy(alpha = 0.72f),
+            dialogBg = deepSurface.copy(alpha = 0.97f),
+            bottomBarBg = lerp(Color(0xFF090D14), albumPalette.bottomMesh, 0.24f).copy(alpha = 0.95f),
+            iconButtonBg = darkPrimary.copy(alpha = 0.12f),
+            borderSubtle = darkPrimary.copy(alpha = 0.44f),
+            borderMuted = darkPrimary.copy(alpha = 0.22f),
+            progressTrack = darkPrimary.copy(alpha = 0.22f),
+            accentCyan = darkPrimary,
+            accentCyanSoft = lerp(Color(0xFF131B29), darkPrimary, 0.18f).copy(alpha = 0.92f),
+            accentViolet = darkSecondary,
+            primaryCtaBg = ctaBg,
+            primaryCtaContent = Color(0xFF090D16),
+            unselectedChipBg = elevatedSurface.copy(alpha = 0.62f),
+            ambientPrimary = darkPrimary,
+            ambientSecondary = darkSecondary,
             ambientTertiary = albumPalette.glowHighlight,
-            borderBrushStart = albumPalette.vibrantPrimary.copy(alpha = 0.46f),
-            borderBrushEnd = albumPalette.vibrantSecondary.copy(alpha = 0.28f)
+            borderBrushStart = darkPrimary.copy(alpha = 0.65f),
+            borderBrushEnd = darkSecondary.copy(alpha = 0.35f)
         )
     } else {
         val lightPrimary = tuneLightSurfaceAccent(albumPalette.vibrantPrimary)
         val lightSecondary = tuneLightSurfaceAccent(albumPalette.vibrantSecondary)
+        val ctaBg = Color(0xFF0F172A)
         baseAura.copy(
-            background = lerp(baseAura.background, albumPalette.vibrantPrimary, 0.14f),
-            backgroundAlt = lerp(baseAura.backgroundAlt, albumPalette.vibrantSecondary, 0.14f),
-            surfaceCard = lerp(Color.White, albumPalette.glowHighlight, 0.18f).copy(alpha = 0.90f),
-            surfaceElevated = lerp(Color.White, albumPalette.vibrantPrimary, 0.12f).copy(alpha = 0.96f),
-            surfaceSubtle = lightPrimary.copy(alpha = 0.13f),
-            surfaceGlass = lightPrimary.copy(alpha = 0.10f),
-            dialogBg = lerp(Color.White, albumPalette.glowHighlight, 0.12f).copy(alpha = 0.98f),
-            bottomBarBg = lerp(Color.White, albumPalette.vibrantPrimary, 0.10f).copy(alpha = 0.96f),
-            iconButtonBg = lightPrimary.copy(alpha = 0.12f),
-            borderSubtle = lightPrimary.copy(alpha = 0.28f),
-            borderMuted = lightPrimary.copy(alpha = 0.16f),
-            progressTrack = lightPrimary.copy(alpha = 0.20f),
+            background = lerp(baseAura.background, albumPalette.vibrantPrimary, 0.12f),
+            backgroundAlt = lerp(baseAura.backgroundAlt, albumPalette.vibrantSecondary, 0.12f),
+            surfaceCard = lerp(Color.White, albumPalette.glowHighlight, 0.07f).copy(alpha = 0.92f),
+            surfaceElevated = lerp(Color.White, albumPalette.vibrantPrimary, 0.06f).copy(alpha = 0.96f),
+            surfaceSubtle = lerp(Color(0xFFF3F6FB), lightPrimary, 0.07f).copy(alpha = 0.94f),
+            surfaceGlass = Color.White.copy(alpha = 0.84f),
+            dialogBg = lerp(Color.White, albumPalette.glowHighlight, 0.06f).copy(alpha = 0.98f),
+            bottomBarBg = lerp(Color.White, albumPalette.vibrantPrimary, 0.06f).copy(alpha = 0.96f),
+            iconButtonBg = lightPrimary.copy(alpha = 0.10f),
+            borderSubtle = lightPrimary.copy(alpha = 0.42f),
+            borderMuted = lightPrimary.copy(alpha = 0.20f),
+            progressTrack = lightPrimary.copy(alpha = 0.18f),
             accentCyan = lightPrimary,
-            accentCyanSoft = lightPrimary.copy(alpha = 0.16f),
+            accentCyanSoft = lerp(Color.White, lightPrimary, 0.11f).copy(alpha = 0.94f),
             accentViolet = lightSecondary,
-            primaryCtaBg = lerp(Color(0xFF0F172A), albumPalette.deepShadowTint, 0.50f),
+            primaryCtaBg = ctaBg,
             primaryCtaContent = Color.White,
-            unselectedChipBg = lerp(baseAura.unselectedChipBg, albumPalette.vibrantPrimary, 0.12f),
+            unselectedChipBg = lerp(baseAura.unselectedChipBg, lightPrimary, 0.06f),
             ambientPrimary = lightPrimary,
             ambientSecondary = lightSecondary,
             ambientTertiary = albumPalette.glowHighlight,
-            borderBrushStart = lightPrimary.copy(alpha = 0.36f),
-            borderBrushEnd = lightSecondary.copy(alpha = 0.24f)
+            borderBrushStart = lightPrimary.copy(alpha = 0.56f),
+            borderBrushEnd = lightSecondary.copy(alpha = 0.30f)
         )
     }
 }
@@ -696,5 +728,127 @@ internal fun ListenCoverAmbientBackdrop(
             )
         )
     }
+}
+
+/**
+ * Matches the VideoPulseBottomBar frosted Liquid Glass optical formula:
+ * curved refraction shader + specular top-lip white sheen + chromatic rim + micro film grain.
+ */
+@Composable
+internal fun ListenFloatingGlassPillSurface(
+    modifier: Modifier = Modifier,
+    useBackdropCapture: Boolean = true,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val aura = MaterialTheme.aura
+    val glassConfig = LocalLiquidGlassConfig.current
+    val isDarkGlass = aura.isDark
+    val effectiveGlassConfig = remember(glassConfig, isDarkGlass) {
+        if (glassConfig.enabled) {
+            glassConfig
+        } else {
+            LiquidGlassConfig(
+                enabled = true,
+                cornerRadiusDp = 34f,
+                blurIntensityDp = 18f,
+                refractionPx = 22f,
+                specularRim = 0.68f,
+                tintScrim = if (isDarkGlass) 0.30f else 0.34f,
+                accentGlow = 0.28f,
+                edgeFalloff = 0.30f,
+                lensZoom = 1.04f,
+                refractionCurve = 2.2f,
+                dispersion = 0.08f
+            )
+        }
+    }
+    val barTintColor = if (isDarkGlass) Color(0xFF0A140F) else Color(0xFFF5FBF7)
+    val grainBitmap = remember { buildListenGlassGrainBitmap(sizePx = 96) }
+
+    LiquidGlassBackdropSurface(
+        config = effectiveGlassConfig,
+        isCircle = true,
+        tintColor = barTintColor,
+        accentColor = aura.accentEmerald,
+        useBackdropCapture = useBackdropCapture,
+        minOpacity = 0f,
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clip(CircleShape)
+        ) {
+            // Smooth Specular Top-Lip Glass Sheen
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.White.copy(alpha = if (!isDarkGlass) 0.42f else 0.16f),
+                            0.42f to Color.White.copy(alpha = if (!isDarkGlass) 0.10f else 0.03f),
+                            1.0f to Color.Transparent
+                        )
+                    )
+            )
+
+            // Chromatic Edge Refraction Tint along Curved Rim
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.horizontalGradient(
+                            0.0f to Color(0xFF17A34A).copy(alpha = if (!isDarkGlass) 0.22f else 0.18f),
+                            0.25f to Color.White.copy(alpha = if (!isDarkGlass) 0.34f else 0.10f),
+                            0.50f to Color.White.copy(alpha = if (!isDarkGlass) 0.20f else 0.06f),
+                            0.78f to Color(0xFF10B981).copy(alpha = if (!isDarkGlass) 0.20f else 0.16f),
+                            1.0f to Color(0xFF17A34A).copy(alpha = if (!isDarkGlass) 0.22f else 0.18f)
+                        ),
+                        shape = CircleShape
+                    )
+            )
+
+            // Subtle Film Grain Texture
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val tileW = grainBitmap.width
+                val tileH = grainBitmap.height
+                var y = 0
+                while (y < size.height.roundToInt()) {
+                    var x = 0
+                    while (x < size.width.roundToInt()) {
+                        drawImage(
+                            image = grainBitmap,
+                            dstOffset = IntOffset(x, y),
+                            dstSize = IntSize(tileW, tileH),
+                            alpha = 0.025f
+                        )
+                        x += tileW
+                    }
+                    y += tileH
+                }
+            }
+        }
+        content()
+    }
+}
+
+private fun buildListenGlassGrainBitmap(sizePx: Int): ImageBitmap {
+    val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val pixels = IntArray(sizePx * sizePx)
+    var seed = 0x5A17C93B
+    for (i in pixels.indices) {
+        seed = seed * 1664525 + 1013904223
+        val v = (seed ushr 24) and 0xFF
+        val alpha = if (v > 128) (v - 128) / 2 else (128 - v) / 3
+        val lum = if (v > 128) 255 else 24
+        pixels[i] = (alpha shl 24) or (lum shl 16) or (lum shl 8) or lum
+    }
+    bmp.setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
+    return bmp.asImageBitmap()
+}
+
+internal fun Color.contrastContentColor(): Color {
+    return if (this.luminance() > 0.42f) Color(0xFF0A0F18) else Color.White
 }
 

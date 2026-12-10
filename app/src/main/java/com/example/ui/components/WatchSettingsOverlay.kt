@@ -2088,70 +2088,85 @@ private fun <T> SegmentedPillTrack(
                 useBackdropCapture = false
             )
     ) {
-        Row(
+        val rows = remember(options) {
+            if (options.size <= 4) listOf(options) else options.chunked(4)
+        }
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            options.forEach { option ->
-                val isSelected = option == selected
-                val bg by animateColorAsState(
-                    targetValue = if (isSelected) accentColor else Color.Transparent,
-                    animationSpec = tween(180),
-                    label = "seg_pill_bg"
-                )
-                val fg by animateColorAsState(
-                    targetValue = if (isSelected) {
-                        if (aura.isDark || accentColor == aura.accentViolet) Color.White else TextDark
-                    } else {
-                        aura.textSecondary
-                    },
-                    animationSpec = tween(180),
-                    label = "seg_pill_fg"
-                )
-                val resolvedTextColor = when {
-                    glassEnabled && isSelected -> if (aura.isDark) Color.White else aura.textPrimary
-                    isSelected && aura.isDark && accentColor != aura.accentViolet -> TextDark
-                    else -> fg
-                }
-                val itemShape = RoundedCornerShape(resolvedCornerDp(10f).dp)
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .then(
-                            if (glassEnabled && isSelected) {
-                                Modifier.glassContainer(
-                                    defaultRadiusDp = 10f,
-                                    tintColor = accentColor.copy(alpha = 0.38f),
-                                    accentColor = accentColor,
-                                    useBackdropCapture = false
-                                )
-                            } else {
-                                Modifier
-                                    .clip(itemShape)
-                                    .background(bg)
-                            }
-                        )
-                        .clip(itemShape)
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelect(option)
-                        }
-                        .padding(vertical = 9.dp, horizontal = 4.dp),
-                    contentAlignment = Alignment.Center
+            rows.forEach { rowOptions ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = labelFor(option),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = resolvedTextColor,
-                            fontWeight = if (isSelected) FontWeight.Black else FontWeight.SemiBold,
-                            fontSize = 11.sp
+                    rowOptions.forEach { option ->
+                        val isSelected = option == selected
+                        val bg by animateColorAsState(
+                            targetValue = if (isSelected) accentColor else Color.Transparent,
+                            animationSpec = tween(180),
+                            label = "seg_pill_bg"
                         )
-                    )
+                        val fg by animateColorAsState(
+                            targetValue = if (isSelected) {
+                                if (aura.isDark || accentColor == aura.accentViolet) Color.White else TextDark
+                            } else {
+                                aura.textSecondary
+                            },
+                            animationSpec = tween(180),
+                            label = "seg_pill_fg"
+                        )
+                        val resolvedTextColor = when {
+                            glassEnabled && isSelected -> if (aura.isDark) Color.White else aura.textPrimary
+                            isSelected && aura.isDark && accentColor != aura.accentViolet -> TextDark
+                            else -> fg
+                        }
+                        val itemShape = RoundedCornerShape(resolvedCornerDp(10f).dp)
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .then(
+                                    if (glassEnabled && isSelected) {
+                                        Modifier.glassContainer(
+                                            defaultRadiusDp = 10f,
+                                            tintColor = accentColor.copy(alpha = 0.38f),
+                                            accentColor = accentColor,
+                                            useBackdropCapture = false
+                                        )
+                                    } else {
+                                        Modifier
+                                            .clip(itemShape)
+                                            .background(bg)
+                                    }
+                                )
+                                .clip(itemShape)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(option)
+                                }
+                                .padding(vertical = 9.dp, horizontal = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = labelFor(option),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = resolvedTextColor,
+                                    fontWeight = if (isSelected) FontWeight.Black else FontWeight.SemiBold,
+                                    fontSize = 11.sp
+                                )
+                            )
+                        }
+                    }
+                    if (rowOptions.size < 4 && rows.size > 1) {
+                        repeat(4 - rowOptions.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }

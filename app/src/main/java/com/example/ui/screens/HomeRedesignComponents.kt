@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MoreVert
@@ -59,17 +61,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -120,6 +127,12 @@ internal data class HomeTaskCardModel(
     val onClick: () -> Unit
 )
 
+internal enum class HomeResumeKind {
+    WATCH,
+    LISTEN,
+    SHORTCUT
+}
+
 internal data class HomeActivityMenuAction(
     val label: String,
     val icon: ImageVector,
@@ -131,6 +144,15 @@ internal data class HomeActivityRowModel(
     val icon: ImageVector,
     val title: String,
     val subtitle: String,
+    val eyebrow: String = "",
+    val kind: HomeResumeKind = HomeResumeKind.SHORTCUT,
+    val progress: Float? = null,
+    val badgeText: String? = null,
+    val mediaUri: String? = null,
+    val albumArtUri: String? = null,
+    val fallbackResId: Int = 0,
+    val isCurrentlyPlaying: Boolean = false,
+    val accentColor: Color? = null,
     val testTag: String? = null,
     val onClick: () -> Unit,
     val menuActions: List<HomeActivityMenuAction>
@@ -501,120 +523,435 @@ internal fun HomeActivityRowCard(
     bodyFont: FontFamily,
     isArabic: Boolean
 ) {
+    val context = LocalContext.current
     val aura = MaterialTheme.aura
     val glassConfig = LocalLiquidGlassConfig.current
     val haptic = LocalHapticFeedback.current
     var showMenu by remember { mutableStateOf(false) }
 
-    val emeraldBadge = if (aura.isDark) Color(0xFF15803D) else Color(0xFF17A34A)
-    val cardBg = if (aura.isDark) aura.surfaceCard else Color(0xFFEFF6F1)
-    val cornerRadius = 22f
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.982f else 1f,
+        animationSpec = tween(durationMillis = 120),
+        label = "resume_card_scale"
+    )
+
+    val defaultAccent = when (item.kind) {
+        HomeResumeKind.WATCH -> if (aura.isDark) Color(0xFF22C55E) else Color(0xFF16A34A)
+        HomeResumeKind.LISTEN -> if (aura.isDark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
+        HomeResumeKind.SHORTCUT -> if (aura.isDark) Color(0xFF22C55E) else Color(0xFF17A34A)
+    }
+    val accent = item.accentColor ?: defaultAccent
+    val accentSoftHighlight = lerp(accent, Color.White, 0.35f)
+
+    // Non-blocking artwork/thumbnail resolution from L1 RAM cache -> Dispatchers.IO fallback
+    var artBitmap by remember(item.id, item.kind, item.mediaUri, item.albumArtUri) {
+        val cached = when (item.kind) {
+            HomeResumeKind.WATCH -> LocalMediaScanner.getMemoryCachedThumbnail(item.mediaUri)
+            HomeResumeKind.LISTEN -> LocalMediaScanner.getCachedAudioCoverArt(item.mediaUri, item.albumArtUri)
+            HomeResumeKind.SHORTCUT -> null
+        }
+        mutableStateOf(cached)
+    }
+
+    LaunchedEffect(item.id, item.kind, item.mediaUri, item.albumArtUri) {
+        if (artBitmap != null) return@LaunchedEffect
+        val fetched = when (item.kind) {
+            HomeResumeKind.WATCH -> {
+                val uriStr = item.mediaUri
+                if (!uriStr.isNullOrBlank()) {
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            LocalMediaScanner.extractFastVideoThumbnail(
+                                context = context,
+                                uri = android.net.Uri.parse(uriStr),
+                                durationMs = 0L
+                            )
+                        }.getOrNull()
+                    }
+                } else {
+                    null
+                }
+            }
+            HomeResumeKind.LISTEN -> {
+                if (!item.mediaUri.isNullOrBlank() || !item.albumArtUri.isNullOrBlank()) {
+                    withContext(Dispatchers.IO) {
+                        LocalMediaScanner.extractAudioCoverArt(
+                            context = context,
+                            audioUriStr = item.mediaUri,
+                            albumArtUriStr = item.albumArtUri
+                        )
+                    }
+                } else {
+                    null
+                }
+            }
+            HomeResumeKind.SHORTCUT -> null
+        }
+        if (fetched != null && !fetched.isRecycled) {
+            artBitmap = fetched
+        }
+    }
+
+    val cornerRadius = 24f
+    val cardShape = RoundedCornerShape(cornerRadius.dp)
+    val cardSurfaceColors = if (aura.isDark) {
+        listOf(
+            lerp(aura.surfaceCard, accent, 0.07f),
+            lerp(aura.surfaceCard, Color(0xFF070B0A), 0.36f)
+        )
+    } else {
+        listOf(
+            Color.White,
+            lerp(Color(0xFFF4F8F5), accent, 0.05f)
+        )
+    }
+    val borderBrush = Brush.linearGradient(
+        colors = if (aura.isDark) {
+            listOf(
+                Color.White.copy(alpha = 0.16f),
+                accent.copy(alpha = 0.22f),
+                Color.White.copy(alpha = 0.05f)
+            )
+        } else {
+            listOf(
+                accent.copy(alpha = 0.20f),
+                aura.borderSubtle,
+                accent.copy(alpha = 0.10f)
+            )
+        }
+    )
+
     val baseModifier = Modifier
         .fillMaxWidth()
-        .defaultMinSize(minHeight = 76.dp)
+        .graphicsLayer {
+            scaleX = pressScale
+            scaleY = pressScale
+        }
+        .defaultMinSize(minHeight = 88.dp)
         .then(if (item.testTag != null) Modifier.testTag(item.testTag) else Modifier)
 
     val rowContent: @Composable () -> Unit = {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    item.onClick()
+                .background(Brush.linearGradient(cardSurfaceColors))
+                .drawBehind {
+                    // Whisper-soft ambient glow anchored behind the media artwork
+                    val glowRadius = size.height * 1.15f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                accent.copy(alpha = if (aura.isDark) 0.14f else 0.08f),
+                                Color.Transparent
+                            ),
+                            center = Offset(size.width * 0.14f, size.height * 0.5f),
+                            radius = glowRadius
+                        ),
+                        center = Offset(size.width * 0.14f, size.height * 0.5f),
+                        radius = glowRadius
+                    )
+                    // Delicate top-edge specular hairline highlight
+                    drawLine(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                accentSoftHighlight.copy(alpha = if (aura.isDark) 0.34f else 0.25f),
+                                Color.Transparent
+                            )
+                        ),
+                        start = Offset(size.width * 0.08f, 0.75.dp.toPx()),
+                        end = Offset(size.width * 0.92f, 0.75.dp.toPx()),
+                        strokeWidth = 1.dp.toPx()
+                    )
                 }
-                .padding(start = 16.dp, end = 6.dp, top = 14.dp, bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(emeraldBadge),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = item.icon,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(21.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontFamily = bodyFont,
-                        color = aura.textPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = item.subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = bodyFont,
-                        color = aura.textSecondary,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 12.5.sp,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Box {
-                IconButton(
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = androidx.compose.material3.ripple(color = accent),
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        showMenu = true
-                    },
-                    modifier = Modifier.size(48.dp)
+                        item.onClick()
+                    }
+                )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 4.dp, top = 13.dp, bottom = 13.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Sleek 60.dp rounded-square artwork / media preview tile
+                val thumbShape = RoundedCornerShape(16.dp)
+                val validBmp = artBitmap?.takeUnless { it.isRecycled }
+                Box(
+                    modifier = Modifier
+                        .size(60.dp)
+                        .clip(thumbShape)
+                        .background(
+                            Brush.linearGradient(
+                                colors = if (aura.isDark) {
+                                    listOf(
+                                        lerp(Color(0xFF0F1B18), accent, 0.30f),
+                                        Color(0xFF0A100F)
+                                    )
+                                } else {
+                                    listOf(
+                                        lerp(Color(0xFFE6F4EC), accent, 0.22f),
+                                        lerp(Color(0xFFD5ECE0), accent, 0.32f)
+                                    )
+                                }
+                            )
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = if (aura.isDark) {
+                                Color.White.copy(alpha = 0.16f)
+                            } else {
+                                accent.copy(alpha = 0.24f)
+                            },
+                            shape = thumbShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    when {
+                        validBmp != null -> {
+                            Image(
+                                bitmap = validBmp.asImageBitmap(),
+                                contentDescription = item.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.Transparent,
+                                                Color.Black.copy(alpha = 0.28f)
+                                            )
+                                        )
+                                    )
+                            )
+                        }
+                        item.fallbackResId != 0 -> {
+                            Image(
+                                painter = painterResource(id = item.fallbackResId),
+                                contentDescription = item.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.Transparent,
+                                                Color.Black.copy(alpha = 0.30f)
+                                            )
+                                        )
+                                    )
+                            )
+                        }
+                        else -> {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = null,
+                                tint = if (aura.isDark) Color.White else accent,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(14.dp))
+
+                // Editorial typography + subtle progress hairline
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    if (item.eyebrow.isNotBlank() || !item.badgeText.isNullOrBlank()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f, fill = false)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(accent)
+                                )
+                                if (item.eyebrow.isNotBlank()) {
+                                    Text(
+                                        text = item.eyebrow,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = bodyFont,
+                                            color = accent,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 11.sp,
+                                            letterSpacing = 0.2.sp
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            if (!item.badgeText.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = item.badgeText,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = if (item.badgeText.any { it.isDigit() }) PlusJakartaSansFontFamily else bodyFont,
+                                        color = if (item.isCurrentlyPlaying) accent else aura.textSecondary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(3.dp))
+                    }
+
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontFamily = bodyFont,
+                            color = aura.textPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    Text(
+                        text = item.subtitle,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = bodyFont,
+                            color = aura.textSecondary,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 12.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    val progressVal = item.progress
+                    if (progressVal != null && progressVal > 0f) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.5.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (aura.isDark) Color.White.copy(alpha = 0.10f)
+                                    else accent.copy(alpha = 0.14f)
+                                )
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(fraction = progressVal.coerceIn(0.03f, 1f))
+                                    .height(3.5.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            colors = listOf(accent, accentSoftHighlight)
+                                        )
+                                    )
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                // Sleek tactile Play / Equalizer circle indicator (part of the card tap surface)
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(
+                            accent.copy(alpha = if (aura.isDark) 0.18f else 0.12f)
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = accent.copy(alpha = if (aura.isDark) 0.44f else 0.28f),
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.MoreVert,
-                        contentDescription = if (isArabic) "خيارات" else "More options",
-                        tint = aura.textSecondary,
+                        imageVector = if (item.isCurrentlyPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = if (aura.isDark) Color.White else accent,
                         modifier = Modifier.size(20.dp)
                     )
                 }
 
-                DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false },
-                    containerColor = aura.dialogBg
-                ) {
-                    item.menuActions.forEach { action ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = action.label,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontFamily = bodyFont,
-                                        color = aura.textPrimary,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = action.icon,
-                                    contentDescription = null,
-                                    tint = if (aura.isDark) Color(0xFF4ADE80) else Color(0xFF17A34A),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            onClick = {
-                                showMenu = false
-                                action.onClick()
-                            }
+                // Quiet options menu trigger (48.dp touch target)
+                Box {
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showMenu = true
+                        },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = if (isArabic) "خيارات" else "More options",
+                            tint = aura.textTertiary,
+                            modifier = Modifier.size(19.dp)
                         )
+                    }
+
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false },
+                        containerColor = aura.dialogBg
+                    ) {
+                        item.menuActions.forEach { action ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = action.label,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontFamily = bodyFont,
+                                            color = aura.textPrimary,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = action.icon,
+                                        contentDescription = null,
+                                        tint = accent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    action.onClick()
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -624,20 +961,22 @@ internal fun HomeActivityRowCard(
     if (glassConfig.enabled) {
         GlassSurface(
             defaultRadiusDp = cornerRadius,
-            minGlassRadiusDp = 16f,
+            minGlassRadiusDp = 18f,
             maxGlassRadiusDp = 28f,
-            fallbackColor = cardBg,
-            fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
-            accentColor = aura.accentViolet,
+            fallbackColor = if (aura.isDark) aura.surfaceCard else Color.White,
+            fallbackBorder = BorderStroke(1.dp, borderBrush),
+            accentColor = accent,
             modifier = baseModifier
         ) {
             rowContent()
         }
     } else {
         Surface(
-            shape = RoundedCornerShape(cornerRadius.dp),
-            color = cardBg,
-            border = if (aura.isDark) BorderStroke(1.dp, aura.borderSubtle) else null,
+            shape = cardShape,
+            color = if (aura.isDark) aura.surfaceCard else Color.White,
+            border = BorderStroke(1.dp, borderBrush),
+            tonalElevation = if (aura.isDark) 2.dp else 1.dp,
+            shadowElevation = if (aura.isDark) 0.dp else 4.dp,
             modifier = baseModifier
         ) {
             rowContent()

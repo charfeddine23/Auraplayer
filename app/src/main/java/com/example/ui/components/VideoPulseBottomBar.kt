@@ -412,42 +412,25 @@ fun BottomEdgeFadeInGlass(
     isDark: Boolean = MaterialTheme.aura.isDark
 ) {
     val glassEnabled = LocalLiquidGlassConfig.current.enabled
-    val alphaScale = if (glassEnabled) 0.26f else 0.34f
+    val alphaScale = if (glassEnabled) 0.14f else 0.18f
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
     ) {
-        // Compact frosted-diffusion glass layer rising gently along the bottom edge
+        // Gentle edge diffusion tucked underneath the bottom inset without occluding the glass pill
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 8.dp)
-                .blur(radius = 16.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                .padding(top = 10.dp)
+                .blur(radius = 14.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
                             0.0f to Color.Transparent,
-                            0.46f to frostedSurfaceColor.copy(alpha = (if (isDark) 0.16f else 0.22f) * alphaScale),
-                            0.78f to baseBackgroundColor.copy(alpha = (if (isDark) 0.44f else 0.52f) * alphaScale),
-                            1.0f to baseBackgroundColor.copy(alpha = (if (isDark) 0.72f else 0.80f) * alphaScale)
-                        )
-                    )
-                )
-        )
-
-        // Tighter vertical fade veil at the bottom edge behind the floating pill
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color.Transparent,
-                            0.40f to baseBackgroundColor.copy(alpha = 0.10f * alphaScale),
-                            0.70f to baseBackgroundColor.copy(alpha = 0.36f * alphaScale),
-                            0.90f to baseBackgroundColor.copy(alpha = 0.62f * alphaScale),
-                            1.0f to baseBackgroundColor.copy(alpha = 0.80f * alphaScale)
+                            0.55f to frostedSurfaceColor.copy(alpha = (if (isDark) 0.14f else 0.18f) * alphaScale),
+                            0.85f to baseBackgroundColor.copy(alpha = (if (isDark) 0.36f else 0.42f) * alphaScale),
+                            1.0f to baseBackgroundColor.copy(alpha = (if (isDark) 0.56f else 0.64f) * alphaScale)
                         )
                     )
                 )

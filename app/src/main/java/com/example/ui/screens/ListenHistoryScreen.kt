@@ -72,10 +72,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -91,6 +97,9 @@ import com.example.data.util.LocalMediaScanner
 import com.example.ui.components.LocalFloatingBottomBarPadding
 import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.GlassSurface
+import com.example.ui.theme.LiquidGlassBackdropHolder
+import com.example.ui.theme.LocalAuraPowerSave
+import com.example.ui.theme.LocalLiquidGlassBackdrop
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.aura
@@ -201,6 +210,10 @@ internal fun ListenHistoryScreen(
     }
 
     val glassConfig = LocalLiquidGlassConfig.current
+    val powerSave = LocalAuraPowerSave.current
+    val captureHistoryGlassBackdrop = !powerSave.isUltraBatterySaverActive
+    val historyBackdropLayer = rememberGraphicsLayer()
+    var historyBackdropOrigin by remember { mutableStateOf(Offset.Zero) }
     val screenBg = if (aura.isDark) aura.background else Color(0xFFFFFFFF)
     val floatingPillBg = if (aura.isDark) Color(0xEB1C1C1F) else Color(0xF5FFFFFF)
     val heroCardBg = if (aura.isDark) Color(0xFF1A1A1E) else Color(0xFFECECEF)
@@ -218,6 +231,27 @@ internal fun ListenHistoryScreen(
             )
             .testTag("listen_history_screen")
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    if (captureHistoryGlassBackdrop) {
+                        historyBackdropOrigin = coords.positionInRoot()
+                    }
+                }
+                .then(
+                    if (captureHistoryGlassBackdrop) {
+                        Modifier.drawWithContent {
+                            historyBackdropLayer.record {
+                                this@drawWithContent.drawContent()
+                            }
+                            drawLayer(historyBackdropLayer)
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
         if (glassConfig.enabled) {
             AuraAtmosphericLayer()
         }
@@ -676,8 +710,16 @@ internal fun ListenHistoryScreen(
             }
         }
         }
+        }
 
-        // Top Floating Controls (Back circle + Search / Sort / Profile pill)
+        // Top Floating Controls (Back circle + Search / Sort / Profile pill with VideoPulseBottomBar glass)
+        CompositionLocalProvider(
+            LocalLiquidGlassBackdrop provides if (captureHistoryGlassBackdrop) {
+                LiquidGlassBackdropHolder(layer = historyBackdropLayer, originInRoot = historyBackdropOrigin)
+            } else {
+                null
+            }
+        ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -692,16 +734,10 @@ internal fun ListenHistoryScreen(
                 modifier = Modifier.size(48.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .glassContainer(
-                            isCircle = true,
-                            fallbackBg = floatingPillBg,
-                            fallbackBorder = BorderStroke(0.7.dp, aura.borderSubtle),
-                            useBackdropCapture = true
-                        )
-                )
+                ListenFloatingGlassPillSurface(
+                    useBackdropCapture = captureHistoryGlassBackdrop,
+                    modifier = Modifier.size(40.dp)
+                ) {}
                 IconButton(
                     onClick = {
                         if (activeFilterTracks != null) {
@@ -729,17 +765,12 @@ internal fun ListenHistoryScreen(
                     modifier = Modifier.height(48.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Box(
+                    ListenFloatingGlassPillSurface(
+                        useBackdropCapture = captureHistoryGlassBackdrop,
                         modifier = Modifier
                             .matchParentSize()
-                            .padding(vertical = 4.dp)
-                            .glassContainer(
-                                isCircle = true,
-                                fallbackBg = floatingPillBg,
-                                fallbackBorder = BorderStroke(0.7.dp, aura.borderSubtle),
-                                useBackdropCapture = true
-                            )
-                    )
+                            .padding(vertical = 3.dp)
+                    ) {}
                     Row(
                         modifier = Modifier.padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -851,6 +882,7 @@ internal fun ListenHistoryScreen(
                     }
                 }
             }
+        }
         }
     }
 }

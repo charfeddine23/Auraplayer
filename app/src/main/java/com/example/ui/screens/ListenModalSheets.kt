@@ -228,12 +228,12 @@ internal fun LibraryTrackCollectionSheet(
                                 .fillMaxWidth()
                                 .glassContainer(
                                     defaultRadiusDp = 14f,
-                                    fallbackBg = if (isCurrent) aura.accentCyanSoft else aura.surfaceCard,
+                                    fallbackBg = if (isCurrent) aura.surfaceElevated else aura.surfaceCard,
                                     fallbackBorder = BorderStroke(
-                                        0.8.dp,
+                                        if (isCurrent) 1.3.dp else 0.8.dp,
                                         if (isCurrent) aura.accentCyan else aura.borderSubtle
                                     ),
-                                    tintColor = if (isCurrent) aura.accentCyan else null,
+                                    tintColor = null,
                                     accentColor = if (isCurrent) aura.accentCyan else null
                                 )
                                 .clickable { onPlayTrack(track) }
@@ -719,9 +719,12 @@ internal fun PlayQueueBottomSheet(
                             .padding(vertical = 4.dp)
                             .glassContainer(
                                 defaultRadiusDp = 12f,
-                                fallbackBg = if (isCurrent) aura.accentCyanSoft else aura.surfaceSubtle,
-                                fallbackBorder = BorderStroke(1.dp, if (isCurrent) aura.accentCyan else aura.borderMuted),
-                                tintColor = if (isCurrent) aura.accentCyan else null,
+                                fallbackBg = if (isCurrent) aura.surfaceElevated else aura.surfaceSubtle,
+                                fallbackBorder = BorderStroke(
+                                    if (isCurrent) 1.3.dp else 1.dp,
+                                    if (isCurrent) aura.accentCyan else aura.borderMuted
+                                ),
+                                tintColor = null,
                                 accentColor = if (isCurrent) aura.accentCyan else null
                             )
                             .clickable { onSelectTrackIndex(index) }
@@ -1000,12 +1003,13 @@ internal fun LyricsSearchBottomSheet(
                                         Box(
                                             modifier = Modifier.glassContainer(
                                                 defaultRadiusDp = 8f,
-                                                fallbackBg = if (item.isTimeSynced) aura.accentCyanSoft else aura.surfaceSubtle,
+                                                fallbackBg = if (item.isTimeSynced) aura.surfaceElevated else aura.surfaceSubtle,
                                                 fallbackBorder = BorderStroke(
-                                                    0.8.dp,
+                                                    1.dp,
                                                     if (item.isTimeSynced) aura.accentCyan else aura.borderMuted
                                                 ),
-                                                tintColor = if (item.isTimeSynced) aura.accentCyan else null
+                                                tintColor = null,
+                                                accentColor = if (item.isTimeSynced) aura.accentCyan else null
                                             )
                                         ) {
                                             Text(
@@ -1331,9 +1335,9 @@ internal fun SleepTimerBottomSheet(
                         .padding(vertical = 4.dp)
                         .glassContainer(
                             defaultRadiusDp = 12f,
-                            fallbackBg = if (isSelected) aura.accentGoldBg else aura.surfaceSubtle,
-                            fallbackBorder = BorderStroke(1.dp, if (isSelected) aura.accentGold else aura.borderMuted),
-                            tintColor = if (isSelected) aura.accentGold else null,
+                            fallbackBg = if (isSelected) aura.surfaceElevated else aura.surfaceSubtle,
+                            fallbackBorder = BorderStroke(1.25.dp, if (isSelected) aura.accentGold else aura.borderMuted),
+                            tintColor = null,
                             accentColor = if (isSelected) aura.accentGold else null
                         )
                         .clickable {
@@ -1438,9 +1442,10 @@ internal fun EqualizerBottomSheet(
                             .weight(1f)
                             .glassContainer(
                                 defaultRadiusDp = 10f,
-                                fallbackBg = if (isSelected) aura.accentCyanSoft else aura.surfaceSubtle,
-                                fallbackBorder = BorderStroke(1.dp, if (isSelected) aura.accentCyan else aura.borderMuted),
-                                tintColor = if (isSelected) aura.accentCyan else null
+                                fallbackBg = if (isSelected) aura.surfaceElevated else aura.surfaceSubtle,
+                                fallbackBorder = BorderStroke(1.25.dp, if (isSelected) aura.accentCyan else aura.borderMuted),
+                                tintColor = null,
+                                accentColor = if (isSelected) aura.accentCyan else null
                             )
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1628,9 +1633,10 @@ internal fun EqualizerBottomSheet(
                         Box(
                             modifier = Modifier.glassContainer(
                                 defaultRadiusDp = 8f,
-                                fallbackBg = aura.accentCyanSoft,
-                                fallbackBorder = BorderStroke(0.8.dp, aura.accentCyan.copy(alpha = 0.55f)),
-                                tintColor = aura.accentCyan
+                                fallbackBg = aura.surfaceElevated,
+                                fallbackBorder = BorderStroke(1.1.dp, aura.accentCyan),
+                                tintColor = null,
+                                accentColor = aura.accentCyan
                             )
                         ) {
                             Text(
@@ -2047,8 +2053,8 @@ internal fun EditSongMetadataSheet(
                     },
                     enabled = titleText.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = aura.accentCyan,
-                        contentColor = Color.Black
+                        containerColor = aura.primaryCtaBg,
+                        contentColor = aura.primaryCtaContent
                     ),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
@@ -2139,12 +2145,12 @@ internal fun FilteredTracksCollectionSheet(
                                 .fillMaxWidth()
                                 .glassContainer(
                                     defaultRadiusDp = 14f,
-                                    fallbackBg = if (isCurrent) aura.accentCyanSoft else aura.surfaceCard,
+                                    fallbackBg = if (isCurrent) aura.surfaceElevated else aura.surfaceCard,
                                     fallbackBorder = BorderStroke(
-                                        0.8.dp,
+                                        if (isCurrent) 1.3.dp else 0.8.dp,
                                         if (isCurrent) aura.accentCyan else aura.borderSubtle
                                     ),
-                                    tintColor = if (isCurrent) aura.accentCyan else null,
+                                    tintColor = null,
                                     accentColor = if (isCurrent) aura.accentCyan else null
                                 )
                                 .clickable { onPlayTrack(track) }
@@ -2265,9 +2271,9 @@ internal fun AddTrackToPlaylistSheet(
                     .fillMaxWidth()
                     .glassContainer(
                         defaultRadiusDp = 14f,
-                        fallbackBg = aura.accentCyanSoft,
-                        fallbackBorder = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.45f)),
-                        tintColor = aura.accentCyan,
+                        fallbackBg = aura.surfaceElevated,
+                        fallbackBorder = BorderStroke(1.25.dp, aura.accentCyan),
+                        tintColor = null,
                         accentColor = aura.accentCyan
                     )
                     .clickable {

@@ -139,13 +139,25 @@ private fun resolveSafeGlassTint(
 ): Color {
     val base = if (isDark) Color(0xFF0E1728) else Color(0xFFF6FAFF)
     if (tintColor == null) return base
-    if (minOpacity < 0.85f) return tintColor
-    val isBrightOrLowAlphaForDark = isDark && (tintColor.luminance() > 0.14f || tintColor.alpha < 0.50f)
-    val isDarkOrLowAlphaForLight = !isDark && (tintColor.luminance() < 0.78f || tintColor.alpha < 0.50f)
-    return if (isBrightOrLowAlphaForDark || isDarkOrLowAlphaForLight) {
-        lerp(base, tintColor.copy(alpha = 1f), 0.14f)
-    } else {
+    val lum = tintColor.luminance()
+    val maxChannel = maxOf(tintColor.red, tintColor.green, tintColor.blue)
+    val minChannel = minOf(tintColor.red, tintColor.green, tintColor.blue)
+    val chroma = maxChannel - minChannel
+    val isNeutralDark = isDark && lum < 0.08f && chroma < 0.12f
+    val isNeutralLight = !isDark && lum > 0.88f && chroma < 0.12f
+    if (minOpacity < 0.85f) {
+        // Outside full-opacity surfaces, preserve intentional neutral glass/black scrims,
+        // but soften vivid accent tints so controls stay translucent glass with readable text.
+        return if (isNeutralDark || isNeutralLight || chroma < 0.14f) {
+            tintColor
+        } else {
+            lerp(base, tintColor.copy(alpha = 1f), 0.18f).copy(alpha = tintColor.alpha.coerceIn(0.18f, 0.45f))
+        }
+    }
+    return if (isNeutralDark || isNeutralLight) {
         tintColor.copy(alpha = 1f)
+    } else {
+        lerp(base, tintColor.copy(alpha = 1f), 0.14f)
     }
 }
 
@@ -523,7 +535,7 @@ fun LiquidGlassBackdropSurface(
                     }
                 } else {
                     val baseAlpha = maxOf(
-                        (0.16f + config.tintScrim * 0.78f).coerceIn(0.10f, 0.85f),
+                        (0.14f + config.tintScrim * 0.62f).coerceIn(0.10f, 0.72f),
                         effectiveMinOpacity
                     )
                     drawRect(color = resolvedTint.copy(alpha = baseAlpha))
@@ -531,9 +543,9 @@ fun LiquidGlassBackdropSurface(
                     drawRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                resolvedAccent.copy(alpha = (0.14f + config.accentGlow * 0.16f) * glowScale),
+                                resolvedAccent.copy(alpha = (0.12f + config.accentGlow * 0.14f) * glowScale),
                                 Color.Transparent,
-                                aura.accentViolet.copy(alpha = (0.10f + config.accentGlow * 0.12f) * glowScale)
+                                resolvedAccent.copy(alpha = (0.06f + config.accentGlow * 0.08f) * glowScale)
                             )
                         )
                     )

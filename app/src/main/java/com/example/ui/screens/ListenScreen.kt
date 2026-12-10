@@ -54,11 +54,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -74,7 +78,10 @@ import com.example.data.util.LocalMediaScanner
 import com.example.media.ListenPlaybackManager
 import com.example.media.LyricsSearchRepository
 import com.example.ui.components.LocalFloatingBottomBarPadding
+import com.example.ui.theme.LiquidGlassBackdropHolder
 import com.example.ui.theme.LocalAuraPalette
+import com.example.ui.theme.LocalAuraPowerSave
+import com.example.ui.theme.LocalLiquidGlassBackdrop
 import com.example.ui.theme.aura
 import com.example.ui.theme.glassContainer
 import com.example.ui.theme.stableStatusBarsPadding
@@ -342,6 +349,10 @@ fun ListenScreen(
     )
     CompositionLocalProvider(LocalAuraPalette provides coverAdaptedAura) {
     val aura = MaterialTheme.aura
+    val listenPowerSave = LocalAuraPowerSave.current
+    val captureListenBackdrop = libraryContentAlpha > 0.01f && !listenPowerSave.isUltraBatterySaverActive
+    val listenBackdropLayer = rememberGraphicsLayer()
+    var listenBackdropOrigin by remember { mutableStateOf(Offset.Zero) }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -353,6 +364,23 @@ fun ListenScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = libraryContentAlpha }
+                    .onGloballyPositioned { coords ->
+                        if (captureListenBackdrop) {
+                            listenBackdropOrigin = coords.positionInRoot()
+                        }
+                    }
+                    .then(
+                        if (captureListenBackdrop) {
+                            Modifier.drawWithContent {
+                                listenBackdropLayer.record {
+                                    this@drawWithContent.drawContent()
+                                }
+                                drawLayer(listenBackdropLayer)
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
                 ListenCoverAmbientBackdrop(
                     currentTrack = currentTrack,
@@ -376,19 +404,30 @@ fun ListenScreen(
         ) {
             item {
                 Spacer(modifier = Modifier.stableStatusBarsPadding())
-                LibraryTopUtilityBar(
-                    isArabic = isArabic,
-                    trackCount = playlist.size,
-                    minutesListened = minutesListened,
-                    onHistoryClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        showHistoryScreen = true
-                    },
-                    onProfileClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        showProfileStudioSheet = true
+                CompositionLocalProvider(
+                    LocalLiquidGlassBackdrop provides if (captureListenBackdrop) {
+                        LiquidGlassBackdropHolder(
+                            layer = listenBackdropLayer,
+                            originInRoot = listenBackdropOrigin
+                        )
+                    } else {
+                        null
                     }
-                )
+                ) {
+                    LibraryTopUtilityBar(
+                        isArabic = isArabic,
+                        trackCount = playlist.size,
+                        minutesListened = minutesListened,
+                        onHistoryClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showHistoryScreen = true
+                        },
+                        onProfileClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showProfileStudioSheet = true
+                        }
+                    )
+                }
                 Spacer(modifier = Modifier.height(10.dp))
             }
 

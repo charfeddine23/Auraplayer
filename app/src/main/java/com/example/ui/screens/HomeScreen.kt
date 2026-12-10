@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,17 +15,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,10 +51,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.model.MediaItem
 import com.example.media.ListenPlaybackManager
 import com.example.ui.components.HomeSnowfallLayer
 import com.example.ui.components.LocalFloatingBottomBarPadding
+import com.example.ui.components.formatCleanTitle
 import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.LocalLiquidGlassConfig
@@ -54,11 +64,13 @@ import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.aura
 import com.example.ui.theme.stableStatusBarsPadding
 import com.example.ui.viewmodel.StreakViewModel
+import java.util.Locale
 
 @Composable
 fun HomeScreen(
     streakViewModel: StreakViewModel,
     onOpenMimicSanctuary: () -> Unit = {},
+    onOpenRoadmap: () -> Unit = {},
     onPlayMedia: (MediaItem) -> Unit = {},
     onNavigateToWatch: () -> Unit = {},
     onNavigateToListen: () -> Unit = {},
@@ -82,6 +94,17 @@ fun HomeScreen(
     val audioPlaylist by listenManager.playlist.collectAsState()
     val currentAudioIndex by listenManager.currentTrackIndex.collectAsState()
     val totalPlaysCount by listenManager.totalPlaysCount.collectAsState()
+    val isAudioPlaying by listenManager.isPlaying.collectAsState()
+    val audioPositionMs by listenManager.currentPositionMs.collectAsState()
+    val audioDurationMs by listenManager.currentDurationMs.collectAsState()
+
+    val audioProgressStep = remember(audioPositionMs, audioDurationMs) {
+        if (audioDurationMs > 0f && audioPositionMs > 1000f) {
+            (((audioPositionMs / audioDurationMs).coerceIn(0f, 1f)) * 40f).toInt() / 40f
+        } else {
+            null
+        }
+    }
 
     var selectedTab by remember { mutableStateOf(HomeFilterTab.ALL) }
     var showDailyGoalSheet by remember { mutableStateOf(false) }
@@ -141,6 +164,9 @@ fun HomeScreen(
         }
     }
 
+    val audioAccentColor = if (aura.isDark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
+    val watchAccentColor = if (aura.isDark) Color(0xFF22C55E) else Color(0xFF16A34A)
+
     val activityRows = remember(
         selectedTab,
         watchHistory,
@@ -149,17 +175,44 @@ fun HomeScreen(
         uiState,
         forgeState,
         totalPlaysCount,
+        isAudioPlaying,
+        audioProgressStep,
+        aura.isDark,
         isArabic
     ) {
         val currentTrack = audioPlaylist.getOrNull(currentAudioIndex) ?: audioPlaylist.firstOrNull()
         val latestWatch = watchHistory.firstOrNull()
 
         val watchResumeRow = if (latestWatch != null) {
+            val remainingLabel = when {
+                latestWatch.remainingMs >= 60_000L -> {
+                    val remMins = (latestWatch.remainingMs / 60_000L).coerceAtLeast(1L)
+                    if (isArabic) "متبقي $remMins د" else "${remMins}m left"
+                }
+                latestWatch.remainingMs > 1000L -> {
+                    val remSecs = (latestWatch.remainingMs / 1000L).coerceAtLeast(1L)
+                    if (isArabic) "متبقي $remSecs ث" else "${remSecs}s left"
+                }
+                else -> null
+            }
+            val watchSubtitle = listOfNotNull(
+                formatHistoryTimestamp(latestWatch.timestamp, isArabic),
+                remainingLabel
+            ).joinToString(" • ")
+
             HomeActivityRowModel(
                 id = "recent_watch_${latestWatch.id}",
                 icon = Icons.Rounded.PlayArrow,
-                title = latestWatch.title,
-                subtitle = "${formatHistoryTimestamp(latestWatch.timestamp, isArabic)} • ${latestWatch.progressPercent}%",
+                eyebrow = if (isArabic) "إكمال المشاهدة" else "Continue Watching",
+                title = formatCleanTitle(latestWatch.title, true),
+                subtitle = watchSubtitle,
+                kind = HomeResumeKind.WATCH,
+                progress = latestWatch.progress,
+                badgeText = "${latestWatch.progressPercent}%",
+                mediaUri = latestWatch.uriString,
+                fallbackResId = if (latestWatch.thumbnailRes != 0) latestWatch.thumbnailRes else R.drawable.img_hero_poster,
+                accentColor = watchAccentColor,
+                testTag = "home_continue_watching_card",
                 onClick = { onPlayMedia(latestWatch.toResumableMediaItem()) },
                 menuActions = listOf(
                     HomeActivityMenuAction(
@@ -178,8 +231,13 @@ fun HomeScreen(
             HomeActivityRowModel(
                 id = "watch_hub_shortcut",
                 icon = Icons.Rounded.PlayArrow,
+                eyebrow = if (isArabic) "إكمال المشاهدة" else "Continue Watching",
                 title = if (isArabic) "استكشف فيديوهات الجهاز" else "Explore local videos",
                 subtitle = if (isArabic) "شاهد $watchTargetMin دقائق لإشعال سلسلة اليوم" else "Watch ${watchTargetMin}m to ignite today's streak",
+                kind = HomeResumeKind.SHORTCUT,
+                badgeText = if (isArabic) "مكتبة الفيديو" else "Watch Hub",
+                accentColor = watchAccentColor,
+                testTag = "home_continue_watching_card",
                 onClick = { onNavigateToWatch() },
                 menuActions = listOf(
                     HomeActivityMenuAction(
@@ -197,11 +255,34 @@ fun HomeScreen(
         }
 
         val audioResumeRow = currentTrack?.let { track ->
+            val trackDurMins = (track.durationSeconds / 60).coerceAtLeast(0)
+            val trackDurSecs = (track.durationSeconds % 60).coerceAtLeast(0)
+            val trackDurLabel = String.format(Locale.US, "%d:%02d", trackDurMins, trackDurSecs)
+            val audioSubtitle = if (isAudioPlaying) {
+                "${if (isArabic) "قيد التشغيل الآن" else "Playing now"} • ${track.artist}"
+            } else {
+                "${track.artist} • $totalPlaysCount ${if (isArabic) "تشغيل" else "plays"}"
+            }
+
             HomeActivityRowModel(
                 id = "recent_audio_${track.id}",
                 icon = Icons.Rounded.MusicNote,
+                eyebrow = if (isArabic) "إكمال الاستماع" else "Continue Listening",
                 title = track.title,
-                subtitle = "${track.artist} • $totalPlaysCount ${if (isArabic) "تشغيل" else "plays"}",
+                subtitle = audioSubtitle,
+                kind = HomeResumeKind.LISTEN,
+                progress = audioProgressStep,
+                badgeText = if (isAudioPlaying) {
+                    if (isArabic) "يعمل الآن" else "Live"
+                } else {
+                    trackDurLabel
+                },
+                mediaUri = track.audioUri,
+                albumArtUri = track.albumArtUri,
+                fallbackResId = track.albumCoverRes,
+                isCurrentlyPlaying = isAudioPlaying,
+                accentColor = audioAccentColor,
+                testTag = "home_continue_listening_card",
                 onClick = {
                     listenManager.playTrackObject(track, isArabic = isArabic)
                     onNavigateToListen()
@@ -238,8 +319,13 @@ fun HomeScreen(
                 audioResumeRow ?: HomeActivityRowModel(
                     id = "listen_hub_shortcut",
                     icon = Icons.Rounded.Headphones,
+                    eyebrow = if (isArabic) "إكمال الاستماع" else "Continue Listening",
                     title = if (isArabic) "استكشف مكتبة الصوتيات" else "Explore audio library",
                     subtitle = if (isArabic) "استمع $listenTargetMin دقائق لرفع نبض اليوم" else "Listen ${listenTargetMin}m to boost today's pulse",
+                    kind = HomeResumeKind.SHORTCUT,
+                    badgeText = if (isArabic) "مكتبة الصوتيات" else "Listen Hub",
+                    accentColor = audioAccentColor,
+                    testTag = "home_continue_listening_card",
                     onClick = { onNavigateToListen() },
                     menuActions = listOf(
                         HomeActivityMenuAction(
@@ -321,36 +407,130 @@ fun HomeScreen(
                         )
                     )
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        HomeFilterTab.entries.forEach { tab ->
+                        items(HomeFilterTab.entries, key = { it.name }) { tab ->
                             val isSelected = selectedTab == tab
                             Box(
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (isSelected) activeTabColor.copy(alpha = if (aura.isDark) 0.16f else 0.12f)
+                                        else Color.Transparent
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (isSelected) activeTabColor.copy(alpha = 0.40f) else Color.Transparent,
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         selectedTab = tab
                                     }
-                                    .padding(horizontal = 10.dp),
+                                    .padding(horizontal = 14.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = if (isArabic) tab.labelAr else tab.labelEn,
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         fontFamily = bodyFont,
-                                        color = if (isSelected) activeTabColor else aura.textTertiary.copy(alpha = 0.72f),
+                                        color = if (isSelected) activeTabColor else aura.textTertiary.copy(alpha = 0.78f),
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        fontSize = 14.sp
+                                        fontSize = 13.5.sp
                                     ),
                                     maxLines = 1
                                 )
+                            }
+                        }
+
+                        item(key = "page_mimic") {
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(aura.surfaceSubtle.copy(alpha = if (aura.isDark) 0.45f else 0.65f))
+                                    .border(
+                                        width = 1.dp,
+                                        color = aura.borderSubtle,
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onOpenMimicSanctuary()
+                                    }
+                                    .padding(horizontal = 14.dp)
+                                    .testTag("home_daily_pulse_mimic_tab"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = aura.accentCyan,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = "Mimic",
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontFamily = PlusJakartaSansFontFamily,
+                                            color = aura.textPrimary,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.5.sp
+                                        ),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        item(key = "page_achievements_shields_rewards") {
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(aura.surfaceSubtle.copy(alpha = if (aura.isDark) 0.45f else 0.65f))
+                                    .border(
+                                        width = 1.dp,
+                                        color = aura.borderSubtle,
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onOpenRoadmap()
+                                    }
+                                    .padding(horizontal = 14.dp)
+                                    .testTag("home_daily_pulse_achievements_tab"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.WorkspacePremium,
+                                        contentDescription = null,
+                                        tint = aura.accentGold,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = if (isArabic) "الإنجازات، الدروع والمكافآت" else "Achievements, Shields & Rewards",
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontFamily = bodyFont,
+                                            color = aura.textPrimary,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.5.sp
+                                        ),
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
@@ -375,8 +555,19 @@ fun HomeScreen(
                 }
             }
 
-            item(key = "list_spacer") {
-                Spacer(modifier = Modifier.height(2.dp))
+            item(key = "resume_section_header") {
+                Text(
+                    text = if (isArabic) "واصل من حيث توقفت" else "Continue Playback",
+                    modifier = Modifier
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 4.dp),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = bodyFont,
+                        color = aura.textPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                )
             }
 
             items(activityRows, key = { it.id }) { rowItem ->

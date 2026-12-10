@@ -977,10 +977,10 @@ fun VideoPulseApp(
     )
     val rootBackdropLayer = rememberGraphicsLayer()
     var rootBackdropOrigin by remember { mutableStateOf(Offset.Zero) }
-    val captureRootBackdrop = glassConfig.enabled &&
-        !isInSystemPipMode &&
+    val captureRootBackdrop = !isInSystemPipMode &&
         !isUltraBatterySaverActive &&
-        !isBackgroundOverlayBlockingMainTabs
+        !isBackgroundOverlayBlockingMainTabs &&
+        (glassConfig.enabled || effectiveBottomBarHideProgress < 0.99f)
 
     CompositionLocalProvider(
         LocalAuraPowerSave provides rootPowerSaveState,
@@ -1112,6 +1112,9 @@ fun VideoPulseApp(
                                     streakViewModel = streakViewModel,
                                     onOpenMimicSanctuary = {
                                         isMimicSanctuaryOpen = true
+                                    },
+                                    onOpenRoadmap = {
+                                        isRoadmapOpen = true
                                     },
                                     onPlayMedia = { media ->
                                         isPlayerInMiniPip = false
@@ -1264,7 +1267,8 @@ fun VideoPulseApp(
             }
 
             if (!useNavigationRail) {
-                val bottomFadeHeight = (bottomBarHeightDp - 18.dp).coerceAtLeast(62.dp)
+                val navBottomPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                val bottomFadeHeight = (navBottomPad + 28.dp).coerceAtLeast(38.dp)
                 val bottomFadeGlassAlpha by animateFloatAsState(
                     targetValue = if (currentDestination == NavDestination.LISTEN ||
                         currentDestination == NavDestination.SHORT

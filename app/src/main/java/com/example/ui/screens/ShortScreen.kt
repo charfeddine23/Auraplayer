@@ -62,8 +62,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -362,7 +360,6 @@ fun ShortScreen(
     // Stored in un-delegated State<Long> holders so sync/reset can zero the scrubber immediately
     val positionMsState = remember { mutableLongStateOf(0L) }
     val durationMsState = remember { mutableLongStateOf(0L) }
-    var isMuted by remember { mutableStateOf(false) }
     var isUserPaused by remember { mutableStateOf(false) }
     var isLongPressPaused by remember { mutableStateOf(false) }
     var isSpeedBoost2x by remember { mutableStateOf(false) }
@@ -641,7 +638,6 @@ fun ShortScreen(
         displayedVideos,
         pendingScrollTarget,
         shouldPlayNow,
-        isMuted,
         isSpeedBoost2x,
         isAutoScrollEnabled
     ) {
@@ -654,7 +650,7 @@ fun ShortScreen(
             settledPage = pagerState.settledPage,
             videos = displayedVideos,
             shouldPlayActive = shouldPlayNow,
-            isMuted = isMuted,
+            isMuted = false,
             speed2x = isSpeedBoost2x && isActiveTab,
             autoScrollEnabled = isAutoScrollEnabled
         )
@@ -1071,7 +1067,6 @@ fun ShortScreen(
                     savedCount = savedCount,
                     likedCount = likedCount,
                     activeFilter = activeFilter,
-                    isMuted = isMuted,
                     isAutoScrollEnabled = isAutoScrollEnabled,
                     isScanning = isScanning,
                     hasActiveVideo = activeVideo != null,
@@ -1082,10 +1077,6 @@ fun ShortScreen(
                         } else {
                             activeFilter = nextFilter
                         }
-                    },
-                    onToggleMute = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        isMuted = !isMuted
                     },
                     onToggleAutoScroll = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1167,13 +1158,11 @@ private fun ShortTopOverlayBar(
     savedCount: Int,
     likedCount: Int,
     activeFilter: ShortFeedFilter,
-    isMuted: Boolean,
     isAutoScrollEnabled: Boolean,
     isScanning: Boolean,
     hasActiveVideo: Boolean,
     interactionsEnabled: Boolean = true,
     onSelectFilter: (ShortFeedFilter) -> Unit,
-    onToggleMute: () -> Unit,
     onToggleAutoScroll: () -> Unit,
     onDeleteVideo: () -> Unit,
     onRescan: () -> Unit
@@ -1221,7 +1210,6 @@ private fun ShortTopOverlayBar(
                             .size(18.dp)
                     )
                 }
-                Column {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1256,35 +1244,12 @@ private fun ShortTopOverlayBar(
                             )
                         }
                     }
-                    Text(
-                        text = if (isArabic) "طولي • ≤ 30 دقيقة" else "Vertical • ≤ 30m",
-                        color = Color.White.copy(alpha = 0.75f),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
             }
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                TopGlassCircleIconButton(
-                    icon = Icons.Filled.KeyboardDoubleArrowDown,
-                    contentDescription = if (isArabic) "التمرير التلقائي" else "Auto-scroll",
-                    tint = if (isAutoScrollEnabled) Color(0xFF22C55E) else Color.White,
-                    containerColor = if (isAutoScrollEnabled) Color(0xFF22C55E).copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.44f),
-                    borderColor = if (isAutoScrollEnabled) Color(0xFF22C55E).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.20f),
-                    onClick = { if (interactionsEnabled) onToggleAutoScroll() },
-                    modifier = Modifier.testTag("short_auto_scroll_button")
-                )
-                TopGlassCircleIconButton(
-                    icon = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                    contentDescription = if (isMuted) "Unmute" else "Mute",
-                    tint = if (isMuted) Color(0xFFFF6B6B) else Color.White,
-                    onClick = { if (interactionsEnabled) onToggleMute() },
-                    modifier = Modifier.testTag("short_mute_button")
-                )
                 TopGlassCircleIconButton(
                     icon = Icons.Filled.DeleteOutline,
                     contentDescription = if (isArabic) "حذف الفيديو" else "Delete video",
@@ -1298,6 +1263,15 @@ private fun ShortTopOverlayBar(
                     tint = if (isScanning) Color(0xFF22C55E) else Color.White,
                     onClick = { if (interactionsEnabled) onRescan() },
                     modifier = Modifier.testTag("short_rescan_button")
+                )
+                TopGlassCircleIconButton(
+                    icon = Icons.Filled.KeyboardDoubleArrowDown,
+                    contentDescription = if (isArabic) "التمرير التلقائي" else "Auto-scroll",
+                    tint = if (isAutoScrollEnabled) Color(0xFF22C55E) else Color.White,
+                    containerColor = if (isAutoScrollEnabled) Color(0xFF22C55E).copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.44f),
+                    borderColor = if (isAutoScrollEnabled) Color(0xFF22C55E).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.20f),
+                    onClick = { if (interactionsEnabled) onToggleAutoScroll() },
+                    modifier = Modifier.testTag("short_auto_scroll_button")
                 )
             }
         }

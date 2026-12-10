@@ -179,15 +179,8 @@ internal fun LibraryTopUtilityBar(
             }
         }
 
-        Surface(
-            shape = CircleShape,
-            color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
-            border = if (glassConfig.enabled) null else BorderStroke(0.9.dp, pillBorderBrush),
-            modifier = Modifier.liquidGlassSurface(
-                config = glassConfig,
-                isCircle = true,
-                useBackdropCapture = false
-            )
+        ListenFloatingGlassPillSurface(
+            useBackdropCapture = true
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),

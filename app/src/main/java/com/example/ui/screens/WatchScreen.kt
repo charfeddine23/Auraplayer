@@ -88,14 +88,18 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewQuilt
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -152,14 +156,22 @@ import java.io.File
 import com.example.ui.components.ContinueWatchingSection
 import com.example.ui.components.DeleteFolderConfirmationDialog
 import com.example.ui.components.DeleteVideoConfirmationDialog
+import com.example.ui.components.FolderAtelierCard
+import com.example.ui.components.FolderCinemaCard
 import com.example.ui.components.FolderInfoDialog
+import com.example.ui.components.FolderMonolithCard
+import com.example.ui.components.FolderTimelineRow
 import com.example.ui.components.LuxuryEpisodeThumbnailBadge
 import com.example.ui.components.MoveVideoFolderDialog
 import com.example.ui.components.PinnedBadgePill
 import com.example.ui.components.RenameFolderDialog
 import com.example.ui.components.RenameVideoDialog
 import com.example.ui.components.SmoothMarqueeTitleText
+import com.example.ui.components.VideoAtelierCard
+import com.example.ui.components.VideoCinemaCard
 import com.example.ui.components.VideoInfoDialog
+import com.example.ui.components.VideoMonolithCard
+import com.example.ui.components.VideoTimelineRow
 import com.example.ui.components.WatchInlineActionItem
 import com.example.ui.components.WatchInlineSelectionActionBar
 import com.example.ui.components.WatchSettingsOverlay
@@ -216,7 +228,11 @@ enum class WatchFileDisplayMode(val titleEn: String, val titleAr: String, val ic
     LIST("List", "قائمة", Icons.Default.ViewAgenda),
     GRID("Grid", "شبكة", Icons.Default.GridView),
     MAGAZINE("Magazine", "مجلة", Icons.Default.AutoStories),
-    GALLERY_VIEW("Gallery View", "المعرض", Icons.Default.PhotoLibrary)
+    GALLERY_VIEW("Gallery View", "المعرض", Icons.Default.PhotoLibrary),
+    CINEMA("Cinema", "سينمائي", Icons.Default.Movie),
+    ATELIER("Atelier", "أتيليه", Icons.Default.Style),
+    TIMELINE("Timeline", "زمني", Icons.Default.Timeline),
+    MONOLITH("Monolith", "مونوليث", Icons.Default.ViewQuilt)
 }
 
 data class VideoFolder(
@@ -1461,6 +1477,244 @@ fun WatchScreen(
                                     }
                                 }
                             }
+
+                            WatchFileDisplayMode.CINEMA -> {
+                                val listState = rememberLazyListState()
+                                val tracker = remember(listState) { ListScrollTracker(listState) }
+                                if (stateKey == contentKey) {
+                                    SideEffect {
+                                        if (activeScrollTracker !== tracker) {
+                                            activeScrollTracker = tracker
+                                        }
+                                    }
+                                }
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("watch_folders_cinema_list"),
+                                    contentPadding = PaddingValues(
+                                        start = 18.dp,
+                                        end = 18.dp,
+                                        top = 0.dp,
+                                        bottom = bottomBarPadding + 18.dp
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                                ) {
+                                    item(key = "__top_header_spacer__", contentType = "top_spacer") {
+                                        Spacer(modifier = Modifier.height(headerTopPaddingDp))
+                                    }
+                                    items(folders, key = { "cin_folder_${it.id}" }, contentType = { "folder_cinema" }) { folder ->
+                                        val coverPath = if (watchSettings.autoFetchOnlineFolderCovers) {
+                                            cachedFolderCovers[OnlineFolderCoverFetcher.buildFolderCacheKey(folder.name, false)]?.localFilePath
+                                        } else null
+                                        val leadThumb = folder.videos.firstOrNull()?.let { thumbnailBitmaps[it.id] }
+                                        FolderCinemaCard(
+                                            folder = folder,
+                                            isArabic = isArabic,
+                                            isPinned = isFolderPinned(folder),
+                                            isSelected = selectedFolderNames.contains(folder.name),
+                                            coverFilePath = coverPath,
+                                            leadThumbnailImage = leadThumb,
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                if (selectedFolderNames.isNotEmpty() || selectedVideoKeys.isNotEmpty()) {
+                                                    toggleFolderSelection(folder)
+                                                } else {
+                                                    activeFolderId = folder.id
+                                                }
+                                            },
+                                            onLongPress = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                toggleFolderSelection(folder)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            WatchFileDisplayMode.ATELIER -> {
+                                val gridState = rememberLazyGridState()
+                                val tracker = remember(gridState) { GridScrollTracker(gridState) }
+                                if (stateKey == contentKey) {
+                                    SideEffect {
+                                        if (activeScrollTracker !== tracker) {
+                                            activeScrollTracker = tracker
+                                        }
+                                    }
+                                }
+                                LazyVerticalGrid(
+                                    state = gridState,
+                                    columns = GridCells.Fixed(adaptiveGridColumns),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("watch_folders_atelier_grid"),
+                                    contentPadding = PaddingValues(
+                                        start = 18.dp,
+                                        end = 18.dp,
+                                        top = 0.dp,
+                                        bottom = bottomBarPadding + 18.dp
+                                    ),
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    item(
+                                        key = "__top_header_spacer__",
+                                        span = { GridItemSpan(maxLineSpan) },
+                                        contentType = "top_spacer"
+                                    ) {
+                                        Spacer(modifier = Modifier.height(headerTopPaddingDp))
+                                    }
+                                    items(folders, key = { "atl_folder_${it.id}" }, contentType = { "folder_atelier" }) { folder ->
+                                        val coverPath = if (watchSettings.autoFetchOnlineFolderCovers) {
+                                            cachedFolderCovers[OnlineFolderCoverFetcher.buildFolderCacheKey(folder.name, false)]?.localFilePath
+                                        } else null
+                                        val leadThumb = folder.videos.firstOrNull()?.let { thumbnailBitmaps[it.id] }
+                                        FolderAtelierCard(
+                                            folder = folder,
+                                            isArabic = isArabic,
+                                            isPinned = isFolderPinned(folder),
+                                            isSelected = selectedFolderNames.contains(folder.name),
+                                            coverFilePath = coverPath,
+                                            leadThumbnailImage = leadThumb,
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                if (selectedFolderNames.isNotEmpty() || selectedVideoKeys.isNotEmpty()) {
+                                                    toggleFolderSelection(folder)
+                                                } else {
+                                                    activeFolderId = folder.id
+                                                }
+                                            },
+                                            onLongPress = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                toggleFolderSelection(folder)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            WatchFileDisplayMode.TIMELINE -> {
+                                val listState = rememberLazyListState()
+                                val tracker = remember(listState) { ListScrollTracker(listState) }
+                                if (stateKey == contentKey) {
+                                    SideEffect {
+                                        if (activeScrollTracker !== tracker) {
+                                            activeScrollTracker = tracker
+                                        }
+                                    }
+                                }
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("watch_folders_timeline_list"),
+                                    contentPadding = PaddingValues(
+                                        start = 16.dp,
+                                        end = 18.dp,
+                                        top = 0.dp,
+                                        bottom = bottomBarPadding + 18.dp
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(0.dp)
+                                ) {
+                                    item(key = "__top_header_spacer__", contentType = "top_spacer") {
+                                        Spacer(modifier = Modifier.height(headerTopPaddingDp))
+                                    }
+                                    itemsIndexed(
+                                        items = folders,
+                                        key = { _, folder -> "tml_folder_${folder.id}" },
+                                        contentType = { _, _ -> "folder_timeline" }
+                                    ) { index, folder ->
+                                        val coverPath = if (watchSettings.autoFetchOnlineFolderCovers) {
+                                            cachedFolderCovers[OnlineFolderCoverFetcher.buildFolderCacheKey(folder.name, false)]?.localFilePath
+                                        } else null
+                                        val leadThumb = folder.videos.firstOrNull()?.let { thumbnailBitmaps[it.id] }
+                                        FolderTimelineRow(
+                                            folder = folder,
+                                            isArabic = isArabic,
+                                            isLast = index == folders.lastIndex,
+                                            isPinned = isFolderPinned(folder),
+                                            isSelected = selectedFolderNames.contains(folder.name),
+                                            coverFilePath = coverPath,
+                                            leadThumbnailImage = leadThumb,
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                if (selectedFolderNames.isNotEmpty() || selectedVideoKeys.isNotEmpty()) {
+                                                    toggleFolderSelection(folder)
+                                                } else {
+                                                    activeFolderId = folder.id
+                                                }
+                                            },
+                                            onLongPress = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                toggleFolderSelection(folder)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            WatchFileDisplayMode.MONOLITH -> {
+                                val gridState = rememberLazyGridState()
+                                val tracker = remember(gridState) { GridScrollTracker(gridState) }
+                                if (stateKey == contentKey) {
+                                    SideEffect {
+                                        if (activeScrollTracker !== tracker) {
+                                            activeScrollTracker = tracker
+                                        }
+                                    }
+                                }
+                                val monolithColumns = if (maxWidth >= 600.dp) 2 else 1
+                                LazyVerticalGrid(
+                                    state = gridState,
+                                    columns = GridCells.Fixed(monolithColumns),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("watch_folders_monolith_grid"),
+                                    contentPadding = PaddingValues(
+                                        start = 18.dp,
+                                        end = 18.dp,
+                                        top = 0.dp,
+                                        bottom = bottomBarPadding + 18.dp
+                                    ),
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    item(
+                                        key = "__top_header_spacer__",
+                                        span = { GridItemSpan(maxLineSpan) },
+                                        contentType = "top_spacer"
+                                    ) {
+                                        Spacer(modifier = Modifier.height(headerTopPaddingDp))
+                                    }
+                                    items(folders, key = { "mon_folder_${it.id}" }, contentType = { "folder_monolith" }) { folder ->
+                                        val coverPath = if (watchSettings.autoFetchOnlineFolderCovers) {
+                                            cachedFolderCovers[OnlineFolderCoverFetcher.buildFolderCacheKey(folder.name, false)]?.localFilePath
+                                        } else null
+                                        val leadThumb = folder.videos.firstOrNull()?.let { thumbnailBitmaps[it.id] }
+                                        FolderMonolithCard(
+                                            folder = folder,
+                                            isArabic = isArabic,
+                                            isPinned = isFolderPinned(folder),
+                                            isSelected = selectedFolderNames.contains(folder.name),
+                                            coverFilePath = coverPath,
+                                            leadThumbnailImage = leadThumb,
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                if (selectedFolderNames.isNotEmpty() || selectedVideoKeys.isNotEmpty()) {
+                                                    toggleFolderSelection(folder)
+                                                } else {
+                                                    activeFolderId = folder.id
+                                                }
+                                            },
+                                            onLongPress = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                toggleFolderSelection(folder)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                         }
                         } else {
                         when (stateKey.fileDisplayMode) {
@@ -1810,6 +2064,248 @@ fun WatchScreen(
                                                 )
                                             }
                                         }
+                                    }
+                                }
+                            }
+
+                            WatchFileDisplayMode.CINEMA -> {
+                                val listState = rememberLazyListState()
+                                val tracker = remember(listState) { ListScrollTracker(listState) }
+                                if (stateKey == contentKey) {
+                                    SideEffect {
+                                        if (activeScrollTracker !== tracker) {
+                                            activeScrollTracker = tracker
+                                        }
+                                    }
+                                }
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("watch_videos_cinema_list"),
+                                    contentPadding = PaddingValues(
+                                        start = 18.dp,
+                                        end = 18.dp,
+                                        top = 0.dp,
+                                        bottom = bottomBarPadding + 18.dp
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                                ) {
+                                    item(key = "__top_header_spacer__", contentType = "top_spacer") {
+                                        Spacer(modifier = Modifier.height(headerTopPaddingDp))
+                                    }
+                                    items(filteredVideos, key = { "cin_video_${it.id}" }, contentType = { "video_cinema" }) { video ->
+                                        val vidKey = prefsRepo.canonicalVideoKey(video.id, video.uriString)
+                                        val savedProg = videoProgressByKey[vidKey]
+                                            ?: videoProgressByKey["raw_id:${video.id}"]
+                                        VideoCinemaCard(
+                                            video = video,
+                                            isArabic = isArabic,
+                                            thumbnailImage = thumbnailBitmaps[video.id],
+                                            savedProgress = savedProg,
+                                            hideFileExtensions = hideFileExtensions,
+                                            isNewVideo = isVideoNew(video),
+                                            isPinned = isVideoPinned(video),
+                                            isSelected = selectedVideoKeys.contains(vidKey),
+                                            onPlay = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                if (selectedVideoKeys.isNotEmpty() || selectedFolderNames.isNotEmpty()) {
+                                                    toggleVideoSelection(video)
+                                                } else {
+                                                    openVideoForPlayback(video.toMediaItem())
+                                                }
+                                            },
+                                            onLongPress = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                toggleVideoSelection(video)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            WatchFileDisplayMode.ATELIER -> {
+                                val gridState = rememberLazyGridState()
+                                val tracker = remember(gridState) { GridScrollTracker(gridState) }
+                                if (stateKey == contentKey) {
+                                    SideEffect {
+                                        if (activeScrollTracker !== tracker) {
+                                            activeScrollTracker = tracker
+                                        }
+                                    }
+                                }
+                                LazyVerticalGrid(
+                                    state = gridState,
+                                    columns = GridCells.Fixed(adaptiveGridColumns),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("watch_videos_atelier_grid"),
+                                    contentPadding = PaddingValues(
+                                        start = 18.dp,
+                                        end = 18.dp,
+                                        top = 0.dp,
+                                        bottom = bottomBarPadding + 18.dp
+                                    ),
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    item(
+                                        key = "__top_header_spacer__",
+                                        span = { GridItemSpan(maxLineSpan) },
+                                        contentType = "top_spacer"
+                                    ) {
+                                        Spacer(modifier = Modifier.height(headerTopPaddingDp))
+                                    }
+                                    items(filteredVideos, key = { "atl_video_${it.id}" }, contentType = { "video_atelier" }) { video ->
+                                        val vidKey = prefsRepo.canonicalVideoKey(video.id, video.uriString)
+                                        val savedProg = videoProgressByKey[vidKey]
+                                            ?: videoProgressByKey["raw_id:${video.id}"]
+                                        VideoAtelierCard(
+                                            video = video,
+                                            isArabic = isArabic,
+                                            thumbnailImage = thumbnailBitmaps[video.id],
+                                            savedProgress = savedProg,
+                                            hideFileExtensions = hideFileExtensions,
+                                            isNewVideo = isVideoNew(video),
+                                            isPinned = isVideoPinned(video),
+                                            isSelected = selectedVideoKeys.contains(vidKey),
+                                            onPlay = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                if (selectedVideoKeys.isNotEmpty() || selectedFolderNames.isNotEmpty()) {
+                                                    toggleVideoSelection(video)
+                                                } else {
+                                                    openVideoForPlayback(video.toMediaItem())
+                                                }
+                                            },
+                                            onLongPress = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                toggleVideoSelection(video)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            WatchFileDisplayMode.TIMELINE -> {
+                                val listState = rememberLazyListState()
+                                val tracker = remember(listState) { ListScrollTracker(listState) }
+                                if (stateKey == contentKey) {
+                                    SideEffect {
+                                        if (activeScrollTracker !== tracker) {
+                                            activeScrollTracker = tracker
+                                        }
+                                    }
+                                }
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("watch_videos_timeline_list"),
+                                    contentPadding = PaddingValues(
+                                        start = 16.dp,
+                                        end = 18.dp,
+                                        top = 0.dp,
+                                        bottom = bottomBarPadding + 18.dp
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(0.dp)
+                                ) {
+                                    item(key = "__top_header_spacer__", contentType = "top_spacer") {
+                                        Spacer(modifier = Modifier.height(headerTopPaddingDp))
+                                    }
+                                    itemsIndexed(
+                                        items = filteredVideos,
+                                        key = { _, video -> "tml_video_${video.id}" },
+                                        contentType = { _, _ -> "video_timeline" }
+                                    ) { index, video ->
+                                        val vidKey = prefsRepo.canonicalVideoKey(video.id, video.uriString)
+                                        val savedProg = videoProgressByKey[vidKey]
+                                            ?: videoProgressByKey["raw_id:${video.id}"]
+                                        VideoTimelineRow(
+                                            video = video,
+                                            isArabic = isArabic,
+                                            isLast = index == filteredVideos.lastIndex,
+                                            thumbnailImage = thumbnailBitmaps[video.id],
+                                            savedProgress = savedProg,
+                                            hideFileExtensions = hideFileExtensions,
+                                            isNewVideo = isVideoNew(video),
+                                            isPinned = isVideoPinned(video),
+                                            isSelected = selectedVideoKeys.contains(vidKey),
+                                            onPlay = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                if (selectedVideoKeys.isNotEmpty() || selectedFolderNames.isNotEmpty()) {
+                                                    toggleVideoSelection(video)
+                                                } else {
+                                                    openVideoForPlayback(video.toMediaItem())
+                                                }
+                                            },
+                                            onLongPress = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                toggleVideoSelection(video)
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            WatchFileDisplayMode.MONOLITH -> {
+                                val gridState = rememberLazyGridState()
+                                val tracker = remember(gridState) { GridScrollTracker(gridState) }
+                                if (stateKey == contentKey) {
+                                    SideEffect {
+                                        if (activeScrollTracker !== tracker) {
+                                            activeScrollTracker = tracker
+                                        }
+                                    }
+                                }
+                                val monolithColumns = if (maxWidth >= 600.dp) 2 else 1
+                                LazyVerticalGrid(
+                                    state = gridState,
+                                    columns = GridCells.Fixed(monolithColumns),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("watch_videos_monolith_grid"),
+                                    contentPadding = PaddingValues(
+                                        start = 18.dp,
+                                        end = 18.dp,
+                                        top = 0.dp,
+                                        bottom = bottomBarPadding + 18.dp
+                                    ),
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    item(
+                                        key = "__top_header_spacer__",
+                                        span = { GridItemSpan(maxLineSpan) },
+                                        contentType = "top_spacer"
+                                    ) {
+                                        Spacer(modifier = Modifier.height(headerTopPaddingDp))
+                                    }
+                                    items(filteredVideos, key = { "mon_video_${it.id}" }, contentType = { "video_monolith" }) { video ->
+                                        val vidKey = prefsRepo.canonicalVideoKey(video.id, video.uriString)
+                                        val savedProg = videoProgressByKey[vidKey]
+                                            ?: videoProgressByKey["raw_id:${video.id}"]
+                                        VideoMonolithCard(
+                                            video = video,
+                                            isArabic = isArabic,
+                                            thumbnailImage = thumbnailBitmaps[video.id],
+                                            savedProgress = savedProg,
+                                            hideFileExtensions = hideFileExtensions,
+                                            isNewVideo = isVideoNew(video),
+                                            isPinned = isVideoPinned(video),
+                                            isSelected = selectedVideoKeys.contains(vidKey),
+                                            onPlay = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                if (selectedVideoKeys.isNotEmpty() || selectedFolderNames.isNotEmpty()) {
+                                                    toggleVideoSelection(video)
+                                                } else {
+                                                    openVideoForPlayback(video.toMediaItem())
+                                                }
+                                            },
+                                            onLongPress = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                toggleVideoSelection(video)
+                                            }
+                                        )
                                     }
                                 }
                             }
@@ -2335,125 +2831,170 @@ fun WatchScreen(
                 }
             }
 
-            // Quick Sort & Unwatched Filter Bar (when not in multi-select)
+            // Formal Executive Sort & Unwatched Filter Bar (when not in multi-select)
             AnimatedVisibility(visible = !hasInlineSelection) {
+                val isCustomSort = watchSettings.sortBy != WatchSortBy.DEFAULT
+                val sortCriteriaText = when (watchSettings.sortBy) {
+                    WatchSortBy.DEFAULT -> if (isArabic) "الافتراضي" else "Default"
+                    WatchSortBy.NAME -> if (isArabic) "الاسم" else "Name"
+                    WatchSortBy.DURATION -> if (isArabic) "المدة" else "Length"
+                    WatchSortBy.SIZE -> if (isArabic) "الحجم" else "Size"
+                }
+                val isAsc = watchSettings.sortDirection == WatchSortDirection.ASCENDING
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = 20.dp, vertical = 3.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val sortLabel = when (watchSettings.sortBy) {
-                        WatchSortBy.DEFAULT -> if (isArabic) "ترتيب: افتراضي" else "Sort: Default"
-                        WatchSortBy.NAME -> if (isArabic) "ترتيب: الاسم" else "Sort: Name"
-                        WatchSortBy.DURATION -> if (isArabic) "ترتيب: المدة" else "Sort: Length"
-                        WatchSortBy.SIZE -> if (isArabic) "ترتيب: الحجم" else "Sort: Size"
-                    }
-                    Surface(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            val entries = WatchSortBy.entries
-                            val next = entries[(watchSettings.sortBy.ordinal + 1) % entries.size]
-                            watchViewModel.setSortBy(next)
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (watchSettings.sortBy != WatchSortBy.DEFAULT) aura.accentCyanSoft else aura.unselectedChipBg,
-                        border = BorderStroke(
-                            0.8.dp,
-                            if (watchSettings.sortBy != WatchSortBy.DEFAULT) aura.accentCyan.copy(alpha = 0.55f) else aura.borderSubtle
-                        ),
+                    // Unified Formal Split Control: Criteria Segment | Hairline | Order Direction Segment
+                    Row(
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
-                            .testTag("watch_quick_sort_button")
+                            .weight(1f, fill = false)
+                            .glassContainer(
+                                defaultRadiusDp = 11f,
+                                fallbackBg = aura.surfaceElevated.copy(alpha = 0.88f),
+                                fallbackBorder = BorderStroke(
+                                    width = 0.9.dp,
+                                    color = if (isCustomSort) aura.accentCyan.copy(alpha = 0.45f) else aura.borderSubtle
+                                ),
+                                tintColor = if (isCustomSort) aura.accentCyanSoft.copy(alpha = 0.45f) else null,
+                                accentColor = if (isCustomSort) aura.accentCyan else null,
+                                useBackdropCapture = true
+                            )
+                            .clip(RoundedCornerShape(resolvedCornerDp(11f).dp)),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    val entries = WatchSortBy.entries
+                                    val next = entries[(watchSettings.sortBy.ordinal + 1) % entries.size]
+                                    watchViewModel.setSortBy(next)
+                                }
+                                .padding(horizontal = 12.dp)
+                                .testTag("watch_quick_sort_button"),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Sort,
                                 contentDescription = null,
-                                tint = if (watchSettings.sortBy != WatchSortBy.DEFAULT) aura.accentCyan else aura.textSecondary,
-                                modifier = Modifier.size(14.dp)
+                                tint = if (isCustomSort) aura.accentCyan else aura.textSecondary,
+                                modifier = Modifier.size(15.dp)
                             )
                             Text(
-                                text = sortLabel,
+                                text = if (isArabic) "الفرز" else "SORT",
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    color = if (watchSettings.sortBy != WatchSortBy.DEFAULT) aura.accentCyan else aura.textPrimary,
+                                    color = aura.textSecondary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 9.sp,
+                                    letterSpacing = 1.0.sp
+                                )
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(3.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isCustomSort) aura.accentCyan else aura.textSecondary.copy(alpha = 0.45f))
+                            )
+                            Text(
+                                text = sortCriteriaText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = if (isCustomSort) aura.accentCyan else aura.textPrimary,
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 10.5.sp
+                                    fontSize = 11.5.sp
                                 )
                             )
                         }
-                    }
 
-                    val isAsc = watchSettings.sortDirection == WatchSortDirection.ASCENDING
-                    Surface(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            watchViewModel.setSortDirection(
-                                if (isAsc) WatchSortDirection.DESCENDING else WatchSortDirection.ASCENDING
-                            )
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        color = aura.unselectedChipBg,
-                        border = BorderStroke(0.8.dp, aura.borderSubtle),
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
-                            .testTag("watch_quick_sort_dir_button")
-                    ) {
                         Box(
-                            modifier = Modifier.padding(horizontal = 9.dp),
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(22.dp)
+                                .background(aura.borderSubtle)
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    watchViewModel.setSortDirection(
+                                        if (isAsc) WatchSortDirection.DESCENDING else WatchSortDirection.ASCENDING
+                                    )
+                                }
+                                .padding(horizontal = 12.dp)
+                                .testTag("watch_quick_sort_dir_button"),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = if (isAsc) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
                                 contentDescription = if (isAsc) "Ascending" else "Descending",
-                                tint = aura.accentCyan,
+                                tint = if (isCustomSort) aura.accentCyan else aura.textPrimary,
                                 modifier = Modifier.size(15.dp)
                             )
                         }
                     }
 
-                    Surface(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            showUnwatchedOnly = !showUnwatchedOnly
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (showUnwatchedOnly) aura.accentCyanSoft else aura.unselectedChipBg,
-                        border = BorderStroke(
-                            0.8.dp,
-                            if (showUnwatchedOnly) aura.accentCyan.copy(alpha = 0.7f) else aura.borderSubtle
-                        ),
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    // Formal Unwatched Filter Pill
+                    Row(
                         modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
-                            .testTag("watch_quick_unwatched_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            if (showUnwatchedOnly) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = aura.accentCyan,
-                                    modifier = Modifier.size(13.dp)
-                                )
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .glassContainer(
+                                defaultRadiusDp = 11f,
+                                fallbackBg = if (showUnwatchedOnly) aura.accentCyanSoft.copy(alpha = 0.65f) else aura.surfaceElevated.copy(alpha = 0.88f),
+                                fallbackBorder = BorderStroke(
+                                    width = 0.9.dp,
+                                    color = if (showUnwatchedOnly) aura.accentCyan.copy(alpha = 0.65f) else aura.borderSubtle
+                                ),
+                                tintColor = if (showUnwatchedOnly) aura.accentCyanSoft else null,
+                                accentColor = if (showUnwatchedOnly) aura.accentCyan else null,
+                                useBackdropCapture = true
+                            )
+                            .clip(RoundedCornerShape(resolvedCornerDp(11f).dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showUnwatchedOnly = !showUnwatchedOnly
                             }
-                            Text(
-                                text = if (isArabic) "غير مشاهد" else "Unwatched",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = if (showUnwatchedOnly) aura.accentCyan else aura.textPrimary,
-                                    fontWeight = if (showUnwatchedOnly) FontWeight.Bold else FontWeight.Medium,
-                                    fontSize = 10.5.sp
-                                )
+                            .padding(horizontal = 13.dp)
+                            .testTag("watch_quick_unwatched_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        if (showUnwatchedOnly) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = aura.accentCyan,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .border(1.3.dp, aura.textSecondary.copy(alpha = 0.65f), CircleShape)
                             )
                         }
+                        Text(
+                            text = if (isArabic) "غير مشاهد" else "Unwatched",
+                            maxLines = 1,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = if (showUnwatchedOnly) aura.accentCyan else aura.textPrimary,
+                                fontWeight = if (showUnwatchedOnly) FontWeight.Bold else FontWeight.SemiBold,
+                                fontSize = 11.5.sp,
+                                letterSpacing = 0.2.sp
+                            )
+                        )
                     }
                 }
             }
@@ -3883,7 +4424,7 @@ private fun FolderGalleryTileCard(
 }
 
 @Composable
-private fun FolderCoverArtwork(
+internal fun FolderCoverArtwork(
     folder: VideoFolder,
     coverFilePath: String?,
     leadVideo: LocalDeviceVideo?,
@@ -4096,7 +4637,7 @@ fun FolderItemCard(
 }
 
 @Composable
-private fun NewVideoBadgePill(
+internal fun NewVideoBadgePill(
     modifier: Modifier = Modifier,
     compact: Boolean = false
 ) {
@@ -4146,7 +4687,7 @@ private fun NewVideoBadgePill(
 }
 
 @Composable
-private fun SelectionCheckBadge(
+internal fun SelectionCheckBadge(
     modifier: Modifier = Modifier,
     compact: Boolean = false
 ) {
@@ -4751,7 +5292,7 @@ private fun buildGalleryMosaicRows(videos: List<LocalDeviceVideo>): List<Gallery
 }
 
 @Composable
-private fun VideoPosterContent(
+internal fun VideoPosterContent(
     video: LocalDeviceVideo,
     aspectRatio: Float,
     thumbnailImage: ImageBitmap? = null,

@@ -762,7 +762,7 @@ internal fun ListenFloatingGlassPillSurface(
             )
         }
     }
-    val barTintColor = if (isDarkGlass) Color(0xFF0A140F) else Color(0xFFF5FBF7)
+    val barTintColor = if (isDarkGlass) Color(0xFF171513) else Color(0xFFF8F5F0)
     val grainBitmap = remember { buildListenGlassGrainBitmap(sizePx = 96) }
 
     LiquidGlassBackdropSurface(

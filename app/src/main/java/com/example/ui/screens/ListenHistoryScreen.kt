@@ -72,7 +72,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asImageBitmap
@@ -95,6 +97,7 @@ import coil.compose.AsyncImage
 import com.example.data.model.LocalAudioTrack
 import com.example.data.util.LocalMediaScanner
 import com.example.ui.components.LocalFloatingBottomBarPadding
+import com.example.ui.components.rememberAuraUnifiedHeaderPalette
 import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LiquidGlassBackdropHolder
@@ -214,16 +217,31 @@ internal fun ListenHistoryScreen(
     val captureHistoryGlassBackdrop = !powerSave.isUltraBatterySaverActive
     val historyBackdropLayer = rememberGraphicsLayer()
     var historyBackdropOrigin by remember { mutableStateOf(Offset.Zero) }
-    val screenBg = if (aura.isDark) aura.background else Color(0xFFFFFFFF)
-    val floatingPillBg = if (aura.isDark) Color(0xEB1C1C1F) else Color(0xF5FFFFFF)
-    val heroCardBg = if (aura.isDark) Color(0xFF1A1A1E) else Color(0xFFECECEF)
-    val capsuleTrackBg = if (aura.isDark) Color(0xFF1C1C1F) else Color(0xFFF0F0F3)
-    val activeTabBg = if (aura.isDark) Color(0xFF2C2C32) else Color.White
+    val headerPalette = rememberAuraUnifiedHeaderPalette()
+    val screenBg = aura.background
+    val floatingPillBg = aura.surfaceElevated
+    val heroCardBg = aura.surfaceCard
+    val capsuleTrackBg = aura.surfaceSubtle
+    val activeTabBg = if (aura.isDark) Color(0xFF3E372F) else Color(0xFFFFFFFF)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(screenBg)
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            headerPalette.warmGlowColor,
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.24f, size.height * 0.20f),
+                        radius = size.width * 0.85f
+                    ),
+                    radius = size.width * 0.85f,
+                    center = Offset(size.width * 0.24f, size.height * 0.20f)
+                )
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,

@@ -885,7 +885,7 @@ internal fun LyricsSearchBottomSheet(
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = aura.accentCyan,
-                        contentColor = Color(0xFF061018)
+                        contentColor = aura.primaryCtaContent
                     ),
                     modifier = Modifier.height(52.dp)
                 ) {

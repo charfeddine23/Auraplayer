@@ -70,9 +70,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import com.example.ui.components.rememberAuraUnifiedHeaderPalette
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -221,6 +223,7 @@ internal fun LocalMusicScreen(
     }
 
     val aura = MaterialTheme.aura
+    val headerPalette = rememberAuraUnifiedHeaderPalette()
     val glassConfig = LocalLiquidGlassConfig.current
     val powerSave = LocalAuraPowerSave.current
     val captureLocalGlassBackdrop = !powerSave.isUltraBatterySaverActive
@@ -231,6 +234,20 @@ internal fun LocalMusicScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(aura.background)
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            headerPalette.warmGlowColor,
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.24f, size.height * 0.20f),
+                        radius = size.width * 0.85f
+                    ),
+                    radius = size.width * 0.85f,
+                    center = Offset(size.width * 0.24f, size.height * 0.20f)
+                )
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -257,36 +274,6 @@ internal fun LocalMusicScreen(
                     }
                 )
         ) {
-        if (albumPalette != null && activeTrack != null && !glassConfig.enabled) {
-            ListenCoverAmbientBackdrop(
-                currentTrack = activeTrack,
-                coverBitmap = activeCoverBitmap,
-                palette = albumPalette,
-                isPlaying = isPlaying,
-                isDark = aura.isDark,
-                lightBaseBackground = aura.background
-            )
-        } else {
-            AuraAtmosphericLayer()
-
-            if (!glassConfig.enabled) {
-                // Subtle vertical gradient backdrop tinted by active AuraTheme
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(380.dp)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    aura.ambientPrimary.copy(alpha = if (aura.isDark) 0.16f else 0.10f),
-                                    aura.background.copy(alpha = 0.65f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                )
-            }
-        }
 
         val bottomDockPadding = LocalFloatingBottomBarPadding.current
         val watchViewModel: WatchViewModel = viewModel()

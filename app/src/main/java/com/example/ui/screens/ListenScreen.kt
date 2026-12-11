@@ -61,7 +61,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -342,8 +344,8 @@ fun ListenScreen(
         rememberCoverAdaptedAuraPalette(baseAura = baseAura, albumPalette = albumPalette)
     }
 
-    LaunchedEffect(coverAdaptedAura.background, coverAdaptedAura.surfaceElevated) {
-        onDynamicBottomColorsChange(coverAdaptedAura.background, coverAdaptedAura.surfaceElevated)
+    LaunchedEffect(baseAura.background, baseAura.surfaceElevated) {
+        onDynamicBottomColorsChange(baseAura.background, baseAura.surfaceElevated)
     }
 
     val bottomDockPadding = LocalFloatingBottomBarPadding.current
@@ -352,32 +354,28 @@ fun ListenScreen(
         animationSpec = tween(durationMillis = if (showFullNowPlaying) 110 else 190),
         label = "listen_library_content_alpha"
     )
-    CompositionLocalProvider(LocalAuraPalette provides coverAdaptedAura) {
-    val aura = MaterialTheme.aura
+    val aura = baseAura
+    val headerPalette = rememberAuraUnifiedHeaderPalette()
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(aura.background)
-            .testTag("listen_screen")
-    ) {
-        if (libraryContentAlpha > 0.01f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = libraryContentAlpha }
-            ) {
-                ListenCoverAmbientBackdrop(
-                    currentTrack = currentTrack,
-                    coverBitmap = currentCoverBitmap,
-                    palette = albumPalette,
-                    isPlaying = isPlaying,
-                    isDark = baseAura.isDark,
-                    lightBaseBackground = baseAura.background
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            headerPalette.warmGlowColor,
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.24f, size.height * 0.20f),
+                        radius = size.width * 0.85f
+                    ),
+                    radius = size.width * 0.85f,
+                    center = Offset(size.width * 0.24f, size.height * 0.20f)
                 )
             }
-        }
-
-        val headerPalette = rememberAuraUnifiedHeaderPalette()
+            .testTag("listen_screen")
+    ) {
 
         // Main Library Surface themed with active AuraTheme + unified Watch-matched top banner
         Column(
@@ -716,6 +714,7 @@ fun ListenScreen(
             modifier = Modifier.zIndex(30f)
         ) {
             androidx.compose.runtime.key(playerOpenSessionNonce) {
+            CompositionLocalProvider(LocalAuraPalette provides coverAdaptedAura) {
             ListenNowPlayingOverlay(
                 isArabic = isArabic,
                 currentTrack = currentTrack,
@@ -836,6 +835,7 @@ fun ListenScreen(
                     }
                 }
             )
+            }
             }
         }
 
@@ -1218,7 +1218,6 @@ fun ListenScreen(
                 }
             )
         }
-    }
     }
 }
 

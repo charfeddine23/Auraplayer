@@ -1339,14 +1339,10 @@ internal fun FloatingMiniPlayerCapsuleBar(
     val capsuleShape = RoundedCornerShape(capsuleRadiusDp.dp)
     val cardColor = when {
         glassConfig.enabled -> Color.Transparent
-        aura.isDark -> Color(0xF51C1C20)
-        else -> Color(0xF6FFFFFF)
+        aura.isDark -> aura.surfaceElevated
+        else -> aura.surfaceCard
     }
-    val borderColor = if (aura.isDark) {
-        Color(0x28FFFFFF)
-    } else {
-        aura.borderSubtle
-    }
+    val borderColor = aura.borderSubtle
     val actionLabel = if (isArabic) {
         "فتح مشغل الموسيقى الرئيسي: ${track.title}"
     } else {

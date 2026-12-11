@@ -114,8 +114,6 @@ fun HomeScreen(
     val audioProgressStep = remember(audioPositionMs, audioDurationMs) {
         if (audioDurationMs > 0f && audioPositionMs > 1000f) {
             (((audioPositionMs / audioDurationMs).coerceIn(0f, 1f)) * 40f).toInt() / 40f
-                }
-            }
         } else {
             null
         }

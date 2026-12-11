@@ -28,6 +28,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.BorderStroke
@@ -244,6 +245,7 @@ data class VideoFolder(
 )
 
 private data class WatchContentKey(
+    val browseTab: WatchBrowseTab,
     val category: WatchCategory,
     val fileDisplayMode: WatchFileDisplayMode,
     val folderId: String?
@@ -372,6 +374,8 @@ fun WatchScreen(
     }
     var selectedCategory by remember { mutableStateOf(initialModePair.first) }
     var selectedFileDisplayMode by remember { mutableStateOf(initialModePair.second) }
+    var activeBrowseTab by remember { mutableStateOf(WatchBrowseTab.EXPLORE) }
+    var isSearchOpen by remember { mutableStateOf(false) }
 
     var searchQuery by remember { mutableStateOf("") }
     var activeFolderId by remember { mutableStateOf<String?>(null) }
@@ -398,22 +402,32 @@ fun WatchScreen(
     var batchVideosToDelete by remember { mutableStateOf<List<LocalDeviceVideo>>(emptyList()) }
     val hasInlineSelection = selectedVideoKeys.isNotEmpty() || selectedFolderNames.isNotEmpty()
 
-    LaunchedEffect(selectedCategory, activeFolderId, showWatchSettings) {
+    LaunchedEffect(activeBrowseTab, selectedCategory, activeFolderId, showWatchSettings) {
         selectedVideoKeys = emptySet()
         selectedFolderNames = emptySet()
     }
 
-    // Guarantee system Back steps back 1 level inside Watch (Selection -> Search -> Folder -> previous tab)
+    // Guarantee system Back steps back 1 level inside Watch (Selection -> Search -> Folder -> Explore tab)
     BackHandler(
-        enabled = !showWatchSettings && (hasInlineSelection || searchQuery.isNotEmpty() || activeFolderId != null)
+        enabled = !showWatchSettings && (
+            hasInlineSelection ||
+                isSearchOpen ||
+                searchQuery.isNotEmpty() ||
+                activeFolderId != null ||
+                activeBrowseTab != WatchBrowseTab.EXPLORE
+            )
     ) {
         when {
             hasInlineSelection -> {
                 selectedVideoKeys = emptySet()
                 selectedFolderNames = emptySet()
             }
-            searchQuery.isNotEmpty() -> searchQuery = ""
+            isSearchOpen || searchQuery.isNotEmpty() -> {
+                searchQuery = ""
+                isSearchOpen = false
+            }
             activeFolderId != null -> activeFolderId = null
+            activeBrowseTab != WatchBrowseTab.EXPLORE -> activeBrowseTab = WatchBrowseTab.EXPLORE
         }
     }
 
@@ -981,15 +995,73 @@ fun WatchScreen(
         }
     }
 
-    var headerFullHeightPx by remember { mutableFloatStateOf(0f) }
     var activeScrollTracker by remember { mutableStateOf<WatchScrollTracker?>(null) }
+    val cinemaPalette = rememberWatchCinemaPalette()
+
+    val featuredShowcaseVideos by remember {
+        derivedStateOf {
+            val pinned = filteredVideos.filter { isVideoPinned(it) }
+            val recent = filteredVideos
+                .filterNot { isVideoPinned(it) }
+                .sortedByDescending { it.dateAddedTimestampMs }
+            (pinned + recent).take(16)
+        }
+    }
+
+    val continueShowcaseVideos by remember {
+        derivedStateOf {
+            val watchedPairs = filteredVideos.mapNotNull { video ->
+                val vidKey = prefsRepo.canonicalVideoKey(video.id, video.uriString)
+                val prog = videoProgressByKey[vidKey] ?: videoProgressByKey["raw_id:${video.id}"]
+                if (prog != null && prog.progress > 0.01f) {
+                    video to prog
+                } else {
+                    null
+                }
+            }.sortedByDescending { it.second.timestamp }
+
+            if (watchedPairs.size >= 4) {
+                watchedPairs.take(12)
+            } else {
+                val existingIds = watchedPairs.map { it.first.id }.toSet()
+                val supplemental = filteredVideos
+                    .filterNot { it.id in existingIds }
+                    .take((8 - watchedPairs.size).coerceAtLeast(0))
+                    .map { it to null }
+                watchedPairs + supplemental
+            }
+        }
+    }
+
+    val pinnedShowcaseVideos by remember {
+        derivedStateOf { filteredVideos.filter { isVideoPinned(it) } }
+    }
+    val bookmarkedShowcaseVideos by remember(bookmarkGroups) {
+        derivedStateOf {
+            val bookmarkedIds = bookmarkGroups.map { it.videoId }.toSet()
+            val bookmarkedUris = bookmarkGroups.mapNotNull { it.uriString }.toSet()
+            filteredVideos.filter { vid ->
+                vid.id in bookmarkedIds || (vid.uriString != null && vid.uriString in bookmarkedUris)
+            }
+        }
+    }
+    val unwatchedShowcaseVideos by remember {
+        derivedStateOf {
+            filteredVideos.filter { vid ->
+                val vidKey = prefsRepo.canonicalVideoKey(vid.id, vid.uriString)
+                val prog = videoProgressByKey[vidKey] ?: videoProgressByKey["raw_id:${vid.id}"]
+                (prog?.progress ?: 0f) < 0.85f
+            }
+        }
+    }
 
     val isActiveCollectionEmpty by remember {
         derivedStateOf {
-            if (selectedCategory == WatchCategory.FOLDERS && activeFolderId == null) {
-                folders.isEmpty()
-            } else {
-                filteredVideos.isEmpty()
+            when {
+                activeFolderId != null -> filteredVideos.isEmpty()
+                activeBrowseTab == WatchBrowseTab.FOLDERS -> folders.isEmpty()
+                activeBrowseTab == WatchBrowseTab.MY_LIST -> false
+                else -> filteredVideos.isEmpty()
             }
         }
     }
@@ -1000,251 +1072,1141 @@ fun WatchScreen(
         }
     }
 
-    val density = LocalDensity.current
-    val statusBarTopDp = LocalStableStatusBarTop.current ?: rememberStableStatusBarTopDp()
-    val headerTopPaddingDp = with(density) { headerFullHeightPx.toDp() }.coerceAtLeast(statusBarTopDp)
-    val topFadeHeightDp = statusBarTopDp + 72.dp
+    val headerTopPaddingDp = 10.dp
 
-    val rootGlassEnabled = LocalLiquidGlassConfig.current.enabled
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(aura.background)
+            .background(cinemaPalette.bgBase)
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            cinemaPalette.warmGlowColor,
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.24f, size.height * 0.20f),
+                        radius = size.width * 0.85f
+                    ),
+                    radius = size.width * 0.85f,
+                    center = Offset(size.width * 0.24f, size.height * 0.20f)
+                )
+            }
             .testTag("watch_screen_part2")
     ) {
-        // Liquid Glass M5 Ambient Glow flowing seamlessly from top edge behind transparent status bar
-        AuraAtmosphericLayer()
+        val activeHeaderFolder = remember(activeFolderId, allFolders) {
+            activeFolderId?.let { id -> allFolders.find { it.id == id } }
+        }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clipToBounds()
-        ) {
-            // 1. Scrollable Content Area at FIXED full height (never remeasures on scroll!)
-            if (!isLoading && isActiveCollectionEmpty) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            WatchCinemaTopHeader(
+                palette = cinemaPalette,
+                isArabic = isArabic,
+                activeFolder = activeHeaderFolder,
+                visibleVideosCount = visibleVideos.size,
+                isSearchOpen = isSearchOpen,
+                onBackFromFolder = { activeFolderId = null },
+                onToggleSearch = {
+                    val next = !isSearchOpen
+                    isSearchOpen = next
+                    if (!next) {
+                        searchQuery = ""
+                    }
+                },
+                onOpenSettings = { showWatchSettings = true }
+            )
+
+            WatchCinemaCategoryTabs(
+                palette = cinemaPalette,
+                activeTab = activeBrowseTab,
+                isArabic = isArabic,
+                onSelectTab = { targetTab ->
+                    activeBrowseTab = targetTab
+                    activeFolderId = null
+                    when (targetTab) {
+                        WatchBrowseTab.FOLDERS -> {
+                            selectedCategory = WatchCategory.FOLDERS
+                            prefsRepo.saveWatchViewMode("${WatchCategory.FOLDERS.name}:${selectedFileDisplayMode.name}")
+                        }
+                        WatchBrowseTab.ALL_VIDEOS -> {
+                            selectedCategory = WatchCategory.FILES
+                            prefsRepo.saveWatchViewMode("${WatchCategory.FILES.name}:${selectedFileDisplayMode.name}")
+                        }
+                        else -> Unit
+                    }
+                }
+            )
+
+            // Permission Request Banner (if permission is not yet granted)
+            if (!hasStoragePermission) {
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(
-                            top = headerTopPaddingDp,
-                            bottom = bottomBarPadding,
-                            start = 24.dp,
-                            end = 24.dp
-                        ),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(cinemaPalette.tabStripBg)
+                        .border(1.dp, cinemaPalette.accentAmber.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                        .testTag("storage_permission_banner")
                 ) {
-                    val emptyGlass = LocalLiquidGlassConfig.current
-                    val emptyRadiusDp = if (emptyGlass.enabled) emptyGlass.cornerRadiusDp else 22f
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(emptyRadiusDp.dp))
-                            .then(
-                                if (emptyGlass.enabled) {
-                                    Modifier.liquidGlassSurface(
-                                        config = emptyGlass,
-                                        cornerRadiusDp = emptyRadiusDp,
-                                        useBackdropCapture = false
-                                    )
-                                } else {
-                                    Modifier.border(1.dp, aura.borderSubtle, RoundedCornerShape(emptyRadiusDp.dp))
-                                }
-                            ),
-                        shape = RoundedCornerShape(emptyRadiusDp.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (emptyGlass.enabled) Color.Transparent else aura.surfaceCard
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(68.dp)
-                                    .clip(CircleShape)
-                                    .background(aura.accentCyanSoft),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.FolderOpen,
-                                    contentDescription = null,
-                                    tint = aura.accentCyan,
-                                    modifier = Modifier.size(36.dp)
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.LockOpen,
+                                contentDescription = null,
+                                tint = cinemaPalette.accentAmber,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (searchQuery.isNotBlank()) {
-                                    if (isArabic) "لا توجد نتائج مطابقة" else "No Matching Videos"
-                                } else {
-                                    if (isArabic) "لا توجد فيديوهات في الهاتف" else "No Videos Found on Phone"
-                                },
-                                style = MaterialTheme.typography.titleMedium.copy(
+                                text = if (isArabic) "إذن قراءة ملفات الفيديو في الهاتف" else "Device Storage Permission Required",
+                                style = MaterialTheme.typography.titleSmall.copy(
                                     fontWeight = FontWeight.Bold,
-                                    color = aura.textPrimary,
-                                    textAlign = TextAlign.Center
+                                    color = cinemaPalette.textPrimary
                                 )
                             )
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Text(
-                                text = if (searchQuery.isNotBlank()) {
-                                    if (isArabic) "جرب البحث باسم ملف آخر." else "Try searching with a different file name."
-                                } else {
-                                    if (isArabic) {
-                                        "لم يتم العثور على أي مقطع فيديو في ذاكرة الهاتف. اضغط على زر فتح ملفات الهاتف لاختيار الفيديوهات أو امنح صلاحية الوصول."
-                                    } else {
-                                        "No local videos found on your phone. Tap 'Open Phone Files' to choose videos from device storage, or grant permissions."
-                                    }
-                                },
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    color = aura.textSecondary,
-                                    textAlign = TextAlign.Center,
-                                    lineHeight = 18.sp
-                                )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (isArabic) {
+                                "يحتاج التطبيق لإذن قراءة ملفات الفيديو لعرض جميع مقاطع الفيديو المحفوظة في ذاكرة هاتفك وتشغيلها مباشرة."
+                            } else {
+                                "Grant video access permission to automatically discover and list all videos on your device storage."
+                            },
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = cinemaPalette.textSecondary,
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.sp
                             )
-
-                            Spacer(modifier = Modifier.height(18.dp))
-
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Button(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    filePickerLauncher.launch(arrayOf("video/*"))
+                                    permissionLauncher.launch(LocalMediaScanner.getRequiredPermissions())
                                 },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = aura.accentCyan,
-                                    contentColor = if (aura.isDark) TextDark else Color.White
+                                    containerColor = cinemaPalette.accentAmber,
+                                    contentColor = Color(0xFF14110E)
                                 ),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth(0.9f)
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Default.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = if (isArabic) "فتح ملفات الهاتف" else "Open Phone Files",
-                                    fontWeight = FontWeight.Bold
+                                    text = if (isArabic) "منح الصلاحية الآن" else "Grant Permission",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.5.sp
                                 )
                             }
-
-                            Spacer(modifier = Modifier.height(8.dp))
 
                             OutlinedButton(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    quickMediaPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                                    )
+                                    filePickerLauncher.launch(arrayOf("video/*"))
                                 },
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = aura.textPrimary),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, aura.borderSubtle),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth(0.9f)
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, cinemaPalette.cardBorder),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = cinemaPalette.textPrimary),
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Text(
-                                    text = if (isArabic) "معرض الفيديوهات (Picker)" else "Video Gallery Picker",
-                                    fontSize = 12.sp
+                                    text = if (isArabic) "تصفح ملفات الهاتف" else "Browse Files",
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 11.5.sp
                                 )
                             }
                         }
                     }
                 }
-            } else {
-                val layoutDir = LocalLayoutDirection.current
-                val dirMultiplier = if (layoutDir == LayoutDirection.Rtl) -1 else 1
-                val watchSmoothEnter = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-                val watchSmoothExit = remember { CubicBezierEasing(0.4f, 0f, 1f, 1f) }
-                val contentKey = WatchContentKey(
-                    category = if (activeFolderId != null) WatchCategory.FILES else selectedCategory,
-                    fileDisplayMode = selectedFileDisplayMode,
-                    folderId = activeFolderId
-                )
+            }
 
-                val magazineRows = remember(filteredVideos) {
-                    buildMagazineRows(filteredVideos)
+            // Sort & Unwatched bar shown on All Videos or inside an opened Folder
+            AnimatedVisibility(
+                visible = !hasInlineSelection && (activeBrowseTab == WatchBrowseTab.ALL_VIDEOS || activeFolderId != null)
+            ) {
+                val isCustomSort = watchSettings.sortBy != WatchSortBy.DEFAULT
+                val sortCriteriaText = when (watchSettings.sortBy) {
+                    WatchSortBy.DEFAULT -> if (isArabic) "الافتراضي" else "Default"
+                    WatchSortBy.NAME -> if (isArabic) "الاسم" else "Name"
+                    WatchSortBy.DURATION -> if (isArabic) "المدة" else "Length"
+                    WatchSortBy.SIZE -> if (isArabic) "الحجم" else "Size"
                 }
-                val galleryMosaicRows = remember(filteredVideos) {
-                    buildGalleryMosaicRows(filteredVideos)
-                }
+                val isAsc = watchSettings.sortDirection == WatchSortDirection.ASCENDING
 
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(cinemaPalette.tabStripBg)
+                            .border(
+                                width = 0.9.dp,
+                                color = if (isCustomSort) cinemaPalette.accentAmber.copy(alpha = 0.55f) else cinemaPalette.cardBorder,
+                                shape = RoundedCornerShape(11.dp)
+                            ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    val entries = WatchSortBy.entries
+                                    val next = entries[(watchSettings.sortBy.ordinal + 1) % entries.size]
+                                    watchViewModel.setSortBy(next)
+                                }
+                                .padding(horizontal = 12.dp)
+                                .testTag("watch_quick_sort_button"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Sort,
+                                contentDescription = null,
+                                tint = if (isCustomSort) cinemaPalette.accentAmber else cinemaPalette.textSecondary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = if (isArabic) "الفرز" else "SORT",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = cinemaPalette.textSecondary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 9.sp,
+                                    letterSpacing = 1.0.sp
+                                )
+                            )
+                            Text(
+                                text = sortCriteriaText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = if (isCustomSort) cinemaPalette.accentAmber else cinemaPalette.textPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 11.5.sp
+                                )
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(20.dp)
+                                .background(cinemaPalette.tabStripHairline)
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    watchViewModel.setSortDirection(
+                                        if (isAsc) WatchSortDirection.DESCENDING else WatchSortDirection.ASCENDING
+                                    )
+                                }
+                                .padding(horizontal = 10.dp)
+                                .testTag("watch_quick_sort_dir_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isAsc) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+                                contentDescription = if (isAsc) "Ascending" else "Descending",
+                                tint = if (isCustomSort) cinemaPalette.accentAmber else cinemaPalette.textPrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(10.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(
+                                if (showUnwatchedOnly) cinemaPalette.activePillTop else cinemaPalette.tabStripBg
+                            )
+                            .border(
+                                width = 0.9.dp,
+                                color = if (showUnwatchedOnly) cinemaPalette.accentAmber.copy(alpha = 0.65f) else cinemaPalette.cardBorder,
+                                shape = RoundedCornerShape(11.dp)
+                            )
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showUnwatchedOnly = !showUnwatchedOnly
+                            }
+                            .padding(horizontal = 12.dp)
+                            .testTag("watch_quick_unwatched_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (showUnwatchedOnly) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = cinemaPalette.accentAmber,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        Text(
+                            text = if (isArabic) "غير مشاهد" else "Unwatched",
+                            maxLines = 1,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = if (showUnwatchedOnly) cinemaPalette.accentAmber else cinemaPalette.textPrimary,
+                                fontWeight = if (showUnwatchedOnly) FontWeight.Bold else FontWeight.SemiBold,
+                                fontSize = 11.5.sp
+                            )
+                        )
+                    }
+                }
+            }
+
+            // Inline Search Bar OR Single/Multi-Select Action Bar
+            val inlineSlotState = when {
+                selectedVideos.isNotEmpty() -> 1
+                selectedFolders.isNotEmpty() -> 2
+                else -> 0
+            }
+            AnimatedVisibility(visible = hasInlineSelection || isSearchOpen || searchQuery.isNotEmpty()) {
                 AnimatedContent(
-                    targetState = contentKey,
+                    targetState = inlineSlotState,
                     transitionSpec = {
-                        val openingFolder = initialState.folderId == null && targetState.folderId != null
-                        val closingFolder = initialState.folderId != null && targetState.folderId == null
-                        when {
-                            openingFolder -> {
-                                ContentTransform(
-                                    targetContentEnter = slideInHorizontally(
-                                        animationSpec = tween(290, easing = watchSmoothEnter),
-                                        initialOffsetX = { it * dirMultiplier }
-                                    ) + fadeIn(tween(220, easing = watchSmoothEnter)),
-                                    initialContentExit = slideOutHorizontally(
-                                        animationSpec = tween(290, easing = watchSmoothEnter),
-                                        targetOffsetX = { -(it * 0.22f * dirMultiplier).toInt() }
-                                    ) + fadeOut(tween(180)),
-                                    targetContentZIndex = 1f,
-                                    sizeTransform = SizeTransform(clip = true)
-                                )
+                        (fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                            scaleIn(initialScale = 0.97f, animationSpec = tween(180, easing = FastOutSlowInEasing))) togetherWith
+                            (fadeOut(tween(120)) + scaleOut(targetScale = 0.97f, animationSpec = tween(120)))
+                    },
+                    label = "watch_search_slot_inline_actions"
+                ) { slotState ->
+                    when (slotState) {
+                        1 -> {
+                            val hideSelectedToVault: (List<LocalDeviceVideo>) -> Unit = { targets ->
+                                val keys = targets.flatMap { vid ->
+                                    listOf(prefsRepo.canonicalVideoKey(vid.id, vid.uriString), vid.id)
+                                }.distinct()
+                                if (streakViewModel != null) {
+                                    streakViewModel.setVideosVaulted(keys, vaulted = true)
+                                } else {
+                                    localFallbackVaultIds = prefsRepo.setVaultMediaHidden(keys, hidden = true)
+                                }
+                                selectedVideoKeys = emptySet()
+                                mediaOpFeedback = if (isArabic) {
+                                    "تم إخفاء ${targets.size} فيديو في الخزينة"
+                                } else {
+                                    "Hidden ${targets.size} video(s) to Private Vault"
+                                }
                             }
-                            closingFolder -> {
-                                ContentTransform(
-                                    targetContentEnter = slideInHorizontally(
-                                        animationSpec = tween(260, easing = watchSmoothEnter),
-                                        initialOffsetX = { -(it * 0.22f * dirMultiplier).toInt() }
-                                    ) + fadeIn(tween(220, easing = watchSmoothEnter)),
-                                    initialContentExit = slideOutHorizontally(
-                                        animationSpec = tween(250, easing = watchSmoothExit),
-                                        targetOffsetX = { it * dirMultiplier }
-                                    ) + fadeOut(tween(180)),
-                                    targetContentZIndex = -1f,
-                                    sizeTransform = SizeTransform(clip = true)
+                            if (selectedVideos.size == 1) {
+                                val selectedVideo = selectedVideos.first()
+                                val videoPinned = isVideoPinned(selectedVideo)
+                                val videoActions = listOf(
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.DeleteOutline,
+                                        label = if (isArabic) "حذف" else "Delete",
+                                        accent = Color(0xFFFF5C77),
+                                        testTag = "video_action_delete",
+                                        isDestructive = true,
+                                        onClick = {
+                                            selectedVideoKeys = emptySet()
+                                            videoToDelete = selectedVideo
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.DriveFileRenameOutline,
+                                        label = if (isArabic) "تسمية" else "Rename",
+                                        accent = aura.accentCyan,
+                                        testTag = "video_action_rename",
+                                        onClick = {
+                                            selectedVideoKeys = emptySet()
+                                            videoToRename = selectedVideo
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.DriveFileMove,
+                                        label = if (isArabic) "نقل" else "Move",
+                                        accent = aura.accentGold,
+                                        testTag = "video_action_move",
+                                        onClick = {
+                                            selectedVideoKeys = emptySet()
+                                            videoToMove = selectedVideo
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.VisibilityOff,
+                                        label = if (isArabic) "خزينة" else "Vault",
+                                        accent = aura.accentViolet,
+                                        testTag = "video_action_vault",
+                                        onClick = {
+                                            hideSelectedToVault(listOf(selectedVideo))
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.Share,
+                                        label = if (isArabic) "مشاركة" else "Share",
+                                        accent = aura.accentViolet,
+                                        testTag = "video_action_share",
+                                        onClick = {
+                                            selectedVideoKeys = emptySet()
+                                            val shared = LocalMediaScanner.shareVideo(context, selectedVideo)
+                                            if (!shared) {
+                                                mediaOpFeedback = if (isArabic) "تعذر مشاركة هذا الفيديو." else "Unable to share this video."
+                                            }
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.PushPin,
+                                        label = if (videoPinned) {
+                                            if (isArabic) "إلغاء التثبيت" else "Unpin"
+                                        } else {
+                                            if (isArabic) "تثبيت" else "Pin"
+                                        },
+                                        accent = aura.accentGold,
+                                        testTag = "video_action_pin_to_top",
+                                        isHighlighted = videoPinned,
+                                        onClick = {
+                                            selectedVideoKeys = emptySet()
+                                            pinnedVideoKeys = prefsRepo.togglePinnedVideo(selectedVideo.id, selectedVideo.uriString)
+                                            mediaOpFeedback = if (videoPinned) {
+                                                if (isArabic) "تم إلغاء تثبيت الفيديو" else "Video unpinned"
+                                            } else {
+                                                if (isArabic) "تم تثبيت الفيديو في الأعلى" else "Pinned video to top"
+                                            }
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.Info,
+                                        label = if (isArabic) "معلومات" else "Info",
+                                        accent = aura.textPrimary,
+                                        testTag = "video_action_info",
+                                        onClick = {
+                                            selectedVideoKeys = emptySet()
+                                            scope.launch {
+                                                val details = withContext(Dispatchers.IO) {
+                                                    LocalMediaScanner.resolveVideoDetails(context, selectedVideo)
+                                                }
+                                                videoDetailsPair = selectedVideo to details
+                                            }
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.PlayArrow,
+                                        label = if (isArabic) "تشغيل" else "Play",
+                                        accent = aura.accentCyan,
+                                        testTag = "sheet_play_video_button",
+                                        onClick = {
+                                            selectedVideoKeys = emptySet()
+                                            openVideoForPlayback(selectedVideo.toMediaItem())
+                                        }
+                                    )
                                 )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                                ) {
+                                    WatchInlineSelectionActionBar(
+                                        isArabic = isArabic,
+                                        actions = videoActions,
+                                        onClose = { selectedVideoKeys = emptySet() }
+                                    )
+                                }
+                            } else if (selectedVideos.size > 1) {
+                                val allKeys = filteredVideos.map { prefsRepo.canonicalVideoKey(it.id, it.uriString) }.toSet()
+                                val allSelectedVideosPinned = selectedVideos.isNotEmpty() && selectedVideos.all { isVideoPinned(it) }
+                                val batchVideoActions = listOf(
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.DoneAll,
+                                        label = if (selectedVideoKeys.containsAll(allKeys)) {
+                                            if (isArabic) "إلغاء الكل (${selectedVideos.size})" else "None (${selectedVideos.size})"
+                                        } else {
+                                            if (isArabic) "تحديد الكل (${selectedVideos.size})" else "All (${selectedVideos.size})"
+                                        },
+                                        accent = aura.accentCyan,
+                                        testTag = "video_action_select_all",
+                                        isHighlighted = true,
+                                        onClick = {
+                                            selectedVideoKeys = if (selectedVideoKeys.containsAll(allKeys)) {
+                                                emptySet()
+                                            } else {
+                                                allKeys
+                                            }
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.PushPin,
+                                        label = if (allSelectedVideosPinned) {
+                                            if (isArabic) "إلغاء التثبيت" else "Unpin"
+                                        } else {
+                                            if (isArabic) "تثبيت" else "Pin"
+                                        },
+                                        accent = aura.accentGold,
+                                        isHighlighted = allSelectedVideosPinned,
+                                        testTag = "video_action_pin_to_top",
+                                        onClick = {
+                                            selectedVideos.forEach { vid ->
+                                                val currentlyPinned = isVideoPinned(vid)
+                                                if (allSelectedVideosPinned) {
+                                                    if (currentlyPinned) {
+                                                        pinnedVideoKeys = prefsRepo.removePinnedVideo(vid.id, vid.uriString)
+                                                    }
+                                                } else {
+                                                    if (!currentlyPinned) {
+                                                        pinnedVideoKeys = prefsRepo.togglePinnedVideo(vid.id, vid.uriString)
+                                                    }
+                                                }
+                                            }
+                                            selectedVideoKeys = emptySet()
+                                            mediaOpFeedback = if (allSelectedVideosPinned) {
+                                                if (isArabic) "تم إلغاء تثبيت الفيديوهات المحددة" else "Unpinned selected videos"
+                                            } else {
+                                                if (isArabic) "تم تثبيت الفيديوهات المحددة في الأعلى" else "Pinned selected videos to top"
+                                            }
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.VisibilityOff,
+                                        label = if (isArabic) "خزينة" else "Vault",
+                                        accent = aura.accentViolet,
+                                        testTag = "video_action_vault",
+                                        onClick = { hideSelectedToVault(selectedVideos) }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.Share,
+                                        label = if (isArabic) "مشاركة" else "Share",
+                                        accent = aura.accentCyan,
+                                        testTag = "video_action_share",
+                                        onClick = {
+                                            val targets = selectedVideos
+                                            selectedVideoKeys = emptySet()
+                                            val shared = LocalMediaScanner.shareFolderVideos(context, "Videos", targets)
+                                            if (!shared) {
+                                                mediaOpFeedback = if (isArabic) "تعذر مشاركة الفيديوهات." else "Unable to share videos."
+                                            }
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.DeleteOutline,
+                                        label = if (isArabic) "حذف (${selectedVideos.size})" else "Delete (${selectedVideos.size})",
+                                        accent = Color(0xFFFF5C77),
+                                        testTag = "video_action_delete",
+                                        isDestructive = true,
+                                        onClick = {
+                                            batchVideosToDelete = selectedVideos
+                                            selectedVideoKeys = emptySet()
+                                        }
+                                    )
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                                ) {
+                                    WatchInlineSelectionActionBar(
+                                        isArabic = isArabic,
+                                        actions = batchVideoActions,
+                                        onClose = { selectedVideoKeys = emptySet() }
+                                    )
+                                }
                             }
-                            else -> {
-                                ContentTransform(
-                                    targetContentEnter = fadeIn(
-                                        animationSpec = tween(185, delayMillis = 65, easing = FastOutSlowInEasing)
-                                    ) + scaleIn(
-                                        initialScale = 0.985f,
-                                        animationSpec = tween(195, delayMillis = 65, easing = FastOutSlowInEasing)
+                        }
+
+                        2 -> {
+                            val hideFolderVideosToVault: (List<VideoFolder>) -> Unit = { targetFolders ->
+                                val vids = targetFolders.flatMap { it.videos }
+                                val keys = vids.flatMap { vid ->
+                                    listOf(prefsRepo.canonicalVideoKey(vid.id, vid.uriString), vid.id)
+                                }.distinct()
+                                if (streakViewModel != null) {
+                                    streakViewModel.setVideosVaulted(keys, vaulted = true)
+                                } else {
+                                    localFallbackVaultIds = prefsRepo.setVaultMediaHidden(keys, hidden = true)
+                                }
+                                selectedFolderNames = emptySet()
+                                mediaOpFeedback = if (isArabic) {
+                                    "تم إخفاء ${vids.size} فيديو في الخزينة"
+                                } else {
+                                    "Moved ${vids.size} folder video(s) to Vault"
+                                }
+                            }
+                            if (selectedFolders.size == 1) {
+                                val selectedFolder = selectedFolders.first()
+                                val folderPinned = isFolderPinned(selectedFolder)
+                                val folderActions = listOf(
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.DeleteOutline,
+                                        label = if (isArabic) "حذف" else "Delete",
+                                        accent = Color(0xFFFF5C77),
+                                        testTag = "folder_action_delete",
+                                        isDestructive = true,
+                                        onClick = {
+                                            selectedFolderNames = emptySet()
+                                            folderToDelete = selectedFolder
+                                        }
                                     ),
-                                    initialContentExit = fadeOut(
-                                        animationSpec = tween(65, easing = FastOutLinearInEasing)
-                                    ) + scaleOut(
-                                        targetScale = 0.985f,
-                                        animationSpec = tween(65, easing = FastOutLinearInEasing)
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.DriveFileRenameOutline,
+                                        label = if (isArabic) "تسمية" else "Rename",
+                                        accent = aura.accentCyan,
+                                        testTag = "folder_action_rename",
+                                        onClick = {
+                                            selectedFolderNames = emptySet()
+                                            folderToRename = selectedFolder
+                                        }
                                     ),
-                                    sizeTransform = SizeTransform(clip = true)
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.VisibilityOff,
+                                        label = if (isArabic) "خزينة" else "Vault",
+                                        accent = aura.accentViolet,
+                                        testTag = "folder_action_vault",
+                                        onClick = { hideFolderVideosToVault(listOf(selectedFolder)) }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.Share,
+                                        label = if (isArabic) "مشاركة" else "Share",
+                                        accent = aura.accentViolet,
+                                        testTag = "folder_action_share",
+                                        onClick = {
+                                            selectedFolderNames = emptySet()
+                                            val shared = LocalMediaScanner.shareFolderVideos(context, selectedFolder.name, selectedFolder.videos)
+                                            if (!shared) {
+                                                mediaOpFeedback = if (isArabic) "تعذر مشاركة هذا المجلد." else "Unable to share this folder."
+                                            }
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.PushPin,
+                                        label = if (folderPinned) {
+                                            if (isArabic) "إلغاء التثبيت" else "Unpin"
+                                        } else {
+                                            if (isArabic) "تثبيت" else "Pin"
+                                        },
+                                        accent = aura.accentGold,
+                                        testTag = "folder_action_pin_to_top",
+                                        isHighlighted = folderPinned,
+                                        onClick = {
+                                            selectedFolderNames = emptySet()
+                                            pinnedFolderNames = prefsRepo.togglePinnedFolder(selectedFolder.name)
+                                            mediaOpFeedback = if (folderPinned) {
+                                                if (isArabic) "تم إلغاء تثبيت المجلد" else "Folder unpinned"
+                                            } else {
+                                                if (isArabic) "تم تثبيت المجلد في الأعلى" else "Pinned folder to top"
+                                            }
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.Info,
+                                        label = if (isArabic) "معلومات" else "Info",
+                                        accent = aura.textPrimary,
+                                        testTag = "folder_action_info",
+                                        onClick = {
+                                            selectedFolderNames = emptySet()
+                                            val details = LocalMediaScanner.resolveFolderDetails(selectedFolder.name, selectedFolder.videos)
+                                            folderDetailsPair = selectedFolder to details
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.FolderOpen,
+                                        label = if (isArabic) "فتح" else "Open",
+                                        accent = aura.accentCyan,
+                                        testTag = "sheet_open_folder_button",
+                                        onClick = {
+                                            selectedFolderNames = emptySet()
+                                            activeFolderId = selectedFolder.id
+                                        }
+                                    )
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                                ) {
+                                    WatchInlineSelectionActionBar(
+                                        isArabic = isArabic,
+                                        actions = folderActions,
+                                        onClose = { selectedFolderNames = emptySet() }
+                                    )
+                                }
+                            } else if (selectedFolders.size > 1) {
+                                val allFolderNames = folders.map { it.name }.toSet()
+                                val combinedVideos = selectedFolders.flatMap { it.videos }
+                                val allSelectedFoldersPinned = selectedFolders.isNotEmpty() && selectedFolders.all { isFolderPinned(it) }
+                                val batchFolderActions = listOf(
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.DoneAll,
+                                        label = if (selectedFolderNames.containsAll(allFolderNames)) {
+                                            if (isArabic) "إلغاء (${selectedFolders.size})" else "None (${selectedFolders.size})"
+                                        } else {
+                                            if (isArabic) "الكل (${selectedFolders.size})" else "All (${selectedFolders.size})"
+                                        },
+                                        accent = aura.accentCyan,
+                                        testTag = "folder_action_select_all",
+                                        isHighlighted = true,
+                                        onClick = {
+                                            selectedFolderNames = if (selectedFolderNames.containsAll(allFolderNames)) {
+                                                emptySet()
+                                            } else {
+                                                allFolderNames
+                                            }
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.PushPin,
+                                        label = if (allSelectedFoldersPinned) {
+                                            if (isArabic) "إلغاء التثبيت" else "Unpin"
+                                        } else {
+                                            if (isArabic) "تثبيت" else "Pin"
+                                        },
+                                        accent = aura.accentGold,
+                                        isHighlighted = allSelectedFoldersPinned,
+                                        testTag = "folder_action_pin_to_top",
+                                        onClick = {
+                                            selectedFolders.forEach { folder ->
+                                                val currentlyPinned = isFolderPinned(folder)
+                                                if (allSelectedFoldersPinned) {
+                                                    if (currentlyPinned) {
+                                                        pinnedFolderNames = prefsRepo.removePinnedFolder(folder.name)
+                                                    }
+                                                } else {
+                                                    if (!currentlyPinned) {
+                                                        pinnedFolderNames = prefsRepo.togglePinnedFolder(folder.name)
+                                                    }
+                                                }
+                                            }
+                                            selectedFolderNames = emptySet()
+                                            mediaOpFeedback = if (allSelectedFoldersPinned) {
+                                                if (isArabic) "تم إلغاء تثبيت المجلدات المحددة" else "Unpinned selected folders"
+                                            } else {
+                                                if (isArabic) "تم تثبيت المجلدات المحددة في الأعلى" else "Pinned selected folders to top"
+                                            }
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.VisibilityOff,
+                                        label = if (isArabic) "خزينة" else "Vault",
+                                        accent = aura.accentViolet,
+                                        testTag = "folder_action_vault",
+                                        onClick = { hideFolderVideosToVault(selectedFolders) }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.Share,
+                                        label = if (isArabic) "مشاركة" else "Share",
+                                        accent = aura.accentCyan,
+                                        testTag = "folder_action_share",
+                                        onClick = {
+                                            selectedFolderNames = emptySet()
+                                            LocalMediaScanner.shareFolderVideos(context, "Folders", combinedVideos)
+                                        }
+                                    ),
+                                    WatchInlineActionItem(
+                                        icon = Icons.Default.DeleteOutline,
+                                        label = if (isArabic) "حذف (${combinedVideos.size})" else "Delete (${combinedVideos.size})",
+                                        accent = Color(0xFFFF5C77),
+                                        testTag = "folder_action_delete",
+                                        isDestructive = true,
+                                        onClick = {
+                                            batchVideosToDelete = combinedVideos
+                                            selectedFolderNames = emptySet()
+                                        }
+                                    )
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                                ) {
+                                    WatchInlineSelectionActionBar(
+                                        isArabic = isArabic,
+                                        actions = batchFolderActions,
+                                        onClose = { selectedFolderNames = emptySet() }
+                                    )
+                                }
+                            }
+                        }
+
+                        else -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 50.dp),
+                                    placeholder = {
+                                        Text(
+                                            text = if (isArabic) "ابحث في الفيديوهات والمجلدات..." else "Search videos & folders...",
+                                            color = cinemaPalette.textMuted,
+                                            fontSize = 12.sp
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.Search,
+                                            contentDescription = null,
+                                            tint = cinemaPalette.accentAmber,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = cinemaPalette.accentAmber,
+                                        unfocusedBorderColor = cinemaPalette.cardBorder,
+                                        focusedContainerColor = cinemaPalette.tabStripBg,
+                                        unfocusedContainerColor = cinemaPalette.tabStripBg,
+                                        focusedTextColor = cinemaPalette.textPrimary,
+                                        unfocusedTextColor = cinemaPalette.textPrimary
+                                    )
                                 )
                             }
                         }
-                    },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clipToBounds(),
-                    label = "watch_view_mode_transition"
-                ) { stateKey ->
-                    BoxWithConstraints(
+                    }
+                }
+            }
+
+            // Main Scrollable Content Region
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clipToBounds()
+            ) {
+                if (isLoading) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .padding(top = 24.dp, start = 16.dp, end = 16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                color = cinemaPalette.accentAmber,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = if (isArabic) "جاري فحص فيديوهات الهاتف..." else "Scanning device videos...",
+                                style = MaterialTheme.typography.bodySmall.copy(color = cinemaPalette.textSecondary)
+                            )
+                        }
+                    }
+                } else if (isActiveCollectionEmpty) {
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .padding(
+                                bottom = bottomBarPadding,
+                                start = 24.dp,
+                                end = 24.dp
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
-                        val adaptiveGridColumns = when {
-                            maxWidth >= 840.dp -> 4
-                            maxWidth >= 600.dp -> 3
-                            else -> 2
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, cinemaPalette.cardBorder, RoundedCornerShape(18.dp)),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = cinemaPalette.tabStripBg)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .clip(CircleShape)
+                                        .background(cinemaPalette.activePillBottom)
+                                        .border(1.dp, cinemaPalette.activePillBorder, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.FolderOpen,
+                                        contentDescription = null,
+                                        tint = cinemaPalette.accentAmber,
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(14.dp))
+
+                                Text(
+                                    text = if (searchQuery.isNotBlank()) {
+                                        if (isArabic) "لا توجد نتائج مطابقة" else "No Matching Videos"
+                                    } else {
+                                        if (isArabic) "لا توجد فيديوهات في الهاتف" else "No Videos Found on Phone"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = cinemaPalette.textPrimary,
+                                        textAlign = TextAlign.Center
+                                    )
+                                )
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                Text(
+                                    text = if (searchQuery.isNotBlank()) {
+                                        if (isArabic) "جرب البحث باسم ملف آخر." else "Try searching with a different file name."
+                                    } else {
+                                        if (isArabic) {
+                                            "لم يتم العثور على أي مقطع فيديو في ذاكرة الهاتف. اضغط على زر فتح ملفات الهاتف لاختيار الفيديوهات أو امنح صلاحية الوصول."
+                                        } else {
+                                            "No local videos found on your phone. Tap 'Open Phone Files' to choose videos from device storage, or grant permissions."
+                                        }
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        color = cinemaPalette.textSecondary,
+                                        textAlign = TextAlign.Center,
+                                        lineHeight = 18.sp
+                                    )
+                                )
+
+                                Spacer(modifier = Modifier.height(18.dp))
+
+                                Button(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        filePickerLauncher.launch(arrayOf("video/*"))
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = cinemaPalette.accentAmber,
+                                        contentColor = Color(0xFF14110E)
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth(0.9f)
+                                ) {
+                                    Icon(Icons.Default.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isArabic) "فتح ملفات الهاتف" else "Open Phone Files",
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                OutlinedButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        quickMediaPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                        )
+                                    },
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = cinemaPalette.textPrimary),
+                                    border = BorderStroke(1.dp, cinemaPalette.cardBorder),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth(0.9f)
+                                ) {
+                                    Text(
+                                        text = if (isArabic) "معرض الفيديوهات (Picker)" else "Video Gallery Picker",
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
                         }
-                        val adaptiveGalleryColumns = when {
-                            maxWidth >= 840.dp -> 5
-                            maxWidth >= 600.dp -> 4
-                            else -> 3
-                        }
-                        if (stateKey.category == WatchCategory.FOLDERS && stateKey.folderId == null) {
+                    }
+                } else {
+                    val layoutDir = LocalLayoutDirection.current
+                    val dirMultiplier = if (layoutDir == LayoutDirection.Rtl) -1 else 1
+                    val watchSmoothEnter = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+                    val watchSmoothExit = remember { CubicBezierEasing(0.4f, 0f, 1f, 1f) }
+                    val contentKey = WatchContentKey(
+                        browseTab = activeBrowseTab,
+                        category = if (activeFolderId != null) WatchCategory.FILES else selectedCategory,
+                        fileDisplayMode = selectedFileDisplayMode,
+                        folderId = activeFolderId
+                    )
+
+                    val magazineRows = remember(filteredVideos) {
+                        buildMagazineRows(filteredVideos)
+                    }
+                    val galleryMosaicRows = remember(filteredVideos) {
+                        buildGalleryMosaicRows(filteredVideos)
+                    }
+
+                    AnimatedContent(
+                        targetState = contentKey,
+                        transitionSpec = {
+                            val openingFolder = initialState.folderId == null && targetState.folderId != null
+                            val closingFolder = initialState.folderId != null && targetState.folderId == null
+                            when {
+                                openingFolder -> {
+                                    ContentTransform(
+                                        targetContentEnter = slideInHorizontally(
+                                            animationSpec = tween(290, easing = watchSmoothEnter),
+                                            initialOffsetX = { it * dirMultiplier }
+                                        ) + fadeIn(tween(220, easing = watchSmoothEnter)),
+                                        initialContentExit = slideOutHorizontally(
+                                            animationSpec = tween(290, easing = watchSmoothEnter),
+                                            targetOffsetX = { -(it * 0.22f * dirMultiplier).toInt() }
+                                        ) + fadeOut(tween(180)),
+                                        targetContentZIndex = 1f,
+                                        sizeTransform = SizeTransform(clip = true)
+                                    )
+                                }
+                                closingFolder -> {
+                                    ContentTransform(
+                                        targetContentEnter = slideInHorizontally(
+                                            animationSpec = tween(260, easing = watchSmoothEnter),
+                                            initialOffsetX = { -(it * 0.22f * dirMultiplier).toInt() }
+                                        ) + fadeIn(tween(220, easing = watchSmoothEnter)),
+                                        initialContentExit = slideOutHorizontally(
+                                            animationSpec = tween(250, easing = watchSmoothExit),
+                                            targetOffsetX = { it * dirMultiplier }
+                                        ) + fadeOut(tween(180)),
+                                        targetContentZIndex = -1f,
+                                        sizeTransform = SizeTransform(clip = true)
+                                    )
+                                }
+                                else -> {
+                                    ContentTransform(
+                                        targetContentEnter = fadeIn(
+                                            animationSpec = tween(185, delayMillis = 55, easing = FastOutSlowInEasing)
+                                        ) + scaleIn(
+                                            initialScale = 0.985f,
+                                            animationSpec = tween(195, delayMillis = 55, easing = FastOutSlowInEasing)
+                                        ),
+                                        initialContentExit = fadeOut(
+                                            animationSpec = tween(55, easing = FastOutLinearInEasing)
+                                        ) + scaleOut(
+                                            targetScale = 0.985f,
+                                            animationSpec = tween(55, easing = FastOutLinearInEasing)
+                                        ),
+                                        sizeTransform = SizeTransform(clip = true)
+                                    )
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clipToBounds(),
+                        label = "watch_view_mode_transition"
+                    ) { stateKey ->
+                        BoxWithConstraints(
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            val adaptiveGridColumns = when {
+                                maxWidth >= 840.dp -> 4
+                                maxWidth >= 600.dp -> 3
+                                else -> 2
+                            }
+                            val adaptiveGalleryColumns = when {
+                                maxWidth >= 840.dp -> 5
+                                maxWidth >= 600.dp -> 4
+                                else -> 3
+                            }
+
+                            if (stateKey.folderId == null && stateKey.browseTab == WatchBrowseTab.EXPLORE) {
+                                WatchCinemaShowcaseFeed(
+                                    palette = cinemaPalette,
+                                    isArabic = isArabic,
+                                    featuredVideos = featuredShowcaseVideos,
+                                    continueVideos = if (watchSettings.showContinueWatching) continueShowcaseVideos else emptyList(),
+                                    libraryVideos = filteredVideos,
+                                    thumbnailBitmaps = thumbnailBitmaps,
+                                    videoProgressByKey = videoProgressByKey,
+                                    canonicalKeyProvider = { prefsRepo.canonicalVideoKey(it.id, it.uriString) },
+                                    hideFileExtensions = hideFileExtensions,
+                                    selectedVideoKeys = selectedVideoKeys,
+                                    isVideoPinned = isVideoPinned,
+                                    isVideoNew = isVideoNew,
+                                    bottomBarPadding = bottomBarPadding,
+                                    onPlayVideo = { video, explicitSeekMs ->
+                                        if (selectedVideoKeys.isNotEmpty() || selectedFolderNames.isNotEmpty()) {
+                                            toggleVideoSelection(video)
+                                        } else {
+                                            val media = video.toMediaItem().let { item ->
+                                                if (explicitSeekMs != null) item.copy(initialSeekPositionMs = explicitSeekMs) else item
+                                            }
+                                            openVideoForPlayback(media)
+                                        }
+                                    },
+                                    onLongPressVideo = { video -> toggleVideoSelection(video) },
+                                    onTogglePinVideo = { video ->
+                                        val wasPinned = isVideoPinned(video)
+                                        pinnedVideoKeys = prefsRepo.togglePinnedVideo(video.id, video.uriString)
+                                        mediaOpFeedback = if (wasPinned) {
+                                            if (isArabic) "تم إلغاء تثبيت الفيديو" else "Video unpinned"
+                                        } else {
+                                            if (isArabic) "تم تثبيت الفيديو في الأعلى" else "Pinned video to top"
+                                        }
+                                    },
+                                    onRenameVideo = { video -> videoToRename = video },
+                                    onMoveVideo = { video -> videoToMove = video },
+                                    onHideToVault = { video ->
+                                        val keys = listOf(prefsRepo.canonicalVideoKey(video.id, video.uriString), video.id).distinct()
+                                        if (streakViewModel != null) {
+                                            streakViewModel.setVideosVaulted(keys, vaulted = true)
+                                        } else {
+                                            localFallbackVaultIds = prefsRepo.setVaultMediaHidden(keys, hidden = true)
+                                        }
+                                        mediaOpFeedback = if (isArabic) "تم إخفاء الفيديو في الخزينة" else "Moved video to Private Vault"
+                                    },
+                                    onShareVideo = { video ->
+                                        val shared = LocalMediaScanner.shareVideo(context, video)
+                                        if (!shared) {
+                                            mediaOpFeedback = if (isArabic) "تعذر مشاركة هذا الفيديو." else "Unable to share this video."
+                                        }
+                                    },
+                                    onShowVideoInfo = { video ->
+                                        scope.launch {
+                                            val details = withContext(Dispatchers.IO) {
+                                                LocalMediaScanner.resolveVideoDetails(context, video)
+                                            }
+                                            videoDetailsPair = video to details
+                                        }
+                                    },
+                                    onRemoveFromContinueWatching = { video ->
+                                        prefsRepo.removeWatchHistoryItem(video.id, video.uriString)
+                                        progressRefreshTick += 1
+                                        mediaOpFeedback = if (isArabic) "تمت الإزالة من المتابعة" else "Removed from Continue Watching"
+                                    },
+                                    onDeleteVideo = { video -> videoToDelete = video },
+                                    onOpenAllVideosTab = {
+                                        activeBrowseTab = WatchBrowseTab.ALL_VIDEOS
+                                        selectedCategory = WatchCategory.FILES
+                                    }
+                                )
+                            } else if (stateKey.folderId == null && stateKey.browseTab == WatchBrowseTab.MY_LIST) {
+                                WatchMyListFeed(
+                                    palette = cinemaPalette,
+                                    isArabic = isArabic,
+                                    pinnedVideos = pinnedShowcaseVideos,
+                                    bookmarkedVideos = bookmarkedShowcaseVideos,
+                                    unwatchedVideos = unwatchedShowcaseVideos,
+                                    thumbnailBitmaps = thumbnailBitmaps,
+                                    videoProgressByKey = videoProgressByKey,
+                                    canonicalKeyProvider = { prefsRepo.canonicalVideoKey(it.id, it.uriString) },
+                                    hideFileExtensions = hideFileExtensions,
+                                    selectedVideoKeys = selectedVideoKeys,
+                                    isVideoPinned = isVideoPinned,
+                                    bottomBarPadding = bottomBarPadding,
+                                    onPlayVideo = { video ->
+                                        if (selectedVideoKeys.isNotEmpty() || selectedFolderNames.isNotEmpty()) {
+                                            toggleVideoSelection(video)
+                                        } else {
+                                            openVideoForPlayback(video.toMediaItem())
+                                        }
+                                    },
+                                    onLongPressVideo = { video -> toggleVideoSelection(video) },
+                                    onBrowseExplore = { activeBrowseTab = WatchBrowseTab.EXPLORE }
+                                )
+                            } else if (stateKey.folderId == null && stateKey.browseTab == WatchBrowseTab.FOLDERS) {
                         when (stateKey.fileDisplayMode) {
                             WatchFileDisplayMode.LIST -> {
                                 val tracker = remember(foldersListState) { ListScrollTracker(foldersListState) }
@@ -2314,1228 +3276,7 @@ fun WatchScreen(
                     }
                 }
             }
-
-            if (isLoading) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .padding(top = headerTopPaddingDp + 16.dp, start = 16.dp, end = 16.dp, bottom = 16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(
-                            color = aura.accentCyan,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = if (isArabic) "جاري فحص فيديوهات الهاتف..." else "Scanning device videos...",
-                            style = MaterialTheme.typography.bodySmall.copy(color = aura.textSecondary)
-                        )
-                    }
-                }
-            }
-
-            // Permanent Top Fade-to-Blur atmospheric veil softening scrolling cards from the very top edge
-            val fadeGlassScale = if (rootGlassEnabled) 0.42f else 1f
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(topFadeHeightDp)
-            ) {
-                // Soft Gaussian frosted-diffusion layer
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(bottom = 14.dp)
-                        .blur(radius = 26.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    aura.background.copy(alpha = 0.92f * fadeGlassScale),
-                                    aura.background.copy(alpha = 0.66f * fadeGlassScale),
-                                    aura.surfaceElevated.copy(alpha = 0.28f * fadeGlassScale),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                )
-                // Multi-stop vertical fade scrim dissolving scrolling cards at the top edge
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0.0f to aura.background.copy(alpha = 0.96f * fadeGlassScale),
-                                    0.20f to aura.background.copy(alpha = 0.84f * fadeGlassScale),
-                                    0.46f to aura.background.copy(alpha = 0.56f * fadeGlassScale),
-                                    0.74f to aura.background.copy(alpha = 0.20f * fadeGlassScale),
-                                    1.0f to Color.Transparent
-                                )
-                            )
-                        )
-                )
-            }
-
-            // 2. Overlaid Collapsible Top Header (Stays hidden during downward scroll until top videos are reached, or uncollapses while long-press actions are active)
-            val selectionHeaderReveal by animateFloatAsState(
-                targetValue = if (hasInlineSelection) 1f else 0f,
-                animationSpec = tween(220, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
-                label = "watch_selection_header_reveal"
-            )
-            Column(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .onSizeChanged { size ->
-                        val newH = size.height.toFloat()
-                        if (newH > 0f && headerFullHeightPx != newH) {
-                            headerFullHeightPx = newH
-                        }
-                    }
-                    .graphicsLayer {
-                        val maxH = headerFullHeightPx
-                        val tracker = activeScrollTracker
-                        val rawCollapsePx = if (maxH <= 1f || tracker == null) {
-                            0f
-                        } else if (tracker.firstVisibleItemIndex == 0) {
-                            tracker.firstVisibleItemScrollOffset.toFloat().coerceIn(0f, maxH)
-                        } else {
-                            maxH
-                        }
-                        val collapsePx = rawCollapsePx * (1f - selectionHeaderReveal)
-                        translationY = if (collapsePx >= maxH - 0.5f && maxH > 1f) {
-                            -maxH - 8f
-                        } else {
-                            -collapsePx
-                        }
-                        val fraction = if (maxH > 1f) (collapsePx / maxH).coerceIn(0f, 1f) else 0f
-                        alpha = (1f - fraction * 1.15f).coerceIn(0f, 1f)
-                    }
-                    .background(
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to aura.background.copy(alpha = 0.96f),
-                                0.65f to aura.background.copy(alpha = 0.95f),
-                                0.90f to aura.background.copy(alpha = 0.72f),
-                                1.0f to Color.Transparent
-                            )
-                        )
-                    )
-                    .stableStatusBarsPadding()
-            ) {
-            // Watch Top Bar Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    val headerSmoothEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-                    AnimatedContent(
-                        targetState = activeFolderId != null,
-                        transitionSpec = {
-                            (fadeIn(tween(220, easing = headerSmoothEasing)) +
-                                scaleIn(initialScale = 0.85f, animationSpec = tween(220, easing = headerSmoothEasing))) togetherWith
-                                (fadeOut(tween(150)) + scaleOut(targetScale = 0.85f, animationSpec = tween(150)))
-                        },
-                        label = "watch_header_icon_transition"
-                    ) { inFolder ->
-                        if (inFolder) {
-                            IconButton(
-                                onClick = { activeFolderId = null },
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .glassContainer(
-                                            isCircle = true,
-                                            fallbackBg = aura.iconButtonBg,
-                                            fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
-                                            useBackdropCapture = true
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = "Back to folders",
-                                        tint = aura.textPrimary
-                                    )
-                                }
-                            }
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.linearGradient(listOf(aura.accentEmerald, aura.accentCyan))
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.VideoLibrary,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    AnimatedContent(
-                        targetState = activeFolderId,
-                        transitionSpec = {
-                            val enteringFolder = targetState != null
-                            (slideInVertically(tween(240, easing = headerSmoothEasing)) {
-                                if (enteringFolder) it / 3 else -it / 3
-                            } + fadeIn(tween(220, easing = headerSmoothEasing))) togetherWith
-                                (slideOutVertically(tween(160)) {
-                                    if (enteringFolder) -it / 3 else it / 3
-                                } + fadeOut(tween(140)))
-                        },
-                        label = "watch_header_title_transition"
-                    ) { folderKey ->
-                        val activeFolder = folderKey?.let { id -> allFolders.find { it.id == id } }
-                        val shownCount = activeFolder?.count ?: visibleVideos.size
-                        Column {
-                            Text(
-                                text = activeFolder?.name ?: if (isArabic) "فيديوهات" else "Videos",
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = aura.textPrimary
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (isArabic) "$shownCount فيديو" else "$shownCount videos",
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    color = aura.textSecondary,
-                                    fontSize = 11.sp,
-                                    fontFeatureSettings = "tnum"
-                                )
-                            )
-                        }
-                    }
-                }
-
-                // Top-Right 3-Line Stacked Menu Button (Watch-only Settings & Bookmarks)
-                IconButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        showWatchSettings = true
-                    },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("watch_settings_menu_button")
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .glassContainer(
-                                isCircle = true,
-                                fallbackBg = aura.iconButtonBg,
-                                fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
-                                useBackdropCapture = true
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Menu,
-                            contentDescription = if (isArabic) "إعدادات صفحة Watch" else "Watch settings",
-                            tint = aura.textPrimary,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
-                }
-            }
-
-            // Permission Request Banner (if permission is not yet granted)
-            if (!hasStoragePermission) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp)
-                        .glassContainer(
-                            defaultRadiusDp = 16f,
-                            fallbackBg = aura.accentCyanSoft,
-                            fallbackBorder = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.5f)),
-                            tintColor = aura.accentCyanSoft,
-                            accentColor = aura.accentCyan,
-                            useBackdropCapture = false
-                        )
-                        .testTag("storage_permission_banner")
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.LockOpen,
-                                contentDescription = null,
-                                tint = aura.accentCyan,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (isArabic) "إذن قراءة ملفات الفيديو في الهاتف" else "Device Storage Permission Required",
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = aura.textPrimary
-                                )
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = if (isArabic) {
-                                "يحتاج التطبيق لإذن قراءة ملفات الفيديو لعرض جميع مقاطع الفيديو المحفوظة في ذاكرة هاتفك وتشغيلها مباشرة."
-                            } else {
-                                "Grant video access permission to automatically discover and list all videos on your device storage."
-                            },
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = aura.textSecondary,
-                                fontSize = 11.5.sp,
-                                lineHeight = 16.sp
-                            )
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Button(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    permissionLauncher.launch(LocalMediaScanner.getRequiredPermissions())
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = aura.accentCyan,
-                                    contentColor = if (aura.isDark) TextDark else Color.White
-                                ),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = if (isArabic) "منح الصلاحية الآن" else "Grant Permission",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.5.sp
-                                )
-                            }
-
-                            OutlinedButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    filePickerLauncher.launch(arrayOf("video/*"))
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, aura.borderSubtle),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = aura.textPrimary),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = if (isArabic) "تصفح ملفات الهاتف" else "Browse Files",
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 11.5.sp
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Classification & File Display Selector: Folder | Files | Display Cycler (List / Grid / Magazine / Gallery View)
-            CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .padding(horizontal = 20.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                // 1. Folder Chip (no double-tap layout switching)
-                val isFolderSelected = selectedCategory == WatchCategory.FOLDERS && activeFolderId == null
-                val chipRadiusDp = resolvedCornerDp(12f)
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .glassContainer(
-                            defaultRadiusDp = 12f,
-                            fallbackBg = if (isFolderSelected) aura.accentCyanSoft else aura.unselectedChipBg,
-                            fallbackBorder = BorderStroke(
-                                1.dp,
-                                if (isFolderSelected) aura.accentCyan else aura.borderSubtle
-                            ),
-                            tintColor = if (isFolderSelected) aura.accentCyanSoft else null,
-                            accentColor = if (isFolderSelected) aura.accentCyan else null,
-                            useBackdropCapture = true
-                        )
-                        .clip(RoundedCornerShape(chipRadiusDp.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            selectedCategory = WatchCategory.FOLDERS
-                            activeFolderId = null
-                            prefsRepo.saveWatchViewMode("${selectedCategory.name}:${selectedFileDisplayMode.name}")
-                        }
-                        .testTag("view_mode_folders")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(vertical = 8.dp, horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = WatchCategory.FOLDERS.icon,
-                            contentDescription = null,
-                            tint = if (isFolderSelected) aura.accentCyan else aura.textSecondary,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = if (isArabic) WatchCategory.FOLDERS.titleAr else WatchCategory.FOLDERS.titleEn,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = if (isFolderSelected) aura.accentCyan else aura.textPrimary,
-                                fontWeight = if (isFolderSelected) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = 11.sp
-                            )
-                        )
-                    }
-                }
-
-                // 2. Files Chip
-                val isFilesSelected = selectedCategory == WatchCategory.FILES && activeFolderId == null
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .glassContainer(
-                            defaultRadiusDp = 12f,
-                            fallbackBg = if (isFilesSelected) aura.accentCyanSoft else aura.unselectedChipBg,
-                            fallbackBorder = BorderStroke(
-                                1.dp,
-                                if (isFilesSelected) aura.accentCyan else aura.borderSubtle
-                            ),
-                            tintColor = if (isFilesSelected) aura.accentCyanSoft else null,
-                            accentColor = if (isFilesSelected) aura.accentCyan else null,
-                            useBackdropCapture = true
-                        )
-                        .clip(RoundedCornerShape(chipRadiusDp.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            selectedCategory = WatchCategory.FILES
-                            activeFolderId = null
-                            prefsRepo.saveWatchViewMode("${selectedCategory.name}:${selectedFileDisplayMode.name}")
-                        }
-                        .testTag("view_mode_files")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(vertical = 8.dp, horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = WatchCategory.FILES.icon,
-                            contentDescription = null,
-                            tint = if (isFilesSelected) aura.accentCyan else aura.textSecondary,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = if (isArabic) WatchCategory.FILES.titleAr else WatchCategory.FILES.titleEn,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = if (isFilesSelected) aura.accentCyan else aura.textPrimary,
-                                fontWeight = if (isFilesSelected) FontWeight.Bold else FontWeight.Medium,
-                                fontSize = 11.sp
-                            )
-                        )
-                    }
-                }
-
-                // 3. Dynamic File Display Cycler (List -> Grid -> Magazine -> Gallery View) - Applies to both Folders & Files
-                val isDisplayActive = true
-                val chipSmoothEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .glassContainer(
-                            defaultRadiusDp = 12f,
-                            fallbackBg = if (isDisplayActive) aura.accentCyanSoft else aura.unselectedChipBg,
-                            fallbackBorder = BorderStroke(
-                                1.dp,
-                                if (isDisplayActive) aura.accentCyan else aura.borderSubtle
-                            ),
-                            tintColor = if (isDisplayActive) aura.accentCyanSoft else null,
-                            accentColor = if (isDisplayActive) aura.accentCyan else null,
-                            useBackdropCapture = true
-                        )
-                        .clip(RoundedCornerShape(chipRadiusDp.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            val allModes = WatchFileDisplayMode.entries
-                            val nextMode = allModes[(selectedFileDisplayMode.ordinal + 1) % allModes.size]
-                            selectedFileDisplayMode = nextMode
-                            prefsRepo.saveWatchViewMode("${selectedCategory.name}:${nextMode.name}")
-                        }
-                        .testTag("view_mode_display_cycler")
-                ) {
-                    AnimatedContent(
-                        targetState = selectedFileDisplayMode,
-                        transitionSpec = {
-                            (slideInVertically(tween(220, easing = chipSmoothEasing)) { it / 2 } +
-                                fadeIn(tween(180))) togetherWith
-                                (slideOutVertically(tween(160)) { -it / 2 } + fadeOut(tween(140)))
-                        },
-                        label = "display_mode_chip_label"
-                    ) { currentMode ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(vertical = 8.dp, horizontal = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (isArabic) currentMode.titleAr else currentMode.titleEn,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = if (isDisplayActive) aura.accentCyan else aura.textPrimary,
-                                    fontWeight = if (isDisplayActive) FontWeight.Bold else FontWeight.Medium,
-                                    fontSize = 11.sp
-                                )
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Formal Executive Sort & Unwatched Filter Bar (when not in multi-select)
-            AnimatedVisibility(visible = !hasInlineSelection) {
-                val isCustomSort = watchSettings.sortBy != WatchSortBy.DEFAULT
-                val sortCriteriaText = when (watchSettings.sortBy) {
-                    WatchSortBy.DEFAULT -> if (isArabic) "الافتراضي" else "Default"
-                    WatchSortBy.NAME -> if (isArabic) "الاسم" else "Name"
-                    WatchSortBy.DURATION -> if (isArabic) "المدة" else "Length"
-                    WatchSortBy.SIZE -> if (isArabic) "الحجم" else "Size"
-                }
-                val isAsc = watchSettings.sortDirection == WatchSortDirection.ASCENDING
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 3.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Unified Formal Split Control: Criteria Segment | Hairline | Order Direction Segment
-                    Row(
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .glassContainer(
-                                defaultRadiusDp = 11f,
-                                fallbackBg = aura.surfaceElevated.copy(alpha = 0.88f),
-                                fallbackBorder = BorderStroke(
-                                    width = 0.9.dp,
-                                    color = if (isCustomSort) aura.accentCyan.copy(alpha = 0.45f) else aura.borderSubtle
-                                ),
-                                tintColor = if (isCustomSort) aura.accentCyanSoft.copy(alpha = 0.45f) else null,
-                                accentColor = if (isCustomSort) aura.accentCyan else null,
-                                useBackdropCapture = true
-                            )
-                            .clip(RoundedCornerShape(resolvedCornerDp(11f).dp)),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val entries = WatchSortBy.entries
-                                    val next = entries[(watchSettings.sortBy.ordinal + 1) % entries.size]
-                                    watchViewModel.setSortBy(next)
-                                }
-                                .padding(horizontal = 12.dp)
-                                .testTag("watch_quick_sort_button"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Sort,
-                                contentDescription = null,
-                                tint = if (isCustomSort) aura.accentCyan else aura.textSecondary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = if (isArabic) "الفرز" else "SORT",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    color = aura.textSecondary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 9.sp,
-                                    letterSpacing = 1.0.sp
-                                )
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(3.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isCustomSort) aura.accentCyan else aura.textSecondary.copy(alpha = 0.45f))
-                            )
-                            Text(
-                                text = sortCriteriaText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    color = if (isCustomSort) aura.accentCyan else aura.textPrimary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 11.5.sp
-                                )
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .width(1.dp)
-                                .height(22.dp)
-                                .background(aura.borderSubtle)
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    watchViewModel.setSortDirection(
-                                        if (isAsc) WatchSortDirection.DESCENDING else WatchSortDirection.ASCENDING
-                                    )
-                                }
-                                .padding(horizontal = 12.dp)
-                                .testTag("watch_quick_sort_dir_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isAsc) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
-                                contentDescription = if (isAsc) "Ascending" else "Descending",
-                                tint = if (isCustomSort) aura.accentCyan else aura.textPrimary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(10.dp))
-
-                    // Formal Unwatched Filter Pill
-                    Row(
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .glassContainer(
-                                defaultRadiusDp = 11f,
-                                fallbackBg = if (showUnwatchedOnly) aura.accentCyanSoft.copy(alpha = 0.65f) else aura.surfaceElevated.copy(alpha = 0.88f),
-                                fallbackBorder = BorderStroke(
-                                    width = 0.9.dp,
-                                    color = if (showUnwatchedOnly) aura.accentCyan.copy(alpha = 0.65f) else aura.borderSubtle
-                                ),
-                                tintColor = if (showUnwatchedOnly) aura.accentCyanSoft else null,
-                                accentColor = if (showUnwatchedOnly) aura.accentCyan else null,
-                                useBackdropCapture = true
-                            )
-                            .clip(RoundedCornerShape(resolvedCornerDp(11f).dp))
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                showUnwatchedOnly = !showUnwatchedOnly
-                            }
-                            .padding(horizontal = 13.dp)
-                            .testTag("watch_quick_unwatched_button"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        if (showUnwatchedOnly) {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = null,
-                                tint = aura.accentCyan,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .border(1.3.dp, aura.textSecondary.copy(alpha = 0.65f), CircleShape)
-                            )
-                        }
-                        Text(
-                            text = if (isArabic) "غير مشاهد" else "Unwatched",
-                            maxLines = 1,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                color = if (showUnwatchedOnly) aura.accentCyan else aura.textPrimary,
-                                fontWeight = if (showUnwatchedOnly) FontWeight.Bold else FontWeight.SemiBold,
-                                fontSize = 11.5.sp,
-                                letterSpacing = 0.2.sp
-                            )
-                        )
-                    }
-                }
-            }
-
-            // Compact / Slim Search Bar OR Inline Side-by-Side Single & Multi-Select Action Buttons
-            val inlineSlotState = when {
-                selectedVideos.isNotEmpty() -> 1
-                selectedFolders.isNotEmpty() -> 2
-                else -> 0
-            }
-            AnimatedVisibility(visible = hasInlineSelection || watchSettings.showSearchBar) {
-                AnimatedContent(
-                    targetState = inlineSlotState,
-                    transitionSpec = {
-                        (fadeIn(tween(180, easing = FastOutSlowInEasing)) +
-                            scaleIn(initialScale = 0.97f, animationSpec = tween(180, easing = FastOutSlowInEasing))) togetherWith
-                            (fadeOut(tween(120)) + scaleOut(targetScale = 0.97f, animationSpec = tween(120)))
-                    },
-                    label = "watch_search_slot_inline_actions"
-                ) { slotState ->
-                    when (slotState) {
-                        1 -> {
-                            val hideSelectedToVault: (List<LocalDeviceVideo>) -> Unit = { targets ->
-                                val keys = targets.flatMap { vid ->
-                                    listOf(prefsRepo.canonicalVideoKey(vid.id, vid.uriString), vid.id)
-                                }.distinct()
-                                if (streakViewModel != null) {
-                                    streakViewModel.setVideosVaulted(keys, vaulted = true)
-                                } else {
-                                    localFallbackVaultIds = prefsRepo.setVaultMediaHidden(keys, hidden = true)
-                                }
-                                selectedVideoKeys = emptySet()
-                                mediaOpFeedback = if (isArabic) {
-                                    "تم إخفاء ${targets.size} فيديو في الخزينة"
-                                } else {
-                                    "Hidden ${targets.size} video(s) to Private Vault"
-                                }
-                            }
-                            if (selectedVideos.size == 1) {
-                                val selectedVideo = selectedVideos.first()
-                                val videoPinned = isVideoPinned(selectedVideo)
-                                val videoActions = listOf(
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.DeleteOutline,
-                                        label = if (isArabic) "حذف" else "Delete",
-                                        accent = Color(0xFFFF5C77),
-                                        testTag = "video_action_delete",
-                                        isDestructive = true,
-                                        onClick = {
-                                            selectedVideoKeys = emptySet()
-                                            videoToDelete = selectedVideo
-                                        }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.DriveFileRenameOutline,
-                                        label = if (isArabic) "تسمية" else "Rename",
-                                        accent = aura.accentCyan,
-                                        testTag = "video_action_rename",
-                                        onClick = {
-                                            selectedVideoKeys = emptySet()
-                                            videoToRename = selectedVideo
-                                        }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.DriveFileMove,
-                                        label = if (isArabic) "نقل" else "Move",
-                                        accent = aura.accentGold,
-                                        testTag = "video_action_move",
-                                        onClick = {
-                                            selectedVideoKeys = emptySet()
-                                            videoToMove = selectedVideo
-                                        }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.VisibilityOff,
-                                        label = if (isArabic) "خزينة" else "Vault",
-                                        accent = aura.accentViolet,
-                                        testTag = "video_action_vault",
-                                        onClick = {
-                                            hideSelectedToVault(listOf(selectedVideo))
-                                        }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.Share,
-                                        label = if (isArabic) "مشاركة" else "Share",
-                                        accent = aura.accentViolet,
-                                        testTag = "video_action_share",
-                                        onClick = {
-                                            selectedVideoKeys = emptySet()
-                                            val shared = LocalMediaScanner.shareVideo(context, selectedVideo)
-                                            if (!shared) {
-                                                mediaOpFeedback = if (isArabic) "تعذر مشاركة هذا الفيديو." else "Unable to share this video."
-                                            }
-                                        }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.PushPin,
-                                        label = if (videoPinned) {
-                                            if (isArabic) "إلغاء التثبيت" else "Unpin"
-                                        } else {
-                                            if (isArabic) "تثبيت" else "Pin"
-                                        },
-                                        accent = aura.accentGold,
-                                        testTag = "video_action_pin_to_top",
-                                        isHighlighted = videoPinned,
-                                        onClick = {
-                                            selectedVideoKeys = emptySet()
-                                            pinnedVideoKeys = prefsRepo.togglePinnedVideo(selectedVideo.id, selectedVideo.uriString)
-                                            mediaOpFeedback = if (videoPinned) {
-                                                if (isArabic) "تم إلغاء تثبيت الفيديو" else "Video unpinned"
-                                            } else {
-                                                if (isArabic) "تم تثبيت الفيديو في الأعلى" else "Pinned video to top"
-                                            }
-                                        }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.Info,
-                                        label = if (isArabic) "معلومات" else "Info",
-                                        accent = aura.textPrimary,
-                                        testTag = "video_action_info",
-                                        onClick = {
-                                            selectedVideoKeys = emptySet()
-                                            scope.launch {
-                                                val details = withContext(Dispatchers.IO) {
-                                                    LocalMediaScanner.resolveVideoDetails(context, selectedVideo)
-                                                }
-                                                videoDetailsPair = selectedVideo to details
-                                            }
-                                        }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.PlayArrow,
-                                        label = if (isArabic) "تشغيل" else "Play",
-                                        accent = aura.accentCyan,
-                                        testTag = "sheet_play_video_button",
-                                        onClick = {
-                                            selectedVideoKeys = emptySet()
-                                            openVideoForPlayback(selectedVideo.toMediaItem())
-                                        }
-                                    )
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 20.dp, vertical = 4.dp)
-                                ) {
-                                    WatchInlineSelectionActionBar(
-                                        isArabic = isArabic,
-                                        actions = videoActions,
-                                        onClose = { selectedVideoKeys = emptySet() }
-                                    )
-                                }
-                            } else if (selectedVideos.size > 1) {
-                                val allKeys = filteredVideos.map { prefsRepo.canonicalVideoKey(it.id, it.uriString) }.toSet()
-                                val allSelectedVideosPinned = selectedVideos.isNotEmpty() && selectedVideos.all { isVideoPinned(it) }
-                                val batchVideoActions = listOf(
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.DoneAll,
-                                        label = if (selectedVideoKeys.containsAll(allKeys)) {
-                                            if (isArabic) "إلغاء الكل (${selectedVideos.size})" else "None (${selectedVideos.size})"
-                                        } else {
-                                            if (isArabic) "تحديد الكل (${selectedVideos.size})" else "All (${selectedVideos.size})"
-                                        },
-                                        accent = aura.accentCyan,
-                                        testTag = "video_action_select_all",
-                                        isHighlighted = true,
-                                        onClick = {
-                                            selectedVideoKeys = if (selectedVideoKeys.containsAll(allKeys)) {
-                                                emptySet()
-                                            } else {
-                                                allKeys
-                                            }
-                                        }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.PushPin,
-                                        label = if (allSelectedVideosPinned) {
-                                            if (isArabic) "إلغاء التثبيت" else "Unpin"
-                                        } else {
-                                            if (isArabic) "تثبيت" else "Pin"
-                                        },
-                                        accent = aura.accentGold,
-                                        isHighlighted = allSelectedVideosPinned,
-                                        testTag = "video_action_pin_to_top",
-                                        onClick = {
-                                            selectedVideos.forEach { vid ->
-                                                val currentlyPinned = isVideoPinned(vid)
-                                                if (allSelectedVideosPinned) {
-                                                    if (currentlyPinned) {
-                                                        pinnedVideoKeys = prefsRepo.removePinnedVideo(vid.id, vid.uriString)
-                                                    }
-                                                } else {
-                                                    if (!currentlyPinned) {
-                                                        pinnedVideoKeys = prefsRepo.togglePinnedVideo(vid.id, vid.uriString)
-                                                    }
-                                                }
-                                            }
-                                            selectedVideoKeys = emptySet()
-                                            mediaOpFeedback = if (allSelectedVideosPinned) {
-                                                if (isArabic) "تم إلغاء تثبيت الفيديوهات المحددة" else "Unpinned selected videos"
-                                            } else {
-                                                if (isArabic) "تم تثبيت الفيديوهات المحددة في الأعلى" else "Pinned selected videos to top"
-                                            }
-                                        }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.VisibilityOff,
-                                        label = if (isArabic) "خزينة" else "Vault",
-                                        accent = aura.accentViolet,
-                                        testTag = "video_action_vault",
-                                        onClick = { hideSelectedToVault(selectedVideos) }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.Share,
-                                        label = if (isArabic) "مشاركة" else "Share",
-                                        accent = aura.accentCyan,
-                                        testTag = "video_action_share",
-                                        onClick = {
-                                            val targets = selectedVideos
-                                            selectedVideoKeys = emptySet()
-                                            val shared = LocalMediaScanner.shareFolderVideos(context, "Videos", targets)
-                                            if (!shared) {
-                                                mediaOpFeedback = if (isArabic) "تعذر مشاركة الفيديوهات." else "Unable to share videos."
-                                            }
-                                        }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.DeleteOutline,
-                                        label = if (isArabic) "حذف (${selectedVideos.size})" else "Delete (${selectedVideos.size})",
-                                        accent = Color(0xFFFF5C77),
-                                        testTag = "video_action_delete",
-                                        isDestructive = true,
-                                        onClick = {
-                                            batchVideosToDelete = selectedVideos
-                                            selectedVideoKeys = emptySet()
-                                        }
-                                    )
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 20.dp, vertical = 4.dp)
-                                ) {
-                                    WatchInlineSelectionActionBar(
-                                        isArabic = isArabic,
-                                        actions = batchVideoActions,
-                                        onClose = { selectedVideoKeys = emptySet() }
-                                    )
-                                }
-                            }
-                        }
-
-                        2 -> {
-                            val hideFolderVideosToVault: (List<VideoFolder>) -> Unit = { targetFolders ->
-                                val vids = targetFolders.flatMap { it.videos }
-                                val keys = vids.flatMap { vid ->
-                                    listOf(prefsRepo.canonicalVideoKey(vid.id, vid.uriString), vid.id)
-                                }.distinct()
-                                if (streakViewModel != null) {
-                                    streakViewModel.setVideosVaulted(keys, vaulted = true)
-                                } else {
-                                    localFallbackVaultIds = prefsRepo.setVaultMediaHidden(keys, hidden = true)
-                                }
-                                selectedFolderNames = emptySet()
-                                mediaOpFeedback = if (isArabic) {
-                                    "تم إخفاء ${vids.size} فيديو في الخزينة"
-                                } else {
-                                    "Moved ${vids.size} folder video(s) to Vault"
-                                }
-                            }
-                            if (selectedFolders.size == 1) {
-                                val selectedFolder = selectedFolders.first()
-                                val folderPinned = isFolderPinned(selectedFolder)
-                                val folderActions = listOf(
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.DeleteOutline,
-                                        label = if (isArabic) "حذف" else "Delete",
-                                        accent = Color(0xFFFF5C77),
-                                        testTag = "folder_action_delete",
-                                        isDestructive = true,
-                                        onClick = {
-                                            selectedFolderNames = emptySet()
-                                            folderToDelete = selectedFolder
-                                        }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.DriveFileRenameOutline,
-                                        label = if (isArabic) "تسمية" else "Rename",
-                                        accent = aura.accentCyan,
-                                        testTag = "folder_action_rename",
-                                        onClick = {
-                                            selectedFolderNames = emptySet()
-                                            folderToRename = selectedFolder
-                                        }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.VisibilityOff,
-                                        label = if (isArabic) "خزينة" else "Vault",
-                                        accent = aura.accentViolet,
-                                        testTag = "folder_action_vault",
-                                        onClick = { hideFolderVideosToVault(listOf(selectedFolder)) }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.Share,
-                                        label = if (isArabic) "مشاركة" else "Share",
-                                        accent = aura.accentViolet,
-                                        testTag = "folder_action_share",
-                                        onClick = {
-                                            selectedFolderNames = emptySet()
-                                            val shared = LocalMediaScanner.shareFolderVideos(context, selectedFolder.name, selectedFolder.videos)
-                                            if (!shared) {
-                                                mediaOpFeedback = if (isArabic) "تعذر مشاركة هذا المجلد." else "Unable to share this folder."
-                                            }
-                                        }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.PushPin,
-                                        label = if (folderPinned) {
-                                            if (isArabic) "إلغاء التثبيت" else "Unpin"
-                                        } else {
-                                            if (isArabic) "تثبيت" else "Pin"
-                                        },
-                                        accent = aura.accentGold,
-                                        testTag = "folder_action_pin_to_top",
-                                        isHighlighted = folderPinned,
-                                        onClick = {
-                                            selectedFolderNames = emptySet()
-                                            pinnedFolderNames = prefsRepo.togglePinnedFolder(selectedFolder.name)
-                                            mediaOpFeedback = if (folderPinned) {
-                                                if (isArabic) "تم إلغاء تثبيت المجلد" else "Folder unpinned"
-                                            } else {
-                                                if (isArabic) "تم تثبيت المجلد في الأعلى" else "Pinned folder to top"
-                                            }
-                                        }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.Info,
-                                        label = if (isArabic) "معلومات" else "Info",
-                                        accent = aura.textPrimary,
-                                        testTag = "folder_action_info",
-                                        onClick = {
-                                            selectedFolderNames = emptySet()
-                                            val details = LocalMediaScanner.resolveFolderDetails(selectedFolder.name, selectedFolder.videos)
-                                            folderDetailsPair = selectedFolder to details
-                                        }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.FolderOpen,
-                                        label = if (isArabic) "فتح" else "Open",
-                                        accent = aura.accentCyan,
-                                        testTag = "sheet_open_folder_button",
-                                        onClick = {
-                                            selectedFolderNames = emptySet()
-                                            activeFolderId = selectedFolder.id
-                                        }
-                                    )
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 20.dp, vertical = 4.dp)
-                                ) {
-                                    WatchInlineSelectionActionBar(
-                                        isArabic = isArabic,
-                                        actions = folderActions,
-                                        onClose = { selectedFolderNames = emptySet() }
-                                    )
-                                }
-                            } else if (selectedFolders.size > 1) {
-                                val allFolderNames = folders.map { it.name }.toSet()
-                                val combinedVideos = selectedFolders.flatMap { it.videos }
-                                val allSelectedFoldersPinned = selectedFolders.isNotEmpty() && selectedFolders.all { isFolderPinned(it) }
-                                val batchFolderActions = listOf(
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.DoneAll,
-                                        label = if (selectedFolderNames.containsAll(allFolderNames)) {
-                                            if (isArabic) "إلغاء (${selectedFolders.size})" else "None (${selectedFolders.size})"
-                                        } else {
-                                            if (isArabic) "الكل (${selectedFolders.size})" else "All (${selectedFolders.size})"
-                                        },
-                                        accent = aura.accentCyan,
-                                        testTag = "folder_action_select_all",
-                                        isHighlighted = true,
-                                        onClick = {
-                                            selectedFolderNames = if (selectedFolderNames.containsAll(allFolderNames)) {
-                                                emptySet()
-                                            } else {
-                                                allFolderNames
-                                            }
-                                        }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.PushPin,
-                                        label = if (allSelectedFoldersPinned) {
-                                            if (isArabic) "إلغاء التثبيت" else "Unpin"
-                                        } else {
-                                            if (isArabic) "تثبيت" else "Pin"
-                                        },
-                                        accent = aura.accentGold,
-                                        isHighlighted = allSelectedFoldersPinned,
-                                        testTag = "folder_action_pin_to_top",
-                                        onClick = {
-                                            selectedFolders.forEach { folder ->
-                                                val currentlyPinned = isFolderPinned(folder)
-                                                if (allSelectedFoldersPinned) {
-                                                    if (currentlyPinned) {
-                                                        pinnedFolderNames = prefsRepo.removePinnedFolder(folder.name)
-                                                    }
-                                                } else {
-                                                    if (!currentlyPinned) {
-                                                        pinnedFolderNames = prefsRepo.togglePinnedFolder(folder.name)
-                                                    }
-                                                }
-                                            }
-                                            selectedFolderNames = emptySet()
-                                            mediaOpFeedback = if (allSelectedFoldersPinned) {
-                                                if (isArabic) "تم إلغاء تثبيت المجلدات المحددة" else "Unpinned selected folders"
-                                            } else {
-                                                if (isArabic) "تم تثبيت المجلدات المحددة في الأعلى" else "Pinned selected folders to top"
-                                            }
-                                        }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.VisibilityOff,
-                                        label = if (isArabic) "خزينة" else "Vault",
-                                        accent = aura.accentViolet,
-                                        testTag = "folder_action_vault",
-                                        onClick = { hideFolderVideosToVault(selectedFolders) }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.Share,
-                                        label = if (isArabic) "مشاركة" else "Share",
-                                        accent = aura.accentCyan,
-                                        testTag = "folder_action_share",
-                                        onClick = {
-                                            selectedFolderNames = emptySet()
-                                            LocalMediaScanner.shareFolderVideos(context, "Folders", combinedVideos)
-                                        }
-                                    ),
-                                    WatchInlineActionItem(
-                                        icon = Icons.Default.DeleteOutline,
-                                        label = if (isArabic) "حذف (${combinedVideos.size})" else "Delete (${combinedVideos.size})",
-                                        accent = Color(0xFFFF5C77),
-                                        testTag = "folder_action_delete",
-                                        isDestructive = true,
-                                        onClick = {
-                                            batchVideosToDelete = combinedVideos
-                                            selectedFolderNames = emptySet()
-                                        }
-                                    )
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 20.dp, vertical = 4.dp)
-                                ) {
-                                    WatchInlineSelectionActionBar(
-                                        isArabic = isArabic,
-                                        actions = batchFolderActions,
-                                        onClose = { selectedFolderNames = emptySet() }
-                                    )
-                                }
-                            }
-                        }
-
-                        else -> {
-                            val searchGlassEnabled = LocalLiquidGlassConfig.current.enabled
-                            val searchShape = RoundedCornerShape(resolvedCornerDp(12f).dp)
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp, vertical = 4.dp)
-                                    .then(
-                                        if (searchGlassEnabled) {
-                                            Modifier.glassContainer(
-                                                defaultRadiusDp = 12f,
-                                                accentColor = aura.accentCyan,
-                                                useBackdropCapture = true
-                                            )
-                                        } else {
-                                            Modifier
-                                        }
-                                    )
-                            ) {
-                                OutlinedTextField(
-                                    value = searchQuery,
-                                    onValueChange = { searchQuery = it },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 52.dp),
-                                    placeholder = {
-                                        Text(
-                                            text = if (isArabic) "بحث..." else "Search videos...",
-                                            color = aura.textTertiary,
-                                            fontSize = 11.sp
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Default.Search,
-                                            contentDescription = null,
-                                            tint = aura.accentCyan,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    },
-                                    singleLine = true,
-                                    shape = searchShape,
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = aura.accentCyan,
-                                        unfocusedBorderColor = if (searchGlassEnabled) Color.Transparent else aura.borderSubtle,
-                                        focusedContainerColor = if (searchGlassEnabled) Color.Transparent else aura.surfaceCard.copy(alpha = maxOf(aura.surfaceCard.alpha, 0.95f)),
-                                        unfocusedContainerColor = if (searchGlassEnabled) Color.Transparent else aura.surfaceSubtle.copy(alpha = maxOf(aura.surfaceSubtle.alpha, 0.95f)),
-                                        focusedTextColor = aura.textPrimary,
-                                        unfocusedTextColor = aura.textPrimary
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            }
-
-            // Production-ready "Continue Watching" Section (متابعة المشاهدة)
-            ContinueWatchingSection(
-                localVideos = visibleVideos,
-                onPlayMedia = { media ->
-                    isContinueWatchingDismissed = false
-                    openVideoForPlayback(media)
-                },
-                isArabic = isArabic,
-                visible = watchSettings.showContinueWatching &&
-                    activeFolderId == null &&
-                    searchQuery.isBlank() &&
-                    !hasInlineSelection,
-                isDismissed = isContinueWatchingDismissed,
-                onDismiss = { isContinueWatchingDismissed = true },
-                hideFileExtensions = hideFileExtensions,
-                vaultedKeys = vaultMediaIds
-            )
-            }
+        }
         }
 
         // Categorized Watch-only Settings & Bookmarks Overlay (Auto-saved in Room DB)
@@ -3558,10 +3299,20 @@ fun WatchScreen(
             onSelectCategory = { cat ->
                 selectedCategory = cat
                 activeFolderId = null
+                activeBrowseTab = if (cat == WatchCategory.FOLDERS) {
+                    WatchBrowseTab.FOLDERS
+                } else {
+                    WatchBrowseTab.ALL_VIDEOS
+                }
                 prefsRepo.saveWatchViewMode("${cat.name}:${selectedFileDisplayMode.name}")
             },
             onSelectFileDisplayMode = { mode ->
                 selectedFileDisplayMode = mode
+                activeBrowseTab = if (selectedCategory == WatchCategory.FOLDERS) {
+                    WatchBrowseTab.FOLDERS
+                } else {
+                    WatchBrowseTab.ALL_VIDEOS
+                }
                 prefsRepo.saveWatchViewMode("${selectedCategory.name}:${mode.name}")
             },
             onToggleShowContinueWatching = { show ->
@@ -3570,6 +3321,7 @@ fun WatchScreen(
             },
             onToggleShowSearchBar = { show ->
                 watchViewModel.setShowSearchBar(show)
+                isSearchOpen = show
             },
             onToggleHideFileExtensions = { hide ->
                 hideFileExtensions = hide

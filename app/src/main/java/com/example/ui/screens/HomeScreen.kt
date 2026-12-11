@@ -453,12 +453,6 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(aura.surfaceSubtle.copy(alpha = if (aura.isDark) 0.45f else 0.65f))
-                                    .border(
-                                        width = 1.dp,
-                                        color = aura.borderSubtle,
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onOpenMimicSanctuary()
@@ -491,17 +485,11 @@ fun HomeScreen(
                             }
                         }
 
-                        item(key = "page_achievements_shields_rewards") {
+                        item(key = "page_roadmap") {
                             Box(
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(aura.surfaceSubtle.copy(alpha = if (aura.isDark) 0.45f else 0.65f))
-                                    .border(
-                                        width = 1.dp,
-                                        color = aura.borderSubtle,
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onOpenRoadmap()
@@ -521,9 +509,9 @@ fun HomeScreen(
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
-                                        text = if (isArabic) "الإنجازات، الدروع والمكافآت" else "Achievements, Shields & Rewards",
+                                        text = "Roadmap",
                                         style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontFamily = bodyFont,
+                                            fontFamily = PlusJakartaSansFontFamily,
                                             color = aura.textPrimary,
                                             fontWeight = FontWeight.SemiBold,
                                             fontSize = 13.5.sp

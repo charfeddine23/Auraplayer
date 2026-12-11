@@ -343,7 +343,7 @@ fun MilestoneRoadmapScreen(
 
                     Column {
                         Text(
-                            text = if (isArabic) "الإنجازات, الدروع والمكافآت" else "Achievements, Shields & Rewards",
+                            text = "Roadmap",
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.ExtraBold,
                                 color = aura.textPrimary,

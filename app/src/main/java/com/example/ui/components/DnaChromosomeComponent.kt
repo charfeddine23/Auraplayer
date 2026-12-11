@@ -615,18 +615,18 @@ fun DnaChromosomeComponent(
 
     val targetPrimaryTint = when {
         progression < 0.35f -> lerp(
-            if (aura.isDark) Color(0xFF80DEEA) else Color(0xFF0284C7),
-            if (aura.isDark) Color(0xFFA855F7) else Color(0xFF7C3AED),
+            if (aura.isDark) Color(0xFFE7CA98) else Color(0xFFB57722),
+            if (aura.isDark) Color(0xFFD99F4B) else Color(0xFF9A5F12),
             progression / 0.35f
         )
         progression < 0.72f -> lerp(
-            if (aura.isDark) Color(0xFFA855F7) else Color(0xFF7C3AED),
-            if (aura.isDark) Color(0xFFFFD700) else Color(0xFFB45309),
+            if (aura.isDark) Color(0xFFD99F4B) else Color(0xFF9A5F12),
+            if (aura.isDark) Color(0xFFFFC166) else Color(0xFFB45309),
             (progression - 0.35f) / 0.37f
         )
         else -> lerp(
-            if (aura.isDark) Color(0xFFFFD700) else Color(0xFFB45309),
-            if (aura.isDark) Color(0xFF00F5FF) else Color(0xFF6D28D9),
+            if (aura.isDark) Color(0xFFFFC166) else Color(0xFFB45309),
+            if (aura.isDark) Color(0xFFFFE0A6) else Color(0xFFD97706),
             (progression - 0.72f) / 0.28f
         )
     }
@@ -677,7 +677,7 @@ fun DnaChromosomeComponent(
                     )
                 }
         ) {
-            // Circular Liquid Glass Cradle behind the Rotating DNA & Chromosomes
+            // Circular Obsidian Cradle behind the Rotating DNA & Chromosomes
             Box(
                 modifier = Modifier
                     .size(164.dp)
@@ -686,14 +686,14 @@ fun DnaChromosomeComponent(
                         Brush.radialGradient(
                             if (aura.isDark) {
                                 when {
-                                    isFrozen -> listOf(Color(0x3300E5FF), Color(0x1E081526), Color(0x8A070B14))
-                                    clampedDays < 20 -> listOf(Color(0x2B00F2FE), Color(0x1E0D1B2A), Color(0x8A070B14))
-                                    else -> listOf(Color(0x389333EA), Color(0x2400F2FE), Color(0x90070B14))
+                                    isFrozen -> listOf(Color(0x289CD8E8), Color(0x22171513), Color(0xA60E0C0B))
+                                    clampedDays < 20 -> listOf(Color(0x2CD99F4B), Color(0x22171513), Color(0xA60E0C0B))
+                                    else -> listOf(Color(0x38D99F4B), Color(0x24C86A22), Color(0xA60E0C0B))
                                 }
                             } else {
                                 when {
-                                    isFrozen -> listOf(Color(0x3838BDF8), Color(0xFFE0F2FE), Color(0xFFFFFFFF))
-                                    else -> listOf(Color(0x286D28D9), Color(0xFFF5F3FF), Color(0xFFFFFFFF))
+                                    isFrozen -> listOf(Color(0x2838BDF8), Color(0xFFEFEAE2), Color(0xFFF8F5F0))
+                                    else -> listOf(Color(0x26D99F4B), Color(0xFFEFEAE2), Color(0xFFF8F5F0))
                                 }
                             }
                         )
@@ -702,9 +702,9 @@ fun DnaChromosomeComponent(
                         width = (1.1.dp + (progression * 1.4).dp),
                         brush = Brush.linearGradient(
                             if (isFrozen) {
-                                listOf(Color(0xFFE0F7FA).copy(alpha = 0.75f), Color(0xFF00E5FF).copy(alpha = 0.45f))
+                                listOf(Color(0xFFE0F7FA).copy(alpha = 0.72f), Color(0xFF9CD8E8).copy(alpha = 0.45f))
                             } else {
-                                listOf(primaryTint.copy(alpha = 0.85f), aura.accentViolet.copy(alpha = 0.65f))
+                                listOf(primaryTint.copy(alpha = 0.88f), aura.accentGold.copy(alpha = 0.65f))
                             }
                         ),
                         shape = CircleShape
@@ -717,9 +717,9 @@ fun DnaChromosomeComponent(
                     drawArc(
                         brush = Brush.sweepGradient(
                             if (isFrozen) {
-                                listOf(Color(0xFF00E5FF), Color(0xFFE0F7FA), Color(0xFF00E5FF))
+                                listOf(Color(0xFF9CD8E8), Color(0xFFE0F7FA), Color(0xFF9CD8E8))
                             } else {
-                                listOf(Color(0xFF00F2FE), Color(0xFFA855F7), Color(0xFFFFD700), Color(0xFF00F2FE))
+                                listOf(Color(0xFFD99F4B), Color(0xFFE7CA98), Color(0xFFFFAA44), Color(0xFFD99F4B))
                             }
                         ),
                         startAngle = -90f,

@@ -22,13 +22,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -78,6 +78,7 @@ fun MySpaceWatchlistSheet(
     onDismiss: () -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val headerPalette = rememberAuraUnifiedHeaderPalette()
     val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -112,7 +113,8 @@ fun MySpaceWatchlistSheet(
                         text = if (isArabic) "${savedItems.size} عنصر" else "${savedItems.size} saved titles",
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = bodyFont,
-                            color = aura.textSecondary
+                            color = aura.textSecondary,
+                            fontFeatureSettings = "tnum"
                         )
                     )
                 }
@@ -121,7 +123,7 @@ fun MySpaceWatchlistSheet(
                     modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        imageVector = Icons.Rounded.Close,
                         contentDescription = if (isArabic) "إغلاق" else "Close",
                         tint = aura.textSecondary
                     )
@@ -129,47 +131,16 @@ fun MySpaceWatchlistSheet(
             }
 
             if (savedItems.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .glassContainer(
-                            defaultRadiusDp = 20f,
-                            fallbackBg = aura.surfaceSubtle,
-                            fallbackBorder = BorderStroke(1.dp, aura.borderMuted)
-                        )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Bookmark,
-                            contentDescription = null,
-                            tint = aura.accentCyan,
-                            modifier = Modifier.size(34.dp)
-                        )
-                        Text(
-                            text = if (isArabic) "قائمتك فارغة حالياً" else "Your Watchlist is empty",
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontFamily = bodyFont,
-                                color = aura.textPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                        Text(
-                            text = if (isArabic) {
-                                "اضغط على زر الحفظ في المشغل لإضافة عناوينك المفضلة."
-                            } else {
-                                "Tap Save on any title to keep your favorites ready here."
-                            },
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = bodyFont,
-                                color = aura.textSecondary
-                            )
-                        )
-                    }
-                }
+                WatchEditorialEmptyCard(
+                    icon = Icons.Rounded.Bookmark,
+                    title = if (isArabic) "قائمتك فارغة حالياً" else "Your Watchlist is empty",
+                    subtitle = if (isArabic) {
+                        "اضغط على زر الحفظ في المشغل لإضافة عناوينك المفضلة."
+                    } else {
+                        "Tap Save on any title to keep your favorites ready here."
+                    },
+                    isArabic = isArabic
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth(),
@@ -182,9 +153,9 @@ fun MySpaceWatchlistSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .glassContainer(
-                                    defaultRadiusDp = 16f,
-                                    fallbackBg = aura.surfaceCard,
-                                    fallbackBorder = BorderStroke(1.dp, aura.borderSubtle)
+                                    defaultRadiusDp = 12f,
+                                    fallbackBg = headerPalette.surfaceCard,
+                                    fallbackBorder = BorderStroke(0.8.dp, headerPalette.cardBorder)
                                 )
                                 .clickable {
                                     onDismiss()
@@ -253,7 +224,7 @@ fun MySpaceWatchlistSheet(
                                     modifier = Modifier.minimumInteractiveComponentSize()
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Bookmark,
+                                        imageVector = Icons.Rounded.Bookmark,
                                         contentDescription = if (isArabic) "إزالة من القائمة" else "Remove from Watchlist",
                                         tint = aura.accentCyan
                                     )
@@ -278,6 +249,7 @@ fun MySpaceHistorySheet(
     onDismiss: () -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val headerPalette = rememberAuraUnifiedHeaderPalette()
     val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -312,7 +284,8 @@ fun MySpaceHistorySheet(
                         text = if (isArabic) "${history.size} سجل حديث" else "${history.size} recent entries",
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = bodyFont,
-                            color = aura.textSecondary
+                            color = aura.textSecondary,
+                            fontFeatureSettings = "tnum"
                         )
                     )
                 }
@@ -336,7 +309,7 @@ fun MySpaceHistorySheet(
                         modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = Icons.Rounded.Close,
                             contentDescription = if (isArabic) "إغلاق" else "Close",
                             tint = aura.textSecondary
                         )
@@ -345,36 +318,16 @@ fun MySpaceHistorySheet(
             }
 
             if (history.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .glassContainer(
-                            defaultRadiusDp = 20f,
-                            fallbackBg = aura.surfaceSubtle,
-                            fallbackBorder = BorderStroke(1.dp, aura.borderMuted)
-                        )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.History,
-                            contentDescription = null,
-                            tint = aura.accentViolet,
-                            modifier = Modifier.size(34.dp)
-                        )
-                        Text(
-                            text = if (isArabic) "لا يوجد سجل مشاهدة بعد" else "No playback history yet",
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontFamily = bodyFont,
-                                color = aura.textPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                    }
-                }
+                WatchEditorialEmptyCard(
+                    icon = Icons.Rounded.History,
+                    title = if (isArabic) "لا يوجد سجل مشاهدة بعد" else "No playback history yet",
+                    subtitle = if (isArabic) {
+                        "ستظهر آخر المقاطع التي شاهدتها هنا لسهولة الاستئناف."
+                    } else {
+                        "Your recently watched videos will appear here for quick resume."
+                    },
+                    isArabic = isArabic
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth(),
@@ -386,9 +339,9 @@ fun MySpaceHistorySheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .glassContainer(
-                                    defaultRadiusDp = 16f,
-                                    fallbackBg = aura.surfaceCard,
-                                    fallbackBorder = BorderStroke(1.dp, aura.borderSubtle)
+                                    defaultRadiusDp = 12f,
+                                    fallbackBg = headerPalette.surfaceCard,
+                                    fallbackBorder = BorderStroke(0.8.dp, headerPalette.cardBorder)
                                 )
                                 .clickable {
                                     onDismiss()
@@ -403,14 +356,14 @@ fun MySpaceHistorySheet(
                                 Box(
                                     modifier = Modifier
                                         .size(44.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(aura.accentViolet.copy(alpha = 0.16f)),
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(headerPalette.accentAmber.copy(alpha = 0.14f)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.PlayArrow,
+                                        imageVector = Icons.Rounded.PlayArrow,
                                         contentDescription = if (isArabic) "استئناف" else "Resume",
-                                        tint = aura.accentViolet
+                                        tint = headerPalette.accentAmber
                                     )
                                 }
 
@@ -428,22 +381,16 @@ fun MySpaceHistorySheet(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    LinearProgressIndicator(
-                                        progress = { entry.progress },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(4.dp)
-                                            .clip(RoundedCornerShape(2.dp)),
-                                        color = aura.accentCyan,
-                                        trackColor = aura.progressTrack,
-                                        strokeCap = StrokeCap.Round
+                                    WatchEditorialProgressBar(
+                                        progress = entry.progress
                                     )
                                     Text(
                                         text = "${entry.progressPercent}% • ${formatTimeMs(entry.positionMs)} / ${formatTimeMs(entry.durationMs)}",
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontFamily = PlusJakartaSansFontFamily,
                                             color = aura.textSecondary,
-                                            fontSize = 11.sp
+                                            fontSize = 11.sp,
+                                            fontFeatureSettings = "tnum"
                                         )
                                     )
                                 }
@@ -453,7 +400,7 @@ fun MySpaceHistorySheet(
                                     modifier = Modifier.minimumInteractiveComponentSize()
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
+                                        imageVector = Icons.Rounded.DeleteOutline,
                                         contentDescription = if (isArabic) "حذف السجل" else "Remove entry",
                                         tint = aura.textTertiary
                                     )
@@ -479,6 +426,7 @@ fun MySpaceOfflineMediaSheet(
     onDismiss: () -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val headerPalette = rememberAuraUnifiedHeaderPalette()
     val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -517,7 +465,8 @@ fun MySpaceOfflineMediaSheet(
                         },
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = bodyFont,
-                            color = aura.textSecondary
+                            color = aura.textSecondary,
+                            fontFeatureSettings = "tnum"
                         )
                     )
                 }
@@ -526,7 +475,7 @@ fun MySpaceOfflineMediaSheet(
                     modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        imageVector = Icons.Rounded.Close,
                         contentDescription = if (isArabic) "إغلاق" else "Close",
                         tint = aura.textSecondary
                     )
@@ -542,7 +491,7 @@ fun MySpaceOfflineMediaSheet(
                         onDismiss()
                         onOpenWatchHub()
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = aura.primaryCtaBg,
                         contentColor = aura.primaryCtaContent
@@ -551,7 +500,7 @@ fun MySpaceOfflineMediaSheet(
                         .weight(1f)
                         .height(48.dp)
                 ) {
-                    Icon(Icons.Default.VideoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.VideoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (isArabic) "فتح مركز المشاهدة" else "Open Watch Hub",
@@ -563,8 +512,8 @@ fun MySpaceOfflineMediaSheet(
 
                 OutlinedButton(
                     onClick = onPickLocalVideo,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, aura.borderSubtle),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(0.8.dp, headerPalette.cardBorder),
                     modifier = Modifier.height(48.dp)
                 ) {
                     Text(
@@ -577,28 +526,16 @@ fun MySpaceOfflineMediaSheet(
             }
 
             if (localVideos.isEmpty() && bookmarkGroups.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .glassContainer(
-                            defaultRadiusDp = 18f,
-                            fallbackBg = aura.surfaceSubtle,
-                            fallbackBorder = BorderStroke(1.dp, aura.borderMuted)
-                        )
-                ) {
-                    Text(
-                        text = if (isArabic) {
-                            "استخدم زر اختيار ملف لإضافة فيديوهاتك أو افتح مركز المشاهدة لمنح الإذن."
-                        } else {
-                            "Tap Pick File to open a local video directly or visit Watch Hub to scan folders."
-                        },
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = bodyFont,
-                            color = aura.textSecondary
-                        )
-                    )
-                }
+                WatchEditorialEmptyCard(
+                    icon = Icons.Rounded.VideoLibrary,
+                    title = if (isArabic) "لا توجد ملفات محلية بعد" else "No offline media yet",
+                    subtitle = if (isArabic) {
+                        "استخدم زر اختيار ملف لإضافة فيديوهاتك أو افتح مركز المشاهدة لمنح الإذن."
+                    } else {
+                        "Tap Pick File to open a local video directly or visit Watch Hub to scan folders."
+                    },
+                    isArabic = isArabic
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth(),
@@ -610,9 +547,9 @@ fun MySpaceOfflineMediaSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .glassContainer(
-                                    defaultRadiusDp = 14f,
-                                    fallbackBg = aura.surfaceCard,
-                                    fallbackBorder = BorderStroke(1.dp, aura.borderSubtle)
+                                    defaultRadiusDp = 12f,
+                                    fallbackBg = headerPalette.surfaceCard,
+                                    fallbackBorder = BorderStroke(0.8.dp, headerPalette.cardBorder)
                                 )
                                 .clickable {
                                     onDismiss()
@@ -642,7 +579,7 @@ fun MySpaceOfflineMediaSheet(
                                         )
                                     } else {
                                         Icon(
-                                            imageVector = Icons.Default.PlayArrow,
+                                            imageVector = Icons.Rounded.PlayArrow,
                                             contentDescription = null,
                                             tint = aura.accentEmerald
                                         )
@@ -665,7 +602,8 @@ fun MySpaceOfflineMediaSheet(
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontFamily = PlusJakartaSansFontFamily,
                                             color = aura.textSecondary,
-                                            fontSize = 11.sp
+                                            fontSize = 11.sp,
+                                            fontFeatureSettings = "tnum"
                                         ),
                                         maxLines = 1
                                     )
@@ -689,6 +627,7 @@ fun MySpaceLikedVideosSheet(
     onDismiss: () -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val headerPalette = rememberAuraUnifiedHeaderPalette()
     val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -723,7 +662,8 @@ fun MySpaceLikedVideosSheet(
                         text = if (isArabic) "${likedVideos.size} فيديو" else "${likedVideos.size} liked videos",
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = bodyFont,
-                            color = aura.textSecondary
+                            color = aura.textSecondary,
+                            fontFeatureSettings = "tnum"
                         )
                     )
                 }
@@ -732,7 +672,7 @@ fun MySpaceLikedVideosSheet(
                     modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        imageVector = Icons.Rounded.Close,
                         contentDescription = if (isArabic) "إغلاق" else "Close",
                         tint = aura.textSecondary
                     )
@@ -740,47 +680,16 @@ fun MySpaceLikedVideosSheet(
             }
 
             if (likedVideos.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .glassContainer(
-                            defaultRadiusDp = 20f,
-                            fallbackBg = aura.surfaceSubtle,
-                            fallbackBorder = BorderStroke(1.dp, aura.borderMuted)
-                        )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ThumbUp,
-                            contentDescription = null,
-                            tint = aura.accentCyan,
-                            modifier = Modifier.size(34.dp)
-                        )
-                        Text(
-                            text = if (isArabic) "لا توجد فيديوهات معجب بها بعد" else "No liked videos yet",
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontFamily = bodyFont,
-                                color = aura.textPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                        Text(
-                            text = if (isArabic) {
-                                "اضغط على زر الإعجاب أثناء مشاهدة المقاطع القصيرة لتظهر هنا."
-                            } else {
-                                "Tap Like while watching Shorts to collect your favorites here."
-                            },
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = bodyFont,
-                                color = aura.textSecondary
-                            )
-                        )
-                    }
-                }
+                WatchEditorialEmptyCard(
+                    icon = Icons.Rounded.ThumbUp,
+                    title = if (isArabic) "لا توجد فيديوهات معجب بها بعد" else "No liked videos yet",
+                    subtitle = if (isArabic) {
+                        "اضغط على زر الإعجاب أثناء مشاهدة المقاطع القصيرة لتظهر هنا."
+                    } else {
+                        "Tap Like while watching Shorts to collect your favorites here."
+                    },
+                    isArabic = isArabic
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth(),
@@ -792,9 +701,9 @@ fun MySpaceLikedVideosSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .glassContainer(
-                                    defaultRadiusDp = 16f,
-                                    fallbackBg = aura.surfaceCard,
-                                    fallbackBorder = BorderStroke(1.dp, aura.borderSubtle)
+                                    defaultRadiusDp = 12f,
+                                    fallbackBg = headerPalette.surfaceCard,
+                                    fallbackBorder = BorderStroke(0.8.dp, headerPalette.cardBorder)
                                 )
                                 .clickable {
                                     onDismiss()
@@ -825,7 +734,7 @@ fun MySpaceLikedVideosSheet(
                                         )
                                     } else {
                                         Icon(
-                                            imageVector = Icons.Default.PlayArrow,
+                                            imageVector = Icons.Rounded.PlayArrow,
                                             contentDescription = null,
                                             tint = aura.accentCyan
                                         )
@@ -851,7 +760,8 @@ fun MySpaceLikedVideosSheet(
                                         style = MaterialTheme.typography.bodySmall.copy(
                                             fontFamily = PlusJakartaSansFontFamily,
                                             color = aura.textSecondary,
-                                            fontSize = 11.5.sp
+                                            fontSize = 11.5.sp,
+                                            fontFeatureSettings = "tnum"
                                         ),
                                         maxLines = 1
                                     )
@@ -862,7 +772,7 @@ fun MySpaceLikedVideosSheet(
                                     modifier = Modifier.minimumInteractiveComponentSize()
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.ThumbUp,
+                                        imageVector = Icons.Rounded.ThumbUp,
                                         contentDescription = if (isArabic) "إزالة الإعجاب" else "Unlike",
                                         tint = aura.accentCyan
                                     )

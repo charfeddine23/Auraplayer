@@ -193,12 +193,12 @@ fun LuxuryEpisodeThumbnailBadge(
         episodeInfo.formatCompactBadge(isArabic = isArabic)
     }
 
-    val badgeCorner = if (compact) 6f else 8f
+    val badgeCorner = if (compact) 4f else 5f
     Box(
         modifier = modifier
             .glassContainer(
                 defaultRadiusDp = badgeCorner,
-                fallbackBg = Color(0xD9070B14),
+                fallbackBg = Color(0xD90E0C0B),
                 fallbackBorder = BorderStroke(
                     width = if (compact) 0.75.dp else 0.9.dp,
                     brush = Brush.horizontalGradient(
@@ -208,7 +208,7 @@ fun LuxuryEpisodeThumbnailBadge(
                         )
                     )
                 ),
-                tintColor = Color(0xFF070B14),
+                tintColor = Color(0xFF0E0C0B),
                 accentColor = aura.accentGold
             )
             .testTag("video_episode_badge_${episodeInfo.episodeNumber}")

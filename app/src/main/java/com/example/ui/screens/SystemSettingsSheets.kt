@@ -85,6 +85,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -100,12 +103,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.BuildConfig
 import com.example.media.ListenPlaybackManager
+import com.example.ui.components.rememberAuraUnifiedHeaderPalette
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LiquidGlassBackdropSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.LocalMinGlassOpacity
+import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.PulseCyan
 import com.example.ui.theme.PulseViolet
 import com.example.ui.theme.ThemeMode
@@ -179,15 +185,18 @@ internal fun SettingsDetailPageScreen(
     val aura = MaterialTheme.aura
     val glassConfig = LocalLiquidGlassConfig.current
     val context = LocalContext.current
-    val emeraldAccent = aura.accentEmerald
+    val headerPalette = rememberAuraUnifiedHeaderPalette()
+    val emeraldAccent = headerPalette.accentAmber
+    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val titleFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
 
     BackHandler {
         onBack()
     }
 
     val screenBg = aura.background
-    val cardBg = aura.surfaceCard
-    val dividerColor = aura.borderMuted
+    val cardBg = headerPalette.surfaceCard
+    val dividerColor = headerPalette.cardBorder
     val chipBg = aura.surfaceSubtle
 
     val pageTitle = when (activeSheet) {
@@ -208,10 +217,29 @@ internal fun SettingsDetailPageScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(screenBg)
+            .drawBehind {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = if (isDark) {
+                            listOf(
+                                headerPalette.warmGlowColor.copy(alpha = 0.22f),
+                                Color.Transparent
+                            )
+                        } else {
+                            listOf(
+                                headerPalette.warmGlowColor.copy(alpha = 0.14f),
+                                Color.Transparent
+                            )
+                        },
+                        center = Offset(size.width * 0.5f, size.height * 0.08f),
+                        radius = size.maxDimension * 0.72f
+                    )
+                )
+            }
             .clickable(enabled = false) {}
             .testTag("settings_detail_page_${activeSheet.name.lowercase(Locale.US)}")
     ) {
-        if (glassConfig.enabled) {
+        if (aura.hasGridBackdrop || glassConfig.enabled) {
             AuraAtmosphericLayer()
         }
 
@@ -263,6 +291,7 @@ internal fun SettingsDetailPageScreen(
                 Text(
                     text = pageTitle,
                     style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = titleFont,
                         color = aura.textPrimary,
                         fontWeight = FontWeight.Bold,
                         fontSize = 20.sp
@@ -1321,9 +1350,9 @@ private fun SettingsSectionCard(
 ) {
     val glassConfig = LocalLiquidGlassConfig.current
     GlassSurface(
-        defaultRadiusDp = 20f,
-        minGlassRadiusDp = 14f,
-        maxGlassRadiusDp = 30f,
+        defaultRadiusDp = 12f,
+        minGlassRadiusDp = 12f,
+        maxGlassRadiusDp = 24f,
         fallbackColor = cardBg,
         fallbackBorder = BorderStroke(0.8.dp, dividerColor),
         useAgslBackdrop = true,
@@ -1389,7 +1418,7 @@ private fun SheetSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
-    activeTrackColor: Color = MaterialTheme.aura.accentEmerald,
+    activeTrackColor: Color = rememberAuraUnifiedHeaderPalette().accentAmber,
     rowModifier: Modifier = Modifier,
     switchModifier: Modifier = Modifier,
     onCheckedChange: (Boolean) -> Unit
@@ -1720,7 +1749,7 @@ internal fun SettingsVaultPinDialog(
 ) {
     val aura = MaterialTheme.aura
     val glassConfig = LocalLiquidGlassConfig.current
-    val emeraldAccent = aura.accentEmerald
+    val emeraldAccent = rememberAuraUnifiedHeaderPalette().accentAmber
     if (glassConfig.enabled) {
         Dialog(onDismissRequest = onDismiss) {
             CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
@@ -1895,7 +1924,7 @@ private fun CrossfadeDurationControl(
     onDurationChange: (Int) -> Unit
 ) {
     val aura = MaterialTheme.aura
-    val emeraldAccent = aura.accentEmerald
+    val emeraldAccent = rememberAuraUnifiedHeaderPalette().accentAmber
     Column(
         modifier = Modifier
             .fillMaxWidth()

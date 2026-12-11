@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -74,7 +75,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import com.example.ui.components.WatchEditorialEmptyCard
 import com.example.ui.components.rememberAuraUnifiedHeaderPalette
+import com.example.ui.theme.CairoFontFamily
+import com.example.ui.theme.PlusJakartaSansFontFamily
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -335,25 +339,15 @@ internal fun LocalMusicScreen(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    val heroGlowModifier = if (albumPalette != null) {
-                        Modifier.behindCoverLuxuryGlow(albumPalette, isPlaying)
-                    } else {
-                        Modifier
-                    }
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = aura.surfaceCard,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            brush = Brush.linearGradient(
-                                colors = listOf(aura.borderBrushStart, aura.borderBrushEnd)
-                            )
-                        ),
-                        shadowElevation = 12.dp,
-                        modifier = heroGlowModifier
+                        shape = RoundedCornerShape(12.dp),
+                        color = headerPalette.surfaceCard,
+                        border = BorderStroke(0.8.dp, headerPalette.cardBorder),
+                        shadowElevation = 6.dp,
+                        modifier = Modifier
                             .fillMaxWidth(0.58f)
                             .aspectRatio(1f)
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable(enabled = heroTrack != null) {
                                 heroTrack?.let {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -410,6 +404,7 @@ internal fun LocalMusicScreen(
 
             // Title + Subtitle + Tracks / Duration summary
             item {
+                val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -419,6 +414,7 @@ internal fun LocalMusicScreen(
                     Text(
                         text = activeFilterLabel ?: if (isArabic) "الموسيقى المحلية" else "Local Music",
                         style = MaterialTheme.typography.titleLarge.copy(
+                            fontFamily = bodyFont,
                             color = aura.textPrimary,
                             fontWeight = FontWeight.Bold,
                             fontSize = 22.sp
@@ -431,8 +427,9 @@ internal fun LocalMusicScreen(
                     Text(
                         text = if (isArabic) "ملفات الصوت على الجهاز" else "Audio files on device",
                         style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = bodyFont,
                             color = aura.textSecondary,
-                            fontSize = 14.5.sp
+                            fontSize = 14.sp
                         ),
                         textAlign = TextAlign.Center
                     )
@@ -444,8 +441,10 @@ internal fun LocalMusicScreen(
                             "${baseTracks.size} Tracks · $durationFormatted"
                         },
                         style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = bodyFont,
                             color = aura.textTertiary,
-                            fontSize = 12.sp
+                            fontSize = 12.sp,
+                            fontFeatureSettings = "tnum"
                         ),
                         textAlign = TextAlign.Center
                     )
@@ -544,43 +543,48 @@ internal fun LocalMusicScreen(
                 Spacer(modifier = Modifier.height(18.dp))
             }
 
-            // Segmented Capsule Filter Tabs (Songs | Artists | Albums | Playlists | Folders)
+            // Watch-matched Bronzed Capsule Tab Strip (Songs | Artists | Albums | Playlists | Folders)
             item {
-                Box(
+                val tabFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .glassContainer(
-                            isCircle = true,
-                            fallbackBg = aura.surfaceSubtle,
-                            fallbackBorder = BorderStroke(0.7.dp, aura.borderSubtle),
-                            useBackdropCapture = true
-                        )
+                        .background(headerPalette.tabStripBg)
                 ) {
+                    HorizontalDivider(thickness = 0.7.dp, color = headerPalette.tabStripHairline)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         LocalMusicTab.entries.forEach { tab ->
                             val isSelected = selectedTab == tab && activeFilterTracks == null
+                            val tabText = if (isArabic) tab.labelAr else tab.labelEn
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(36.dp)
+                                    .height(38.dp)
+                                    .clip(RoundedCornerShape(50))
                                     .then(
                                         if (isSelected) {
-                                            Modifier.glassContainer(
-                                                isCircle = true,
-                                                fallbackBg = aura.surfaceElevated,
-                                                fallbackBorder = BorderStroke(1.15.dp, aura.accentCyan),
-                                                tintColor = null,
-                                                accentColor = aura.accentCyan
-                                            )
+                                            Modifier
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        colors = listOf(
+                                                            headerPalette.activePillTop,
+                                                            headerPalette.activePillBottom
+                                                        )
+                                                    )
+                                                )
+                                                .border(
+                                                    0.9.dp,
+                                                    headerPalette.activePillBorder,
+                                                    RoundedCornerShape(50)
+                                                )
                                         } else {
-                                            Modifier.clip(CircleShape)
+                                            Modifier
                                         }
                                     )
                                     .clickable {
@@ -589,23 +593,24 @@ internal fun LocalMusicScreen(
                                         activeFilterTracks = null
                                         activeFilterLabel = null
                                     }
-                                    .testTag("local_music_tab_${tab.name.lowercase()}")
+                                    .testTag("local_music_tab_${tab.name.lowercase()}"),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = if (isArabic) tab.labelAr else tab.labelEn,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            color = if (isSelected) aura.textPrimary else aura.textSecondary,
-                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                            fontSize = 12.sp
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                Text(
+                                    text = if (isSelected && !isArabic) tabText.uppercase() else tabText,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = tabFont,
+                                        color = if (isSelected) headerPalette.activeTabText else headerPalette.inactiveTabText,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = if (isSelected) 11.sp else 11.5.sp
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
+                    HorizontalDivider(thickness = 0.7.dp, color = headerPalette.tabStripHairline)
                 }
                 Spacer(modifier = Modifier.height(14.dp))
             }
@@ -1162,12 +1167,12 @@ private fun LocalAudioArtworkBox(
             .fillMaxWidth()
             .aspectRatio(1f)
             .glassContainer(
-                defaultRadiusDp = 14f,
+                defaultRadiusDp = 10f,
                 fallbackBg = aura.surfaceCard,
                 fallbackBorder = if (isHighlighted) {
-                    BorderStroke(1.6.dp, aura.accentCyan)
+                    BorderStroke(1.4.dp, aura.accentCyan)
                 } else {
-                    BorderStroke(0.6.dp, aura.borderSubtle)
+                    BorderStroke(0.8.dp, aura.borderSubtle)
                 },
                 tintColor = null,
                 accentColor = if (isHighlighted) aura.accentCyan else null
@@ -1309,46 +1314,40 @@ private fun LocalMusicEmptyState(
     onScanDeviceMusic: () -> Unit,
     onOpenAudioFilePicker: () -> Unit
 ) {
-    val aura = MaterialTheme.aura
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Icon(
-            imageVector = Icons.Default.MusicNote,
-            contentDescription = null,
-            tint = aura.textTertiary,
-            modifier = Modifier.size(40.dp)
+        WatchEditorialEmptyCard(
+            icon = Icons.Default.MusicNote,
+            title = if (isArabic) "لا توجد مقاطع مطابقة" else "No matching tracks found",
+            subtitle = if (isArabic) {
+                "افحص ملفات الصوت على جهازك أو اختر مقاطع مباشرة."
+            } else {
+                "Scan your device storage or pick audio files directly."
+            },
+            isArabic = isArabic,
+            primaryActionLabel = if (isArabic) "فحص التخزين" else "Scan Storage",
+            onPrimaryAction = onScanDeviceMusic
         )
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = if (isArabic) "لا توجد مقاطع مطابقة" else "No matching tracks found",
-            color = aura.textSecondary,
-            fontSize = 14.sp
-        )
-        Spacer(modifier = Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center
+        ) {
+            val aura = MaterialTheme.aura
+            val font = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
             OutlinedButton(
-                onClick = onScanDeviceMusic,
-                border = BorderStroke(1.dp, aura.borderSubtle)
-            ) {
-                Text(
-                    text = if (isArabic) "فحص التخزين" else "Scan Storage",
-                    color = aura.textPrimary
-                )
-            }
-            Button(
                 onClick = onOpenAudioFilePicker,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = aura.primaryCtaBg,
-                    contentColor = aura.primaryCtaContent
-                )
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(0.8.dp, aura.borderSubtle)
             ) {
                 Text(
-                    text = if (isArabic) "فتح ملفات" else "Open Files",
-                    fontWeight = FontWeight.Bold
+                    text = if (isArabic) "فتح ملفات صوتية" else "Open Audio Files",
+                    fontFamily = font,
+                    fontWeight = FontWeight.SemiBold,
+                    color = aura.textPrimary
                 )
             }
         }

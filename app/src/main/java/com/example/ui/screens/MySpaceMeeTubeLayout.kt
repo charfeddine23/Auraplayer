@@ -22,12 +22,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -59,6 +59,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.local.CyberAvatarConfig
 import com.example.ui.components.CyberAvatarPortraitCanvas
+import com.example.ui.components.WatchEditorialMicroBadge
+import com.example.ui.components.rememberAuraUnifiedHeaderPalette
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.GlassModalBottomSheet
 import com.example.ui.theme.LocalLiquidGlassConfig
@@ -104,7 +106,7 @@ internal fun MySpaceProfileTopBar(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = if (isArabic) "رجوع" else "Back",
                     tint = aura.textPrimary,
                     modifier = Modifier.size(22.dp)
@@ -144,7 +146,7 @@ internal fun MySpaceProfileTopBar(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Settings,
+                    imageVector = Icons.Rounded.Settings,
                     contentDescription = if (isArabic) "الإعدادات" else "Settings",
                     tint = aura.textPrimary,
                     modifier = Modifier.size(20.dp)
@@ -241,7 +243,7 @@ internal fun MySpaceProfileHeroHeader(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Outlined.PhotoCamera,
+                        imageVector = Icons.Rounded.PhotoCamera,
                         contentDescription = if (isArabic) "تغيير الصورة" else "Change photo",
                         tint = aura.textPrimary,
                         modifier = Modifier.size(16.dp)
@@ -325,6 +327,7 @@ internal fun MySpaceMenuRow(
     onClick: () -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val headerPalette = rememberAuraUnifiedHeaderPalette()
     val haptic = LocalHapticFeedback.current
     val contentTint = if (isDanger) ProfileDangerCrimson else aura.textPrimary
 
@@ -336,26 +339,26 @@ internal fun MySpaceMenuRow(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(horizontal = 20.dp, vertical = 13.dp)
+            .padding(horizontal = 16.dp, vertical = 13.dp)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = contentTint,
-            modifier = Modifier.size(22.dp)
+            tint = if (isDanger) ProfileDangerCrimson else aura.textPrimary.copy(alpha = 0.88f),
+            modifier = Modifier.size(21.dp)
         )
 
-        Spacer(modifier = Modifier.width(18.dp))
+        Spacer(modifier = Modifier.width(14.dp))
 
         Text(
             text = title,
             style = MaterialTheme.typography.bodyLarge.copy(
                 fontFamily = bodyFont,
                 color = contentTint,
-                fontWeight = if (isDanger) FontWeight.Medium else FontWeight.Normal,
-                fontSize = 15.5.sp
+                fontWeight = if (isDanger) FontWeight.SemiBold else FontWeight.Medium,
+                fontSize = 15.sp
             ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -364,16 +367,10 @@ internal fun MySpaceMenuRow(
 
         if (!trailingBadge.isNullOrBlank()) {
             Spacer(modifier = Modifier.width(8.dp))
-            Text(
+            WatchEditorialMicroBadge(
                 text = trailingBadge,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontFamily = bodyFont,
-                    color = aura.textTertiary,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.5.sp,
-                    fontFeatureSettings = "tnum"
-                ),
-                maxLines = 1
+                isArabic = trailingBadge.any { it in '\u0600'..'\u06FF' },
+                accent = trailingBadge == "PRO"
             )
         }
 
@@ -428,7 +425,7 @@ internal fun MySpaceLanguageSheet(
                 )
                 IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                     Icon(
-                        imageVector = Icons.Outlined.Close,
+                        imageVector = Icons.Rounded.Close,
                         contentDescription = if (isArabic) "إغلاق" else "Close",
                         tint = aura.textSecondary
                     )
@@ -438,16 +435,16 @@ internal fun MySpaceLanguageSheet(
             AppLanguage.entries.forEach { lang ->
                 val isSelected = lang == currentLanguage
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = if (isSelected) ProfileEmeraldAccent.copy(alpha = 0.12f) else aura.surfaceSubtle,
                     border = BorderStroke(
-                        1.dp,
+                        0.8.dp,
                         if (isSelected) ProfileEmeraldAccent else aura.borderSubtle
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 54.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable {
                             onSelectLanguage(lang)
                             onDismiss()
@@ -470,7 +467,7 @@ internal fun MySpaceLanguageSheet(
                         )
                         if (isSelected) {
                             Icon(
-                                imageVector = Icons.Outlined.Check,
+                                imageVector = Icons.Rounded.Check,
                                 contentDescription = null,
                                 tint = ProfileEmeraldAccent
                             )
@@ -523,7 +520,7 @@ internal fun MySpaceDisplaySheet(
                 )
                 IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                     Icon(
-                        imageVector = Icons.Outlined.Close,
+                        imageVector = Icons.Rounded.Close,
                         contentDescription = if (isArabic) "إغلاق" else "Close",
                         tint = aura.textSecondary
                     )
@@ -533,16 +530,16 @@ internal fun MySpaceDisplaySheet(
             ThemeMode.entries.forEach { mode ->
                 val isSelected = mode == currentThemeMode
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     color = if (isSelected) ProfileEmeraldAccent.copy(alpha = 0.12f) else aura.surfaceSubtle,
                     border = BorderStroke(
-                        1.dp,
+                        0.8.dp,
                         if (isSelected) ProfileEmeraldAccent else aura.borderSubtle
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 54.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .clickable {
                             onSelectThemeMode(mode)
                             onDismiss()
@@ -565,7 +562,7 @@ internal fun MySpaceDisplaySheet(
                         )
                         if (isSelected) {
                             Icon(
-                                imageVector = Icons.Outlined.Check,
+                                imageVector = Icons.Rounded.Check,
                                 contentDescription = null,
                                 tint = ProfileEmeraldAccent
                             )

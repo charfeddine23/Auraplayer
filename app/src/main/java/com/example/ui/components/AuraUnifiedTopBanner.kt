@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,20 +9,27 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -69,7 +77,14 @@ data class AuraUnifiedHeaderPalette(
     val brandGoldDark: Color,
     val textPrimary: Color,
     val textSecondary: Color,
-    val accentAmber: Color
+    val accentAmber: Color,
+    val textMuted: Color = textSecondary,
+    val cardBorder: Color = tabStripHairline,
+    val badgeBorder: Color = activePillBorder,
+    val progressTrack: Color = tabStripHairline,
+    val progressFill: Color = activeTabText,
+    val surfaceCard: Color = tabStripBg,
+    val surfaceElevated: Color = tabStripBg
 )
 
 @Composable
@@ -92,7 +107,14 @@ fun rememberAuraUnifiedHeaderPalette(): AuraUnifiedHeaderPalette {
                 brandGoldDark = Color(0xFF9B7440),
                 textPrimary = Color(0xFFF4F0EA),
                 textSecondary = Color(0xFFA8A097),
-                accentAmber = Color(0xFFD99F4B)
+                accentAmber = Color(0xFFD99F4B),
+                textMuted = Color(0xFF7D756D),
+                cardBorder = Color(0x22FFFFFF),
+                badgeBorder = Color(0xFF6B635B),
+                progressTrack = Color(0x4DFFFFFF),
+                progressFill = Color(0xFFF8F4EE),
+                surfaceCard = Color(0xFF171513),
+                surfaceElevated = Color(0xFF1E1B18)
             )
         } else {
             AuraUnifiedHeaderPalette(
@@ -110,7 +132,14 @@ fun rememberAuraUnifiedHeaderPalette(): AuraUnifiedHeaderPalette {
                 brandGoldDark = Color(0xFF8A6230),
                 textPrimary = Color(0xFF181512),
                 textSecondary = Color(0xFF5D564E),
-                accentAmber = Color(0xFFB57722)
+                accentAmber = Color(0xFFB57722),
+                textMuted = Color(0xFF857D74),
+                cardBorder = Color(0x1A000000),
+                badgeBorder = Color(0xFF998F84),
+                progressTrack = Color(0x336A5B49),
+                progressFill = Color(0xFFB57722),
+                surfaceCard = Color(0xFFFFFFFF),
+                surfaceElevated = Color(0xFFFFFFFF)
             )
         }
     }
@@ -420,3 +449,214 @@ fun AuraBrandMetallicEmblem(
         }
     }
 }
+
+/**
+ * Editorial section header matching Watch's RECENTLY ADDED / CONTINUE WATCHING row style.
+ */
+@Composable
+fun WatchEditorialSectionHeader(
+    title: String,
+    isArabic: Boolean,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onActionClick: (() -> Unit)? = null
+) {
+    val palette = rememberAuraUnifiedHeaderPalette()
+    val sectionFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
+    val haptic = LocalHapticFeedback.current
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = if (isArabic) title else title.uppercase(),
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontFamily = sectionFont,
+                color = palette.textPrimary,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 14.sp,
+                letterSpacing = if (isArabic) 0.sp else 0.75.sp
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+
+        if (!actionLabel.isNullOrBlank() && onActionClick != null) {
+            Text(
+                text = actionLabel,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onActionClick()
+                    }
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = sectionFont,
+                    color = palette.accentAmber,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.5.sp
+                )
+            )
+        }
+    }
+}
+
+/**
+ * Outlined 0.8dp micro-badge matching Watch's compact metadata tag pill.
+ */
+@Composable
+fun WatchEditorialMicroBadge(
+    text: String,
+    isArabic: Boolean,
+    modifier: Modifier = Modifier,
+    accent: Boolean = false
+) {
+    val palette = rememberAuraUnifiedHeaderPalette()
+    val font = if (isArabic && !text.any { it.isDigit() }) CairoFontFamily else PlusJakartaSansFontFamily
+    Box(
+        modifier = modifier
+            .border(
+                width = 0.8.dp,
+                color = if (accent) palette.accentAmber.copy(alpha = 0.65f) else palette.badgeBorder,
+                shape = RoundedCornerShape(3.dp)
+            )
+            .padding(horizontal = 5.dp, vertical = 1.5.dp)
+    ) {
+        Text(
+            text = text,
+            maxLines = 1,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = font,
+                color = if (accent) palette.accentAmber else palette.textSecondary,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 9.sp,
+                fontFeatureSettings = "tnum"
+            )
+        )
+    }
+}
+
+/**
+ * Sleek 3dp ivory/amber progress hairline matching Watch's Continue Watching card indicator.
+ */
+@Composable
+fun WatchEditorialProgressBar(
+    progress: Float,
+    modifier: Modifier = Modifier,
+    heightDp: Float = 3f
+) {
+    val palette = rememberAuraUnifiedHeaderPalette()
+    val fraction = progress.coerceIn(0f, 1f)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(heightDp.dp)
+            .clip(CircleShape)
+            .background(palette.progressTrack)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(fraction.coerceAtLeast(0.04f))
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(palette.progressFill)
+        )
+    }
+}
+
+/**
+ * Minimal Obsidian + Champagne-Gold empty state matching Watch's clean showcase cards.
+ */
+@Composable
+fun WatchEditorialEmptyCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    isArabic: Boolean,
+    modifier: Modifier = Modifier,
+    primaryActionLabel: String? = null,
+    onPrimaryAction: (() -> Unit)? = null
+) {
+    val palette = rememberAuraUnifiedHeaderPalette()
+    val font = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
+    val haptic = LocalHapticFeedback.current
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = palette.surfaceCard,
+        border = BorderStroke(0.8.dp, palette.cardBorder),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(palette.accentAmber.copy(alpha = if (palette.isDark) 0.14f else 0.10f))
+                    .border(0.8.dp, palette.activePillBorder.copy(alpha = 0.7f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = palette.accentAmber,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontFamily = font,
+                    color = palette.textPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
+                )
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = font,
+                    color = palette.textSecondary,
+                    fontSize = 12.5.sp
+                ),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            if (!primaryActionLabel.isNullOrBlank() && onPrimaryAction != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Button(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onPrimaryAction()
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accentAmber,
+                        contentColor = Color(0xFF14110E)
+                    ),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                ) {
+                    Text(
+                        text = primaryActionLabel,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFamily = font,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                    )
+                }
+            }
+        }
+    }
+}
+

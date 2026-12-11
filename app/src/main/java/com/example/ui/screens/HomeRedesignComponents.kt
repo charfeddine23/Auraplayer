@@ -93,6 +93,9 @@ import com.example.data.model.MediaItem
 import com.example.data.preferences.VideoProgressInfo
 import com.example.data.util.LocalMediaScanner
 import com.example.ui.components.CyberAvatarPortraitCanvas
+import com.example.ui.components.WatchEditorialMicroBadge
+import com.example.ui.components.WatchEditorialProgressBar
+import com.example.ui.components.rememberAuraUnifiedHeaderPalette
 import com.example.ui.components.allPulseCatalogMediaItems
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.GlassModalBottomSheet
@@ -265,7 +268,7 @@ internal fun HomeGreetingHeader(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onAvatarClick()
@@ -369,7 +372,7 @@ internal fun HomeFeaturedTaskCard(
         label = "home_card_progress"
     )
     val pct = (card.progress.coerceIn(0f, 1f) * 100f).toInt()
-    val cardShape = RoundedCornerShape(26.dp)
+    val cardShape = RoundedCornerShape(14.dp)
 
     Box(
         modifier = Modifier
@@ -387,6 +390,7 @@ internal fun HomeFeaturedTaskCard(
                     end = Offset(480f, 560f)
                 )
             )
+            .border(0.8.dp, Color.White.copy(alpha = 0.16f), cardShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(color = Color.White),
@@ -428,27 +432,26 @@ internal fun HomeFeaturedTaskCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(18.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top-right translucent pill badge
+            // Top-right crisp Watch-style outlined badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .border(1.dp, Color.White.copy(alpha = 0.52f), CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .border(0.8.dp, Color.White.copy(alpha = 0.52f), RoundedCornerShape(3.dp))
+                        .padding(horizontal = 7.dp, vertical = 2.5.dp)
                 ) {
                     Text(
                         text = card.badgeText,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = bodyFont,
                             color = Color.White.copy(alpha = 0.94f),
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 10.sp,
                             fontFeatureSettings = "tnum"
                         ),
                         maxLines = 1
@@ -462,16 +465,16 @@ internal fun HomeFeaturedTaskCard(
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontFamily = bodyFont,
                     color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 17.5.sp,
-                    lineHeight = 23.sp
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    lineHeight = 22.sp
                 ),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
 
-            // Bottom progress block
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Bottom Watch-style sleek hairline progress block
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -483,16 +486,16 @@ internal fun HomeFeaturedTaskCard(
                             fontFamily = bodyFont,
                             color = Color.White.copy(alpha = 0.85f),
                             fontWeight = FontWeight.Medium,
-                            fontSize = 11.5.sp
+                            fontSize = 11.sp
                         )
                     )
                     Text(
                         text = "$pct%",
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontFamily = PlusJakartaSansFontFamily,
-                            color = Color.White,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.5.sp,
+                            color = Color(0xFFF8F4EE),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
                             fontFeatureSettings = "tnum"
                         )
                     )
@@ -501,16 +504,16 @@ internal fun HomeFeaturedTaskCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(6.dp)
+                        .height(3.5.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.24f))
+                        .background(Color.White.copy(alpha = 0.28f))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(fraction = animatedProgress.coerceAtLeast(0.04f))
-                            .height(6.dp)
+                            .height(3.5.dp)
                             .clip(CircleShape)
-                            .background(Color.White)
+                            .background(Color(0xFFF8F4EE))
                     )
                 }
             }
@@ -595,17 +598,18 @@ internal fun HomeActivityRowCard(
         }
     }
 
-    val cornerRadius = 24f
+    val headerPalette = rememberAuraUnifiedHeaderPalette()
+    val cornerRadius = 12f
     val cardShape = RoundedCornerShape(cornerRadius.dp)
     val cardSurfaceColors = if (aura.isDark) {
         listOf(
-            lerp(aura.surfaceCard, accent, 0.07f),
-            lerp(aura.surfaceCard, Color(0xFF070B0A), 0.36f)
+            lerp(headerPalette.surfaceCard, accent, 0.06f),
+            lerp(headerPalette.bgBase, Color(0xFF0E0C0B), 0.36f)
         )
     } else {
         listOf(
             Color.White,
-            lerp(Color(0xFFF4F8F5), accent, 0.05f)
+            lerp(Color(0xFFF8F5F0), accent, 0.05f)
         )
     }
     val borderBrush = Brush.linearGradient(
@@ -682,8 +686,8 @@ internal fun HomeActivityRowCard(
                     .padding(start = 14.dp, end = 4.dp, top = 13.dp, bottom = 13.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Sleek 60.dp rounded-square artwork / media preview tile
-                val thumbShape = RoundedCornerShape(16.dp)
+                // Sleek 60.dp Watch-style 10.dp rounded poster artwork tile
+                val thumbShape = RoundedCornerShape(10.dp)
                 val validBmp = artBitmap?.takeUnless { it.isRecycled }
                 Box(
                     modifier = Modifier
@@ -693,24 +697,20 @@ internal fun HomeActivityRowCard(
                             Brush.linearGradient(
                                 colors = if (aura.isDark) {
                                     listOf(
-                                        lerp(Color(0xFF0F1B18), accent, 0.30f),
-                                        Color(0xFF0A100F)
+                                        lerp(Color(0xFF1A1714), accent, 0.26f),
+                                        Color(0xFF0E0C0B)
                                     )
                                 } else {
                                     listOf(
-                                        lerp(Color(0xFFE6F4EC), accent, 0.22f),
-                                        lerp(Color(0xFFD5ECE0), accent, 0.32f)
+                                        lerp(Color(0xFFEFEAE2), accent, 0.18f),
+                                        lerp(Color(0xFFE5DFD5), accent, 0.28f)
                                     )
                                 }
                             )
                         )
                         .border(
-                            width = 1.dp,
-                            color = if (aura.isDark) {
-                                Color.White.copy(alpha = 0.16f)
-                            } else {
-                                accent.copy(alpha = 0.24f)
-                            },
+                            width = 0.8.dp,
+                            color = headerPalette.cardBorder,
                             shape = thumbShape
                         ),
                     contentAlignment = Alignment.Center
@@ -809,16 +809,10 @@ internal fun HomeActivityRowCard(
 
                             if (!item.badgeText.isNullOrBlank()) {
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text(
+                                WatchEditorialMicroBadge(
                                     text = item.badgeText,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = if (item.badgeText.any { it.isDigit() }) PlusJakartaSansFontFamily else bodyFont,
-                                        color = if (item.isCurrentlyPlaying) accent else aura.textSecondary,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp,
-                                        fontFeatureSettings = "tnum"
-                                    ),
-                                    maxLines = 1
+                                    isArabic = isArabic,
+                                    accent = item.isCurrentlyPlaying
                                 )
                             }
                         }
@@ -855,28 +849,7 @@ internal fun HomeActivityRowCard(
                     val progressVal = item.progress
                     if (progressVal != null && progressVal > 0f) {
                         Spacer(modifier = Modifier.height(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(3.5.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (aura.isDark) Color.White.copy(alpha = 0.10f)
-                                    else accent.copy(alpha = 0.14f)
-                                )
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(fraction = progressVal.coerceIn(0.03f, 1f))
-                                    .height(3.5.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            colors = listOf(accent, accentSoftHighlight)
-                                        )
-                                    )
-                            )
-                        }
+                        WatchEditorialProgressBar(progress = progressVal, heightDp = 3f)
                     }
                 }
 
@@ -962,10 +935,10 @@ internal fun HomeActivityRowCard(
     if (glassConfig.enabled) {
         GlassSurface(
             defaultRadiusDp = cornerRadius,
-            minGlassRadiusDp = 18f,
-            maxGlassRadiusDp = 28f,
-            fallbackColor = if (aura.isDark) aura.surfaceCard else Color.White,
-            fallbackBorder = BorderStroke(1.dp, borderBrush),
+            minGlassRadiusDp = 12f,
+            maxGlassRadiusDp = 18f,
+            fallbackColor = headerPalette.surfaceCard,
+            fallbackBorder = BorderStroke(0.8.dp, borderBrush),
             accentColor = accent,
             modifier = baseModifier
         ) {
@@ -974,10 +947,10 @@ internal fun HomeActivityRowCard(
     } else {
         Surface(
             shape = cardShape,
-            color = if (aura.isDark) aura.surfaceCard else Color.White,
-            border = BorderStroke(1.dp, borderBrush),
+            color = headerPalette.surfaceCard,
+            border = BorderStroke(0.8.dp, borderBrush),
             tonalElevation = if (aura.isDark) 2.dp else 1.dp,
-            shadowElevation = if (aura.isDark) 0.dp else 4.dp,
+            shadowElevation = if (aura.isDark) 0.dp else 3.dp,
             modifier = baseModifier
         ) {
             rowContent()
@@ -1175,13 +1148,13 @@ private fun SearchResultRow(
 ) {
     val aura = MaterialTheme.aura
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         color = aura.surfaceSubtle,
-        border = BorderStroke(1.dp, aura.borderSubtle),
+        border = BorderStroke(0.8.dp, aura.borderSubtle),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
     ) {
         Row(

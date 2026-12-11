@@ -22,23 +22,24 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Logout
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.CreditCard
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -289,7 +290,7 @@ fun MySpaceScreen(
             }
             .testTag("my_space_screen")
     ) {
-        if (aura.isDark || glassConfig.enabled) {
+        if (aura.hasGridBackdrop || glassConfig.enabled) {
             AuraAtmosphericLayer()
         }
 
@@ -310,7 +311,7 @@ fun MySpaceScreen(
                         .testTag("myspace_settings_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Settings,
+                        imageVector = Icons.Rounded.Settings,
                         contentDescription = if (isArabic) "الإعدادات" else "Settings",
                         tint = headerPalette.textPrimary.copy(alpha = 0.88f),
                         modifier = Modifier.size(23.dp)
@@ -327,7 +328,7 @@ fun MySpaceScreen(
                         .testTag("myspace_edit_profile_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.AccountCircle,
+                        imageVector = Icons.Rounded.AccountCircle,
                         contentDescription = if (isArabic) "تعديل الملف الشخصي" else "Edit Profile",
                         tint = headerPalette.textPrimary.copy(alpha = 0.88f),
                         modifier = Modifier.size(25.dp)
@@ -372,7 +373,7 @@ fun MySpaceScreen(
             item(key = "section_library") {
                 MySpaceSectionGroup(useGlass = glassConfig.enabled) {
                     MySpaceMenuRow(
-                        icon = Icons.Outlined.FavoriteBorder,
+                        icon = Icons.Rounded.FavoriteBorder,
                         title = if (isArabic) "المفضلة" else "Favourites",
                         bodyFont = bodyFont,
                         trailingBadge = likedLocalVideos.size.takeIf { it > 0 }?.toString(),
@@ -382,16 +383,26 @@ fun MySpaceScreen(
                             showLikedVideosSheet = true
                         }
                     )
+                    HorizontalDivider(
+                        thickness = 0.6.dp,
+                        color = headerPalette.tabStripHairline,
+                        modifier = Modifier.padding(start = 52.dp)
+                    )
                     MySpaceMenuRow(
-                        icon = Icons.Outlined.BookmarkBorder,
+                        icon = Icons.Rounded.BookmarkBorder,
                         title = if (isArabic) "المشاهدة لاحقاً" else "Watch later",
                         bodyFont = bodyFont,
                         trailingBadge = savedMediaItems.size.takeIf { it > 0 }?.toString(),
                         testTag = "myspace_lib_watch_later",
                         onClick = { showWatchlistSheet = true }
                     )
+                    HorizontalDivider(
+                        thickness = 0.6.dp,
+                        color = headerPalette.tabStripHairline,
+                        modifier = Modifier.padding(start = 52.dp)
+                    )
                     MySpaceMenuRow(
-                        icon = Icons.Outlined.FileDownload,
+                        icon = Icons.Rounded.FileDownload,
                         title = if (isArabic) "التنزيلات والملفات" else "Downloads",
                         bodyFont = bodyFont,
                         trailingBadge = localVideos.size.takeIf { it > 0 }?.toString(),
@@ -401,50 +412,64 @@ fun MySpaceScreen(
                 }
             }
 
-            if (!glassConfig.enabled) {
-                item(key = "divider_1") {
-                    HorizontalDivider(
-                        thickness = 0.75.dp,
-                        color = dividerColor,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
-                    )
-                }
-            }
-
             item(key = "section_preferences_and_features") {
                 MySpaceSectionGroup(useGlass = glassConfig.enabled) {
                     MySpaceMenuRow(
-                        icon = Icons.Outlined.Language,
+                        icon = Icons.Rounded.Language,
                         title = if (isArabic) "اللغة" else "Language",
                         bodyFont = bodyFont,
                         trailingBadge = if (isArabic) currentLanguage.labelAr else currentLanguage.labelEn,
                         onClick = { showLanguageSheet = true }
                     )
+                    HorizontalDivider(
+                        thickness = 0.6.dp,
+                        color = headerPalette.tabStripHairline,
+                        modifier = Modifier.padding(start = 52.dp)
+                    )
                     MySpaceMenuRow(
-                        icon = Icons.Outlined.Palette,
+                        icon = Icons.Rounded.Palette,
                         title = if (isArabic) "المظهر والعرض" else "Display",
                         bodyFont = bodyFont,
                         trailingBadge = if (isArabic) currentThemeMode.labelAr else currentThemeMode.labelEn,
                         onClick = { showDisplaySheet = true }
                     )
+                    HorizontalDivider(
+                        thickness = 0.6.dp,
+                        color = headerPalette.tabStripHairline,
+                        modifier = Modifier.padding(start = 52.dp)
+                    )
                     MySpaceMenuRow(
-                        icon = Icons.Outlined.Shield,
+                        icon = Icons.Rounded.Shield,
                         title = if (isArabic) "الدروع والمختبر" else "Shields & Labs",
                         bodyFont = bodyFont,
                         trailingBadge = "${uiState.shieldsCount}/${uiState.maxShields}",
                         testTag = "myspace_lib_shields",
                         onClick = onOpenShieldFarming
                     )
+                    HorizontalDivider(
+                        thickness = 0.6.dp,
+                        color = headerPalette.tabStripHairline,
+                        modifier = Modifier.padding(start = 52.dp)
+                    )
                     MySpaceMenuRow(
-                        icon = Icons.Outlined.BarChart,
+                        icon = Icons.Rounded.BarChart,
                         title = if (isArabic) "الإحصائيات والتقارير" else "Statistics",
                         bodyFont = bodyFont,
                         testTag = "myspace_lib_analytics",
                         onClick = onOpenStatistics
                     )
+                    HorizontalDivider(
+                        thickness = 0.6.dp,
+                        color = headerPalette.tabStripHairline,
+                        modifier = Modifier.padding(start = 52.dp)
+                    )
                     MySpaceMenuRow(
-                        icon = Icons.Outlined.CreditCard,
-                        title = if (isArabic) "الخزنة والعضوية" else "Subscription & Vault",
+                        icon = Icons.Rounded.CreditCard,
+                        title = if (isPremiumActivated) {
+                            if (isArabic) "الخزنة والعضوية · PRO" else "Subscription & Vault"
+                        } else {
+                            if (isArabic) "الخزنة والعضوية" else "Subscription & Vault"
+                        },
                         bodyFont = bodyFont,
                         trailingBadge = if (isPremiumActivated) "PRO" else null,
                         onClick = onOpenVault
@@ -452,20 +477,10 @@ fun MySpaceScreen(
                 }
             }
 
-            if (!glassConfig.enabled) {
-                item(key = "divider_2") {
-                    HorizontalDivider(
-                        thickness = 0.75.dp,
-                        color = dividerColor,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
-                    )
-                }
-            }
-
             item(key = "section_maintenance") {
                 MySpaceSectionGroup(useGlass = glassConfig.enabled) {
                     MySpaceMenuRow(
-                        icon = Icons.Outlined.DeleteOutline,
+                        icon = Icons.Rounded.DeleteOutline,
                         title = if (isArabic) "مسح الذاكرة المؤقتة" else "Clear Cache",
                         bodyFont = bodyFont,
                         onClick = {
@@ -477,16 +492,26 @@ fun MySpaceScreen(
                             }
                         }
                     )
+                    HorizontalDivider(
+                        thickness = 0.6.dp,
+                        color = headerPalette.tabStripHairline,
+                        modifier = Modifier.padding(start = 52.dp)
+                    )
                     MySpaceMenuRow(
-                        icon = Icons.Outlined.Schedule,
+                        icon = Icons.Rounded.Schedule,
                         title = if (isArabic) "سجل المشاهدة" else "Clear history",
                         bodyFont = bodyFont,
                         trailingBadge = watchHistory.size.takeIf { it > 0 }?.toString(),
                         testTag = "myspace_history_row",
                         onClick = { showHistorySheet = true }
                     )
+                    HorizontalDivider(
+                        thickness = 0.6.dp,
+                        color = headerPalette.tabStripHairline,
+                        modifier = Modifier.padding(start = 52.dp)
+                    )
                     MySpaceMenuRow(
-                        icon = Icons.AutoMirrored.Outlined.Logout,
+                        icon = Icons.AutoMirrored.Rounded.Logout,
                         title = if (isArabic) "إعادة تعيين الحساب" else "Log Out",
                         bodyFont = bodyFont,
                         isDanger = true,
@@ -671,30 +696,43 @@ private fun MySpaceSectionGroup(
     useGlass: Boolean,
     content: @Composable () -> Unit
 ) {
-    val aura = MaterialTheme.aura
+    val headerPalette = rememberAuraUnifiedHeaderPalette()
     if (useGlass) {
         GlassSurface(
-            defaultRadiusDp = 20f,
-            minGlassRadiusDp = 14f,
-            maxGlassRadiusDp = 28f,
-            fallbackColor = aura.surfaceCard,
-            fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+            defaultRadiusDp = 12f,
+            minGlassRadiusDp = 10f,
+            maxGlassRadiusDp = 22f,
+            fallbackColor = headerPalette.surfaceCard,
+            fallbackBorder = BorderStroke(0.8.dp, headerPalette.cardBorder),
             accentColor = ProfileEmeraldAccent,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 6.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp)
+                    .padding(vertical = 2.dp)
             ) {
                 content()
             }
         }
     } else {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            content()
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = headerPalette.surfaceCard,
+            border = BorderStroke(0.8.dp, headerPalette.cardBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp)
+            ) {
+                content()
+            }
         }
     }
 }

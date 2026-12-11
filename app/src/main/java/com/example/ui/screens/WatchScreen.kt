@@ -3814,9 +3814,9 @@ fun WatchScreen(
             Box(
                 modifier = Modifier.glassContainer(
                     isCircle = true,
-                    fallbackBg = Color(0xE60B101D),
-                    fallbackBorder = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.55f)),
-                    tintColor = Color(0xFF0B101D),
+                    fallbackBg = Color(0xE6171513),
+                    fallbackBorder = BorderStroke(0.9.dp, aura.accentCyan.copy(alpha = 0.55f)),
+                    tintColor = Color(0xFF171513),
                     accentColor = aura.accentCyan,
                     useBackdropCapture = true
                 )
@@ -3847,7 +3847,7 @@ fun FolderGridCard(
 ) {
     val aura = MaterialTheme.aura
     val glassConfig = LocalLiquidGlassConfig.current
-    val cardRadiusDp = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(10f, 34f) else 18f
+    val cardRadiusDp = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(10f, 34f) else 12f
     val cardShape = RoundedCornerShape(cardRadiusDp.dp)
     val leadVideo = folder.videos.firstOrNull()
     Card(
@@ -3875,7 +3875,7 @@ fun FolderGridCard(
                         )
                 } else {
                     Modifier.border(
-                        width = if (isSelected) 2.dp else 1.dp,
+                        width = if (isSelected) 2.dp else 0.8.dp,
                         color = when {
                             isSelected -> aura.accentCyan
                             isPinned -> aura.accentGold.copy(alpha = 0.65f)
@@ -3999,7 +3999,7 @@ private fun FolderMagazineCard(
     val issueTag = issueNumber.toString().padStart(2, '0')
 
     val glassConfig = LocalLiquidGlassConfig.current
-    val cardRadius = resolvedCornerDp(22f)
+    val cardRadius = resolvedCornerDp(14f)
     val cardShape = RoundedCornerShape(cardRadius.dp)
     Box(
         modifier = Modifier
@@ -4009,7 +4009,7 @@ private fun FolderMagazineCard(
             .then(
                 if (glassConfig.enabled) {
                     Modifier.glassContainer(
-                        defaultRadiusDp = 22f,
+                        defaultRadiusDp = 14f,
                         accentColor = if (isSelected) aura.accentCyan else aura.accentGold,
                         useBackdropCapture = false
                     )
@@ -4018,7 +4018,7 @@ private fun FolderMagazineCard(
                         .background(aura.surfaceCard)
                         .border(
                             BorderStroke(
-                                if (isSelected) 2.2.dp else 1.dp,
+                                if (isSelected) 2.2.dp else 0.8.dp,
                                 when {
                                     isSelected -> aura.accentCyan
                                     isPinned -> aura.accentGold.copy(alpha = 0.65f)
@@ -4052,8 +4052,8 @@ private fun FolderMagazineCard(
                         colors = listOf(
                             Color(0x44000000),
                             Color(0x1C000000),
-                            Color(0xCC070B14),
-                            Color(0xF5050810)
+                            Color(0xCC0E0C0B),
+                            Color(0xF50E0C0B)
                         )
                     )
                 )
@@ -4074,9 +4074,9 @@ private fun FolderMagazineCard(
                 Box(
                     modifier = Modifier.glassContainer(
                         isCircle = true,
-                        fallbackBg = Color(0x990B101B),
+                        fallbackBg = Color(0x99171513),
                         fallbackBorder = BorderStroke(0.9.dp, aura.accentGold.copy(alpha = 0.65f)),
-                        tintColor = Color(0x990B101B),
+                        tintColor = Color(0x99171513),
                         accentColor = aura.accentGold,
                         useBackdropCapture = false
                     )
@@ -4115,9 +4115,9 @@ private fun FolderMagazineCard(
                 Box(
                     modifier = Modifier.glassContainer(
                         defaultRadiusDp = 8f,
-                        fallbackBg = Color(0xA60B101B),
+                        fallbackBg = Color(0xA6171513),
                         fallbackBorder = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.2f)),
-                        tintColor = Color(0xA60B101B),
+                        tintColor = Color(0xA6171513),
                         useBackdropCapture = false
                     )
                 ) {
@@ -4290,8 +4290,8 @@ private fun FolderGalleryTileCard(
             Box(
                 modifier = Modifier.glassContainer(
                     defaultRadiusDp = 6f,
-                    fallbackBg = Color(0xAA060A12),
-                    tintColor = Color(0xAA060A12),
+                    fallbackBg = Color(0xAA0E0C0B),
+                    tintColor = Color(0xAA0E0C0B),
                     useBackdropCapture = false
                 )
             ) {
@@ -4644,7 +4644,7 @@ internal fun SelectionCheckBadge(
         modifier = modifier
             .size(sizeDp)
             .clip(CircleShape)
-            .background(Color(0xDD070C16))
+            .background(Color(0xDD0E0C0B))
             .border(1.dp, aura.accentCyan, CircleShape),
         contentAlignment = Alignment.Center
     ) {
@@ -4673,7 +4673,7 @@ fun FileListItemCard(
 ) {
     val aura = MaterialTheme.aura
     val glassConfig = LocalLiquidGlassConfig.current
-    val cardRadiusDp = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(10f, 32f) else 16f
+    val cardRadiusDp = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(10f, 32f) else 12f
     val cardShape = RoundedCornerShape(cardRadiusDp.dp)
     val episodeInfo = remember(video.id, video.title, video.folderName, video.relativePath, video.uriString) {
         EpisodeParser.parseForVideo(video)
@@ -5296,7 +5296,7 @@ private fun MagazineEditorialHeroCard(
         EpisodeParser.parseForVideo(video)
     }
 
-    val heroShape = RoundedCornerShape(resolvedCornerDp(24f).dp)
+    val heroShape = RoundedCornerShape(resolvedCornerDp(14f).dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -5305,7 +5305,7 @@ private fun MagazineEditorialHeroCard(
             .then(
                 if (LocalLiquidGlassConfig.current.enabled) {
                     Modifier.glassContainer(
-                        defaultRadiusDp = 24f,
+                        defaultRadiusDp = 14f,
                         accentColor = if (isSelected) aura.accentCyan else aura.accentGold,
                         useBackdropCapture = false
                     )
@@ -5314,7 +5314,7 @@ private fun MagazineEditorialHeroCard(
                         .background(aura.surfaceCard)
                         .border(
                             BorderStroke(
-                                if (isSelected) 2.2.dp else 1.dp,
+                                if (isSelected) 2.2.dp else 0.8.dp,
                                 when {
                                     isSelected -> aura.accentCyan
                                     isPinned -> aura.accentGold.copy(alpha = 0.65f)
@@ -5342,8 +5342,8 @@ private fun MagazineEditorialHeroCard(
                         colors = listOf(
                             Color(0x3D000000),
                             Color(0x18000000),
-                            Color(0xC8070B14),
-                            Color(0xF5050810)
+                            Color(0xC80E0C0B),
+                            Color(0xF50E0C0B)
                         )
                     )
                 )
@@ -5364,9 +5364,9 @@ private fun MagazineEditorialHeroCard(
                 Box(
                     modifier = Modifier.glassContainer(
                         isCircle = true,
-                        fallbackBg = Color(0x990B101B),
+                        fallbackBg = Color(0x99171513),
                         fallbackBorder = BorderStroke(0.9.dp, aura.accentGold.copy(alpha = 0.65f)),
-                        tintColor = Color(0x990B101B),
+                        tintColor = Color(0x99171513),
                         accentColor = aura.accentGold,
                         useBackdropCapture = false
                     )
@@ -5412,9 +5412,9 @@ private fun MagazineEditorialHeroCard(
                     Box(
                         modifier = Modifier.glassContainer(
                             defaultRadiusDp = 8f,
-                            fallbackBg = Color(0xA60B101B),
+                            fallbackBg = Color(0xA6171513),
                             fallbackBorder = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.2f)),
-                            tintColor = Color(0xA60B101B),
+                            tintColor = Color(0xA6171513),
                             useBackdropCapture = false
                         )
                     ) {
@@ -5566,7 +5566,7 @@ private fun MagazinePortraitCoverCard(
         EpisodeParser.parseForVideo(video)
     }
 
-    val portraitShape = RoundedCornerShape(resolvedCornerDp(20f).dp)
+    val portraitShape = RoundedCornerShape(resolvedCornerDp(14f).dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -5575,7 +5575,7 @@ private fun MagazinePortraitCoverCard(
             .then(
                 if (LocalLiquidGlassConfig.current.enabled) {
                     Modifier.glassContainer(
-                        defaultRadiusDp = 20f,
+                        defaultRadiusDp = 14f,
                         accentColor = if (isSelected) aura.accentCyan else null,
                         useBackdropCapture = false
                     )
@@ -5583,7 +5583,7 @@ private fun MagazinePortraitCoverCard(
                     Modifier
                         .background(aura.surfaceCard)
                         .border(
-                            width = if (isSelected) 2.dp else 1.dp,
+                            width = if (isSelected) 2.dp else 0.8.dp,
                             color = when {
                                 isSelected -> aura.accentCyan
                                 isPinned -> aura.accentGold.copy(alpha = 0.65f)
@@ -5609,8 +5609,8 @@ private fun MagazinePortraitCoverCard(
                         colors = listOf(
                             Color(0x28000000),
                             Color.Transparent,
-                            Color(0xB8070B14),
-                            Color(0xF2050810)
+                            Color(0xB80E0C0B),
+                            Color(0xF20E0C0B)
                         )
                     )
                 )
@@ -5631,9 +5631,9 @@ private fun MagazinePortraitCoverCard(
                 Box(
                     modifier = Modifier.glassContainer(
                         defaultRadiusDp = 6f,
-                        fallbackBg = Color(0xA6080E1A),
+                        fallbackBg = Color(0xA6171513),
                         fallbackBorder = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.25f)),
-                        tintColor = Color(0xA6080E1A),
+                        tintColor = Color(0xA6171513),
                         useBackdropCapture = false
                     )
                 ) {
@@ -5764,16 +5764,16 @@ private fun MagazineSpotlightCard(
         EpisodeParser.parseForVideo(video)
     }
 
-    val spotlightShape = RoundedCornerShape(resolvedCornerDp(20f).dp)
+    val spotlightShape = RoundedCornerShape(resolvedCornerDp(12f).dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(126.dp)
             .glassContainer(
-                defaultRadiusDp = 20f,
+                defaultRadiusDp = 12f,
                 fallbackBg = aura.surfaceCard,
                 fallbackBorder = BorderStroke(
-                    if (isSelected) 2.dp else 1.dp,
+                    if (isSelected) 2.dp else 0.8.dp,
                     when {
                         isSelected -> aura.accentCyan
                         isPinned -> aura.accentGold.copy(alpha = 0.65f)
@@ -5802,7 +5802,7 @@ private fun MagazineSpotlightCard(
                         .fillMaxSize()
                         .background(
                             Brush.horizontalGradient(
-                                listOf(Color.Transparent, Color(0x66060911))
+                                listOf(Color.Transparent, Color(0x660E0C0B))
                             )
                         )
                 )

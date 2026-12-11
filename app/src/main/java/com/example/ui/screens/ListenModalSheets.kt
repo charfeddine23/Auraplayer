@@ -30,32 +30,32 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.DownloadDone
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.ImageSearch
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlaylistAdd
-import androidx.compose.material.icons.filled.QueueMusic
-import androidx.compose.material.icons.filled.Radio
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.ImageSearch
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -108,6 +108,10 @@ import com.example.data.model.LocalAudioTrack
 import com.example.data.preferences.UserAudioPlaylist
 import com.example.data.util.LocalMediaScanner
 import com.example.media.TrackLyricsResult
+import com.example.ui.components.WatchEditorialEmptyCard
+import com.example.ui.components.rememberAuraUnifiedHeaderPalette
+import com.example.ui.theme.CairoFontFamily
+import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.aura
 import com.example.ui.theme.GlassAlertDialog
 import com.example.ui.theme.GlassModalBottomSheet
@@ -139,6 +143,8 @@ internal fun LibraryTrackCollectionSheet(
     onToggleDownload: (LocalAudioTrack) -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val headerPalette = rememberAuraUnifiedHeaderPalette()
+    val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
     val sheetBg = aura.dialogBg
     val title = when (type) {
         LibraryCollectionSheetType.HISTORY -> if (isArabic) "سجل الاستماع" else "Listening History"
@@ -165,6 +171,7 @@ internal fun LibraryTrackCollectionSheet(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge.copy(
+                            fontFamily = bodyFont,
                             color = aura.textPrimary,
                             fontWeight = FontWeight.Bold
                         )
@@ -172,7 +179,9 @@ internal fun LibraryTrackCollectionSheet(
                     Text(
                         text = if (isArabic) "${tracks.size} مقاطع" else "${tracks.size} tracks",
                         style = MaterialTheme.typography.bodySmall.copy(
-                            color = aura.textSecondary
+                            fontFamily = bodyFont,
+                            color = aura.textSecondary,
+                            fontFeatureSettings = "tnum"
                         )
                     )
                 }
@@ -182,37 +191,15 @@ internal fun LibraryTrackCollectionSheet(
             Spacer(modifier = Modifier.height(14.dp))
 
             if (tracks.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .glassContainer(
-                            defaultRadiusDp = 16f,
-                            fallbackBg = aura.surfaceSubtle
-                        )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MusicNote,
-                            contentDescription = null,
-                            tint = aura.textSecondary,
-                            modifier = Modifier.size(34.dp)
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = when (type) {
-                                LibraryCollectionSheetType.HISTORY -> if (isArabic) "لم تستمع لأي مقطع بعد" else "Your listening history will appear here"
-                                LibraryCollectionSheetType.FAVORITES -> if (isArabic) "لم تعجب بأي أغنية بعد" else "No liked songs yet"
-                            },
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                color = aura.textSecondary,
-                                textAlign = TextAlign.Center
-                            )
-                        )
-                    }
-                }
+                WatchEditorialEmptyCard(
+                    icon = Icons.Rounded.MusicNote,
+                    title = title,
+                    subtitle = when (type) {
+                        LibraryCollectionSheetType.HISTORY -> if (isArabic) "لم تستمع لأي مقطع بعد" else "Your listening history will appear here"
+                        LibraryCollectionSheetType.FAVORITES -> if (isArabic) "لم تعجب بأي أغنية بعد" else "No liked songs yet"
+                    },
+                    isArabic = isArabic
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier
@@ -227,11 +214,11 @@ internal fun LibraryTrackCollectionSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .glassContainer(
-                                    defaultRadiusDp = 14f,
-                                    fallbackBg = if (isCurrent) aura.surfaceElevated else aura.surfaceCard,
+                                    defaultRadiusDp = 12f,
+                                    fallbackBg = if (isCurrent) aura.surfaceElevated else headerPalette.surfaceCard,
                                     fallbackBorder = BorderStroke(
-                                        if (isCurrent) 1.3.dp else 0.8.dp,
-                                        if (isCurrent) aura.accentCyan else aura.borderSubtle
+                                        if (isCurrent) 1.2.dp else 0.8.dp,
+                                        if (isCurrent) aura.accentCyan else headerPalette.cardBorder
                                     ),
                                     tintColor = null,
                                     accentColor = if (isCurrent) aura.accentCyan else null
@@ -269,6 +256,7 @@ internal fun LibraryTrackCollectionSheet(
                                     Text(
                                         text = track.title,
                                         style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontFamily = bodyFont,
                                             color = if (isCurrent) aura.accentCyan else aura.textPrimary,
                                             fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold
                                         ),
@@ -278,8 +266,10 @@ internal fun LibraryTrackCollectionSheet(
                                     Text(
                                         text = "${track.artist} · ${track.durationSeconds / 60}:${String.format(Locale.US, "%02d", track.durationSeconds % 60)}",
                                         style = MaterialTheme.typography.bodySmall.copy(
+                                            fontFamily = bodyFont,
                                             color = aura.textSecondary,
-                                            fontSize = 12.sp
+                                            fontSize = 12.sp,
+                                            fontFeatureSettings = "tnum"
                                         ),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -287,7 +277,7 @@ internal fun LibraryTrackCollectionSheet(
                                 }
                                 IconButton(onClick = { onToggleDownload(track) }) {
                                     Icon(
-                                        imageVector = if (isSaved) Icons.Default.DownloadDone else Icons.Default.PlaylistAdd,
+                                        imageVector = if (isSaved) Icons.Rounded.DownloadDone else Icons.AutoMirrored.Rounded.PlaylistAdd,
                                         contentDescription = if (isSaved) "Saved" else "Save",
                                         tint = if (isSaved) aura.accentEmerald else aura.textSecondary,
                                         modifier = Modifier.size(20.dp)
@@ -295,7 +285,7 @@ internal fun LibraryTrackCollectionSheet(
                                 }
                                 if (isCurrent && isPlaying) {
                                     Icon(
-                                        imageVector = Icons.Default.GraphicEq,
+                                        imageVector = Icons.Rounded.GraphicEq,
                                         contentDescription = "Playing",
                                         tint = aura.accentCyan,
                                         modifier = Modifier.size(20.dp)
@@ -326,6 +316,7 @@ internal fun LibraryProfileAndStudioSheet(
     onScanDeviceMusic: () -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
     GlassModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = aura.dialogBg,
@@ -340,6 +331,7 @@ internal fun LibraryProfileAndStudioSheet(
             Text(
                 text = if (isArabic) "استوديو الصوت" else "Audio Studio",
                 style = MaterialTheme.typography.titleLarge.copy(
+                    fontFamily = bodyFont,
                     color = aura.textPrimary,
                     fontWeight = FontWeight.Bold
                 )
@@ -351,12 +343,16 @@ internal fun LibraryProfileAndStudioSheet(
                 } else {
                     "$minutesListened min listened · $totalPlays plays · $playlistsCount playlists"
                 },
-                style = MaterialTheme.typography.bodySmall.copy(color = aura.textSecondary)
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = bodyFont,
+                    color = aura.textSecondary,
+                    fontFeatureSettings = "tnum"
+                )
             )
             Spacer(modifier = Modifier.height(16.dp))
 
             StudioActionTile(
-                icon = Icons.Default.Tune,
+                icon = Icons.Rounded.Tune,
                 title = if (isArabic) "معادل الصوت والصوت المحيطي" else "Equalizer & Spatial Audio",
                 subtitle = if (isArabic) "ضبط الترددات وتضخيم البيس" else "5-band EQ, Bass Boost & 3D Surround",
                 onClick = {
@@ -366,7 +362,7 @@ internal fun LibraryProfileAndStudioSheet(
             )
             Spacer(modifier = Modifier.height(8.dp))
             StudioActionTile(
-                icon = Icons.Default.Timer,
+                icon = Icons.Rounded.Timer,
                 title = if (isArabic) "مؤقت النوم الذكي" else "Smart Sleep Timer",
                 subtitle = if (isArabic) "إيقاف تلقائي مع خفض الصوت تدريجياً" else "Auto fade-out playback timer",
                 onClick = {
@@ -376,7 +372,7 @@ internal fun LibraryProfileAndStudioSheet(
             )
             Spacer(modifier = Modifier.height(8.dp))
             StudioActionTile(
-                icon = Icons.Default.FolderOpen,
+                icon = Icons.Rounded.FolderOpen,
                 title = if (isArabic) "استيراد ملفات صوتية من الهاتف" else "Import Audio Files from Storage",
                 subtitle = if (isArabic) "اختر MP3 / M4A / FLAC مباشرة" else "Pick MP3, M4A, FLAC or WAV tracks",
                 onClick = {
@@ -386,7 +382,7 @@ internal fun LibraryProfileAndStudioSheet(
             )
             Spacer(modifier = Modifier.height(8.dp))
             StudioActionTile(
-                icon = Icons.Default.Refresh,
+                icon = Icons.Rounded.Refresh,
                 title = if (isArabic) "فحص تخزين الجهاز" else "Scan Device Music Library",
                 subtitle = if (isArabic) "تحديث قائمة الملفات الصوتية المحلية" else "Refresh MediaStore audio tracks",
                 onClick = {
@@ -407,13 +403,14 @@ private fun StudioActionTile(
     onClick: () -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val headerPalette = rememberAuraUnifiedHeaderPalette()
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .glassContainer(
-                defaultRadiusDp = 14f,
-                fallbackBg = aura.surfaceCard,
-                fallbackBorder = BorderStroke(0.7.dp, aura.borderSubtle)
+                defaultRadiusDp = 12f,
+                fallbackBg = headerPalette.surfaceCard,
+                fallbackBorder = BorderStroke(0.8.dp, headerPalette.cardBorder)
             )
             .clickable(onClick = onClick)
     ) {
@@ -520,7 +517,7 @@ internal fun CreateAudioPlaylistDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = if (checked) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                                imageVector = if (checked) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
                                 contentDescription = null,
                                 tint = if (checked) aura.accentCyan else aura.textTertiary,
                                 modifier = Modifier.size(20.dp)
@@ -610,7 +607,7 @@ internal fun UserPlaylistDetailSheet(
                 }
                 IconButton(onClick = onDeletePlaylist) {
                     Icon(
-                        imageVector = Icons.Default.DeleteOutline,
+                        imageVector = Icons.Rounded.DeleteOutline,
                         contentDescription = if (isArabic) "حذف القائمة" else "Delete playlist",
                         tint = aura.accentDanger
                     )
@@ -635,7 +632,7 @@ internal fun UserPlaylistDetailSheet(
                                 .glassContainer(
                                     defaultRadiusDp = 12f,
                                     fallbackBg = aura.surfaceCard,
-                                    fallbackBorder = BorderStroke(0.6.dp, aura.borderSubtle)
+                                    fallbackBorder = BorderStroke(0.8.dp, aura.borderSubtle)
                                 )
                                 .clickable { onPlayTrack(track) }
                         ) {
@@ -644,7 +641,7 @@ internal fun UserPlaylistDetailSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.PlayArrow,
+                                    imageVector = Icons.Rounded.PlayArrow,
                                     contentDescription = null,
                                     tint = aura.accentCyan,
                                     modifier = Modifier.size(20.dp)
@@ -734,7 +731,7 @@ internal fun PlayQueueBottomSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = if (isCurrent && isPlaying) Icons.Default.GraphicEq else Icons.Default.MusicNote,
+                                imageVector = if (isCurrent && isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.MusicNote,
                                 contentDescription = null,
                                 tint = if (isCurrent) aura.accentCyan else aura.textSecondary,
                                 modifier = Modifier.size(20.dp)
@@ -754,7 +751,8 @@ internal fun PlayQueueBottomSheet(
                                     text = "${track.artist} • ${track.durationSeconds / 60}:${String.format(Locale.US, "%02d", track.durationSeconds % 60)}",
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         color = aura.textSecondary,
-                                        fontSize = 11.sp
+                                        fontSize = 11.sp,
+                                        fontFeatureSettings = "tnum"
                                     ),
                                     maxLines = 1
                                 )
@@ -780,6 +778,8 @@ internal fun LyricsSearchBottomSheet(
     onApplyResult: (TrackLyricsResult) -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val headerPalette = rememberAuraUnifiedHeaderPalette()
+    val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
     val scope = rememberCoroutineScope()
     var query by remember(track.id) { mutableStateOf(initialQuery) }
     var isLoading by remember(track.id) { mutableStateOf(true) }
@@ -825,6 +825,7 @@ internal fun LyricsSearchBottomSheet(
                     Text(
                         text = if (isArabic) "محرك البحث التلقائي عن الكلمات" else "Automatic Lyrics Search Engine",
                         style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = bodyFont,
                             color = aura.textPrimary,
                             fontWeight = FontWeight.Bold
                         )
@@ -832,6 +833,7 @@ internal fun LyricsSearchBottomSheet(
                     Text(
                         text = if (isArabic) "بحث فوري عن كلمات متزامنة عبر LRCLIB" else "Instant synced & plain lyrics powered by LRCLIB",
                         style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = bodyFont,
                             color = aura.textSecondary,
                             fontSize = 11.5.sp
                         )
@@ -877,12 +879,12 @@ internal fun LyricsSearchBottomSheet(
                         focusedBorderColor = aura.accentCyan,
                         unfocusedBorderColor = aura.borderSubtle
                     ),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
                 )
                 Button(
                     onClick = { executeSearch(query) },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = aura.accentCyan,
                         contentColor = aura.primaryCtaContent
@@ -890,7 +892,7 @@ internal fun LyricsSearchBottomSheet(
                     modifier = Modifier.height(52.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Search,
+                        imageVector = Icons.Rounded.Search,
                         contentDescription = if (isArabic) "بحث" else "Search"
                     )
                 }
@@ -919,34 +921,12 @@ internal fun LyricsSearchBottomSheet(
                 }
 
                 results.isEmpty() && hasSearchedOnce -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .glassContainer(
-                                defaultRadiusDp = 14f,
-                                fallbackBg = aura.surfaceSubtle
-                            )
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(22.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.MusicNote,
-                                contentDescription = null,
-                                tint = aura.textSecondary,
-                                modifier = Modifier.size(30.dp)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = if (isArabic) "لا توجد نتائج مطابقة. جرّب كتابة اسم الأغنية فقط." else "No matching lyrics found. Try simplifying the song title.",
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    color = aura.textSecondary,
-                                    textAlign = TextAlign.Center
-                                )
-                            )
-                        }
-                    }
+                    WatchEditorialEmptyCard(
+                        icon = Icons.Rounded.MusicNote,
+                        title = if (isArabic) "لا توجد نتائج مطابقة" else "No matching lyrics found",
+                        subtitle = if (isArabic) "جرّب كتابة اسم الأغنية فقط." else "Try simplifying the song title.",
+                        isArabic = isArabic
+                    )
                 }
 
                 else -> {
@@ -961,9 +941,9 @@ internal fun LyricsSearchBottomSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .glassContainer(
-                                        defaultRadiusDp = 14f,
-                                        fallbackBg = aura.surfaceCard,
-                                        fallbackBorder = BorderStroke(0.8.dp, aura.borderSubtle)
+                                        defaultRadiusDp = 12f,
+                                        fallbackBg = headerPalette.surfaceCard,
+                                        fallbackBorder = BorderStroke(0.8.dp, headerPalette.cardBorder)
                                     )
                                     .clickable {
                                         onApplyResult(item)
@@ -980,6 +960,7 @@ internal fun LyricsSearchBottomSheet(
                                             Text(
                                                 text = item.matchedTitle ?: track.title,
                                                 style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontFamily = bodyFont,
                                                     color = aura.textPrimary,
                                                     fontWeight = FontWeight.Bold
                                                 ),
@@ -992,8 +973,10 @@ internal fun LyricsSearchBottomSheet(
                                             Text(
                                                 text = "${item.matchedArtist ?: track.artist}$durLabel",
                                                 style = MaterialTheme.typography.bodySmall.copy(
+                                                    fontFamily = bodyFont,
                                                     color = aura.textSecondary,
-                                                    fontSize = 11.5.sp
+                                                    fontSize = 11.5.sp,
+                                                    fontFeatureSettings = "tnum"
                                                 ),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -1167,7 +1150,7 @@ internal fun SongOptionsBottomSheet(
             Spacer(modifier = Modifier.height(8.dp))
 
             MusicOptionItem(
-                icon = Icons.Default.Edit,
+                icon = Icons.Rounded.Edit,
                 title = if (isArabic) "تعديل معلومات الأغنية" else "Edit song info",
                 onClick = {
                     onDismiss()
@@ -1175,7 +1158,7 @@ internal fun SongOptionsBottomSheet(
                 }
             )
             MusicOptionItem(
-                icon = Icons.Default.ImageSearch,
+                icon = Icons.Rounded.ImageSearch,
                 title = if (isArabic) "تحميل غلاف الأغنية بأعلى دقة" else "Download Ultra-HD Song Cover",
                 onClick = {
                     onDismiss()
@@ -1183,7 +1166,7 @@ internal fun SongOptionsBottomSheet(
                 }
             )
             MusicOptionItem(
-                icon = Icons.Default.Search,
+                icon = Icons.Rounded.Search,
                 title = if (isArabic) "البحث عن كلمات الأغنية (تلقائي / يدوي)" else "Search song lyrics",
                 onClick = {
                     onDismiss()
@@ -1191,7 +1174,7 @@ internal fun SongOptionsBottomSheet(
                 }
             )
             MusicOptionItem(
-                icon = Icons.Default.Tune,
+                icon = Icons.Rounded.Tune,
                 title = if (isArabic) "معادل الصوت والصوت المحيطي (EQ)" else "Equalizer & Spatial Audio",
                 onClick = {
                     onDismiss()
@@ -1199,7 +1182,7 @@ internal fun SongOptionsBottomSheet(
                 }
             )
             MusicOptionItem(
-                icon = Icons.Default.Timer,
+                icon = Icons.Rounded.Timer,
                 title = if (isArabic) "مؤقت النوم الذكي" else "Sleep timer",
                 onClick = {
                     onDismiss()
@@ -1207,7 +1190,7 @@ internal fun SongOptionsBottomSheet(
                 }
             )
             MusicOptionItem(
-                icon = Icons.Default.FolderOpen,
+                icon = Icons.Rounded.FolderOpen,
                 title = if (isArabic) "فتح ملفات صوتية من الجهاز" else "Open audio files",
                 onClick = {
                     onDismiss()
@@ -1215,7 +1198,7 @@ internal fun SongOptionsBottomSheet(
                 }
             )
             MusicOptionItem(
-                icon = Icons.Default.Refresh,
+                icon = Icons.Rounded.Refresh,
                 title = if (isArabic) "مسح والبحث عن كل موسيقى الهاتف" else "Scan all device music",
                 onClick = {
                     onDismiss()
@@ -1223,7 +1206,7 @@ internal fun SongOptionsBottomSheet(
                 }
             )
             MusicOptionItem(
-                icon = Icons.Default.PlaylistAdd,
+                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
                 title = if (isArabic) "إضافة إلى قائمة التشغيل" else "Add to playlist",
                 onClick = {
                     onDismiss()
@@ -1231,7 +1214,7 @@ internal fun SongOptionsBottomSheet(
                 }
             )
             MusicOptionItem(
-                icon = Icons.Default.PlayArrow,
+                icon = Icons.Rounded.PlayArrow,
                 title = if (isArabic) "تشغيل التالي" else "Play next",
                 onClick = {
                     onDismiss()
@@ -1239,7 +1222,7 @@ internal fun SongOptionsBottomSheet(
                 }
             )
             MusicOptionItem(
-                icon = Icons.Default.DownloadDone,
+                icon = Icons.Rounded.DownloadDone,
                 title = if (isDownloaded) {
                     if (isArabic) "محفوظة في التنزيلات" else "Saved to Downloads"
                 } else {
@@ -1251,7 +1234,7 @@ internal fun SongOptionsBottomSheet(
                 }
             )
             MusicOptionItem(
-                icon = Icons.Default.LibraryMusic,
+                icon = Icons.Rounded.LibraryMusic,
                 title = if (isArabic) "الألبوم: ${track.album}" else "Album: ${track.album}",
                 onClick = {
                     onDismiss()
@@ -1259,7 +1242,7 @@ internal fun SongOptionsBottomSheet(
                 }
             )
             MusicOptionItem(
-                icon = Icons.Default.Info,
+                icon = Icons.Rounded.Info,
                 title = if (isArabic) "معلومات الأغنية" else "Song info",
                 onClick = {
                     onDismiss()
@@ -1306,7 +1289,7 @@ internal fun SleepTimerBottomSheet(
                     )
                 )
                 Icon(
-                    imageVector = Icons.Default.Timer,
+                    imageVector = Icons.Rounded.Timer,
                     contentDescription = null,
                     tint = aura.accentGold,
                     modifier = Modifier.size(22.dp)
@@ -1354,12 +1337,13 @@ internal fun SleepTimerBottomSheet(
                             text = label,
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 color = if (isSelected) aura.accentGold else aura.textPrimary,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                fontFeatureSettings = "tnum"
                             )
                         )
                         if (isSelected) {
                             Icon(
-                                imageVector = Icons.Default.Check,
+                                imageVector = Icons.Rounded.Check,
                                 contentDescription = null,
                                 tint = aura.accentGold,
                                 modifier = Modifier.size(18.dp)
@@ -1417,7 +1401,7 @@ internal fun EqualizerBottomSheet(
                     )
                 )
                 Icon(
-                    imageVector = Icons.Default.Tune,
+                    imageVector = Icons.Rounded.Tune,
                     contentDescription = null,
                     tint = aura.accentCyan,
                     modifier = Modifier.size(22.dp)
@@ -1800,7 +1784,7 @@ internal fun EditSongMetadataSheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.Edit,
+                        imageVector = Icons.Rounded.Edit,
                         contentDescription = null,
                         tint = aura.accentCyan,
                         modifier = Modifier.size(20.dp)
@@ -1824,7 +1808,7 @@ internal fun EditSongMetadataSheet(
                     modifier = Modifier.testTag("edit_metadata_reset_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Restore,
+                        imageVector = Icons.Rounded.Restore,
                         contentDescription = null,
                         tint = aura.textSecondary,
                         modifier = Modifier.size(16.dp)
@@ -1842,12 +1826,12 @@ internal fun EditSongMetadataSheet(
 
             // Editable Cover Artwork Preview
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = aura.surfaceCard,
-                border = BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.45f)),
+                border = BorderStroke(0.8.dp, aura.accentCyan.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .size(124.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         photoPickerLauncher.launch(
@@ -1903,7 +1887,7 @@ internal fun EditSongMetadataSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.PhotoLibrary,
+                            imageVector = Icons.Rounded.PhotoLibrary,
                             contentDescription = if (isArabic) "تغيير الغلاف" else "Change cover",
                             tint = Color.White,
                             modifier = Modifier.size(16.dp)
@@ -1928,7 +1912,7 @@ internal fun EditSongMetadataSheet(
                     modifier = Modifier.testTag("edit_metadata_pick_cover_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.PhotoLibrary,
+                        imageVector = Icons.Rounded.PhotoLibrary,
                         contentDescription = null,
                         tint = aura.accentCyan,
                         modifier = Modifier.size(16.dp)
@@ -1950,7 +1934,7 @@ internal fun EditSongMetadataSheet(
                     modifier = Modifier.testTag("edit_metadata_auto_hd_cover_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.ImageSearch,
+                        imageVector = Icons.Rounded.ImageSearch,
                         contentDescription = null,
                         tint = aura.textPrimary,
                         modifier = Modifier.size(16.dp)
@@ -1983,7 +1967,7 @@ internal fun EditSongMetadataSheet(
                 label = { Text(if (isArabic) "اسم الأغنية" else "Song Title") },
                 singleLine = true,
                 colors = fieldColors,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1998,7 +1982,7 @@ internal fun EditSongMetadataSheet(
                 label = { Text(if (isArabic) "اسم الفنان" else "Artist") },
                 singleLine = true,
                 colors = fieldColors,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2013,7 +1997,7 @@ internal fun EditSongMetadataSheet(
                 label = { Text(if (isArabic) "الألبوم" else "Album") },
                 singleLine = true,
                 colors = fieldColors,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(
                     onDone = {
@@ -2056,14 +2040,14 @@ internal fun EditSongMetadataSheet(
                         containerColor = aura.primaryCtaBg,
                         contentColor = aura.primaryCtaContent
                     ),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1.6f)
                         .heightIn(min = 48.dp)
                         .testTag("edit_metadata_save_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Check,
+                        imageVector = Icons.Rounded.Check,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
@@ -2144,10 +2128,10 @@ internal fun FilteredTracksCollectionSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .glassContainer(
-                                    defaultRadiusDp = 14f,
+                                    defaultRadiusDp = 12f,
                                     fallbackBg = if (isCurrent) aura.surfaceElevated else aura.surfaceCard,
                                     fallbackBorder = BorderStroke(
-                                        if (isCurrent) 1.3.dp else 0.8.dp,
+                                        if (isCurrent) 1.2.dp else 0.8.dp,
                                         if (isCurrent) aura.accentCyan else aura.borderSubtle
                                     ),
                                     tintColor = null,
@@ -2196,7 +2180,8 @@ internal fun FilteredTracksCollectionSheet(
                                         text = "${track.artist} · ${track.durationSeconds / 60}:${String.format(Locale.US, "%02d", track.durationSeconds % 60)}",
                                         style = MaterialTheme.typography.bodySmall.copy(
                                             color = aura.textSecondary,
-                                            fontSize = 12.sp
+                                            fontSize = 12.sp,
+                                            fontFeatureSettings = "tnum"
                                         ),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -2204,7 +2189,7 @@ internal fun FilteredTracksCollectionSheet(
                                 }
                                 IconButton(onClick = { onToggleDownload(track) }) {
                                     Icon(
-                                        imageVector = if (isSaved) Icons.Default.DownloadDone else Icons.Default.PlaylistAdd,
+                                        imageVector = if (isSaved) Icons.Rounded.DownloadDone else Icons.AutoMirrored.Rounded.PlaylistAdd,
                                         contentDescription = if (isSaved) "Saved" else "Save",
                                         tint = if (isSaved) aura.accentEmerald else aura.textSecondary,
                                         modifier = Modifier.size(20.dp)
@@ -2212,7 +2197,7 @@ internal fun FilteredTracksCollectionSheet(
                                 }
                                 if (isCurrent && isPlaying) {
                                     Icon(
-                                        imageVector = Icons.Default.GraphicEq,
+                                        imageVector = Icons.Rounded.GraphicEq,
                                         contentDescription = "Playing",
                                         tint = aura.accentCyan,
                                         modifier = Modifier.size(20.dp)
@@ -2270,9 +2255,9 @@ internal fun AddTrackToPlaylistSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .glassContainer(
-                        defaultRadiusDp = 14f,
+                        defaultRadiusDp = 12f,
                         fallbackBg = aura.surfaceElevated,
-                        fallbackBorder = BorderStroke(1.25.dp, aura.accentCyan),
+                        fallbackBorder = BorderStroke(1.2.dp, aura.accentCyan),
                         tintColor = null,
                         accentColor = aura.accentCyan
                     )
@@ -2286,7 +2271,7 @@ internal fun AddTrackToPlaylistSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Add,
+                        imageVector = Icons.Rounded.Add,
                         contentDescription = null,
                         tint = aura.accentCyan,
                         modifier = Modifier.size(22.dp)
@@ -2317,7 +2302,7 @@ internal fun AddTrackToPlaylistSheet(
                                 .glassContainer(
                                     defaultRadiusDp = 12f,
                                     fallbackBg = aura.surfaceCard,
-                                    fallbackBorder = BorderStroke(0.7.dp, aura.borderSubtle)
+                                    fallbackBorder = BorderStroke(0.8.dp, aura.borderSubtle)
                                 )
                                 .clickable {
                                     onSelectPlaylist(pl)
@@ -2334,7 +2319,7 @@ internal fun AddTrackToPlaylistSheet(
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.QueueMusic,
+                                        imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                                         contentDescription = null,
                                         tint = aura.textSecondary,
                                         modifier = Modifier.size(20.dp)
@@ -2357,7 +2342,7 @@ internal fun AddTrackToPlaylistSheet(
                                 }
                                 if (alreadyIn) {
                                     Icon(
-                                        imageVector = Icons.Default.Check,
+                                        imageVector = Icons.Rounded.Check,
                                         contentDescription = null,
                                         tint = aura.accentEmerald,
                                         modifier = Modifier.size(18.dp)
@@ -2392,7 +2377,7 @@ internal fun SongInfoDetailsDialog(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Default.Info,
+                    imageVector = Icons.Rounded.Info,
                     contentDescription = null,
                     tint = aura.accentCyan,
                     modifier = Modifier.size(22.dp)
@@ -2449,7 +2434,7 @@ internal fun SongInfoDetailsDialog(
                 )
             ) {
                 Icon(
-                    imageVector = Icons.Default.Edit,
+                    imageVector = Icons.Rounded.Edit,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp)
                 )

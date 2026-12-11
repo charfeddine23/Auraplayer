@@ -52,19 +52,19 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Brush
-import androidx.compose.material.icons.outlined.GraphicEq
-import androidx.compose.material.icons.outlined.Headset
-import androidx.compose.material.icons.outlined.Inventory2
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Pending
-import androidx.compose.material.icons.outlined.PlayCircle
-import androidx.compose.material.icons.outlined.PlayCircleOutline
-import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headset
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Pending
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.PlayCircleOutline
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
@@ -85,6 +85,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -105,6 +108,7 @@ import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.data.util.SecurityUtils
 import com.example.media.ListenPlaybackManager
+import com.example.ui.components.rememberAuraUnifiedHeaderPalette
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.CairoFontFamily
@@ -159,8 +163,9 @@ fun SystemSettingsScreen(
     val activeStoreTheme by streakViewModel.activeStoreTheme.collectAsState()
     val isFullScreenMode by streakViewModel.isFullScreenMode.collectAsState()
     val glassConfig = LocalLiquidGlassConfig.current
+    val headerPalette = rememberAuraUnifiedHeaderPalette()
     val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
-    val emeraldAccent = aura.accentEmerald
+    val emeraldAccent = headerPalette.accentAmber
 
     var isMultiThemeEngineOpen by remember { mutableStateOf(false) }
     var isLiquidGlassLabOpen by remember { mutableStateOf(false) }
@@ -284,15 +289,15 @@ fun SystemSettingsScreen(
     }
 
     val screenBg = aura.background
-    val cardSurface = aura.surfaceCard
-    val cardBorder = aura.borderSubtle
-    val dividerColor = aura.borderMuted
-    val searchFieldBg = aura.surfaceSubtle
+    val cardSurface = headerPalette.surfaceCard
+    val cardBorder = headerPalette.cardBorder
+    val dividerColor = headerPalette.tabStripHairline
+    val searchFieldBg = headerPalette.tabStripBg
     val mutedText = aura.textSecondary
     val iconTint = aura.textPrimary
     val chevronTint = aura.textTertiary
     val badgeBg = aura.unselectedChipBg
-    val backButtonBg = aura.iconButtonBg
+    val backButtonBg = headerPalette.tabStripBg
 
     val q = searchQuery.trim().lowercase()
     fun matches(vararg terms: String): Boolean {
@@ -310,7 +315,7 @@ fun SystemSettingsScreen(
         listOf(
             SettingsListItemSpec(
                 id = "playback",
-                icon = Icons.Outlined.PlayCircle,
+                icon = Icons.Rounded.PlayCircle,
                 titleEn = "Playback",
                 titleAr = "التشغيل",
                 keywords = "playback pip timer resume mini bar disc capsule crossfade fade blend التشغيل العائم المؤقت المصغر شريط تلاشي دمج",
@@ -318,7 +323,7 @@ fun SystemSettingsScreen(
             ),
             SettingsListItemSpec(
                 id = "vault",
-                icon = Icons.Outlined.Lock,
+                icon = Icons.Rounded.Lock,
                 titleEn = "Secret Vault & Privacy",
                 titleAr = "الخزنة السرية والخصوصية",
                 keywords = "vault privacy pin lock content الخزنة القفل الخصوصية",
@@ -326,7 +331,7 @@ fun SystemSettingsScreen(
             ),
             SettingsListItemSpec(
                 id = "appearance",
-                icon = Icons.Outlined.Brush,
+                icon = Icons.Rounded.Brush,
                 titleEn = "Appearance",
                 titleAr = "المظهر",
                 keywords = "appearance theme dark light oled color mini bar liquid glass agsl optics refraction dispersion المظهر الثيم ليلي نهاري المصغر الزجاج السائل انكسار",
@@ -334,7 +339,7 @@ fun SystemSettingsScreen(
             ),
             SettingsListItemSpec(
                 id = "performance",
-                icon = Icons.Outlined.Speed,
+                icon = Icons.Rounded.Speed,
                 titleEn = "Display & Performance",
                 titleAr = "الشاشة والأداء",
                 keywords = "performance display fullscreen eye protection notifications battery power saver ultra الأداء ملء الشاشة توفير الطاقة البطارية بطارية",
@@ -342,7 +347,7 @@ fun SystemSettingsScreen(
             ),
             SettingsListItemSpec(
                 id = "local_music",
-                icon = Icons.Outlined.MusicNote,
+                icon = Icons.Rounded.MusicNote,
                 titleEn = "Local Music",
                 titleAr = "الموسيقى المحلية",
                 keywords = "local music scan library audio duration filter exclude folder whatsapp الموسيقى المحلية فحص فلتر مجلدات",
@@ -350,7 +355,7 @@ fun SystemSettingsScreen(
             ),
             SettingsListItemSpec(
                 id = "storage",
-                icon = Icons.Outlined.Storage,
+                icon = Icons.Rounded.Storage,
                 titleEn = "Storage",
                 titleAr = "التخزين",
                 keywords = "storage cache clear history التخزين الذاكرة المؤقتة تنظيف",
@@ -358,7 +363,7 @@ fun SystemSettingsScreen(
             ),
             SettingsListItemSpec(
                 id = "backup",
-                icon = Icons.Outlined.Inventory2,
+                icon = Icons.Rounded.Inventory2,
                 titleEn = "Backup and Restore",
                 titleAr = "النسخ الاحتياطي والاستعادة",
                 keywords = "backup restore json export import النسخ الاحتياطي استعادة",
@@ -366,7 +371,7 @@ fun SystemSettingsScreen(
             ),
             SettingsListItemSpec(
                 id = "misc",
-                icon = Icons.Outlined.Pending,
+                icon = Icons.Rounded.Pending,
                 titleEn = "Updates & System",
                 titleAr = "التحديثات والنظام",
                 keywords = "updates system version about التحديثات النظام الإصدار",
@@ -374,7 +379,7 @@ fun SystemSettingsScreen(
             ),
             SettingsListItemSpec(
                 id = "language",
-                icon = Icons.Outlined.Language,
+                icon = Icons.Rounded.Language,
                 titleEn = "Language",
                 titleAr = "اللغة",
                 keywords = "language arabic english اللغة العربية الإنجليزية",
@@ -401,6 +406,20 @@ fun SystemSettingsScreen(
         modifier = modifier
             .fillMaxSize()
             .background(screenBg)
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            headerPalette.warmGlowColor,
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.24f, size.height * 0.16f),
+                        radius = size.width * 0.85f
+                    ),
+                    radius = size.width * 0.85f,
+                    center = Offset(size.width * 0.24f, size.height * 0.16f)
+                )
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -409,7 +428,7 @@ fun SystemSettingsScreen(
             .testTag("system_settings_screen")
     ) {
         val powerSave = LocalAuraPowerSave.current
-        if (glassConfig.enabled && !powerSave.isUltraBatterySaverActive) {
+        if ((aura.hasGridBackdrop || glassConfig.enabled) && !powerSave.isUltraBatterySaverActive) {
             AuraAtmosphericLayer()
         }
         val settingsDir = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
@@ -471,11 +490,11 @@ fun SystemSettingsScreen(
                                     modifier = Modifier.padding(horizontal = 2.dp)
                                 )
 
-                                val searchShapeRadius = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(12f, 24f) else 16f
+                                val searchShapeRadius = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(10f, 22f) else 12f
                                 Surface(
                                     shape = RoundedCornerShape(searchShapeRadius.dp),
                                     color = if (glassConfig.enabled) Color.Transparent else searchFieldBg,
-                                    border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, cardBorder),
+                                    border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, dividerColor),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(50.dp)
@@ -557,9 +576,9 @@ fun SystemSettingsScreen(
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontFamily = bodyFont,
                                 color = mutedText,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 11.5.sp,
-                                letterSpacing = 0.8.sp
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.sp,
+                                letterSpacing = 0.75.sp
                             ),
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                         )
@@ -569,13 +588,14 @@ fun SystemSettingsScreen(
 
                             if (showEqRow) {
                                 SettingsNavigationRow(
-                                    icon = Icons.Outlined.GraphicEq,
+                                    icon = Icons.Rounded.GraphicEq,
                                     title = if (isArabic) "المعادل والمؤثرات" else "Equalizer & effects",
                                     subtitle = if (isArabic) "ضبط ترددات الصوت وتعزيز الجهير والمحيطي" else "Tune 5-band EQ, bass boost, and spatial audio",
                                     iconTint = iconTint,
                                     titleColor = aura.textPrimary,
                                     subtitleColor = mutedText,
                                     chevronTint = chevronTint,
+                                    bodyFont = bodyFont,
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         activeSheet = ActiveSettingsSheet.EQUALIZER
@@ -604,6 +624,7 @@ fun SystemSettingsScreen(
                                     Text(
                                         text = if (isArabic) "الاستئناف التلقائي للتشغيل" else "Auto-resume playback",
                                         style = MaterialTheme.typography.bodyLarge.copy(
+                                            fontFamily = bodyFont,
                                             color = aura.textPrimary,
                                             fontWeight = FontWeight.Medium,
                                             fontSize = 15.5.sp
@@ -627,13 +648,14 @@ fun SystemSettingsScreen(
                             if (showSpeedRow) {
                                 if (needsDivider) SettingsIndentedDivider(color = dividerColor)
                                 SettingsNavigationRow(
-                                    icon = Icons.Outlined.Speed,
+                                    icon = Icons.Rounded.Speed,
                                     title = if (isArabic) "السرعة الافتراضية" else "Default speed",
                                     trailingText = "${defaultPlaybackSpeed}x",
                                     iconTint = iconTint,
                                     titleColor = aura.textPrimary,
                                     subtitleColor = mutedText,
                                     chevronTint = chevronTint,
+                                    bodyFont = bodyFont,
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         activeSheet = ActiveSettingsSheet.SPEED
@@ -645,7 +667,7 @@ fun SystemSettingsScreen(
                             if (showDefaultPlayerRow) {
                                 if (needsDivider) SettingsIndentedDivider(color = dividerColor)
                                 SettingsNavigationRow(
-                                    icon = Icons.Outlined.PlayCircleOutline,
+                                    icon = Icons.Rounded.PlayCircleOutline,
                                     title = if (isArabic) "المشغل الافتراضي" else "Default media player",
                                     badgeText = if (isArabic) "النظام" else "SYSTEM",
                                     trailingText = if (isArabic) "تعيين" else "Configure",
@@ -654,6 +676,7 @@ fun SystemSettingsScreen(
                                     subtitleColor = mutedText,
                                     chevronTint = chevronTint,
                                     badgeBg = badgeBg,
+                                    bodyFont = bodyFont,
                                     modifier = Modifier.testTag("default_media_player_settings_button"),
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -723,7 +746,7 @@ fun SystemSettingsScreen(
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Outlined.Headset,
+                                            imageVector = Icons.Rounded.Headset,
                                             contentDescription = null,
                                             tint = iconTint,
                                             modifier = Modifier.size(22.dp)
@@ -733,6 +756,7 @@ fun SystemSettingsScreen(
                                             Text(
                                                 text = if (isArabic) "التشغيل في الخلفية" else "Background playback",
                                                 style = MaterialTheme.typography.bodyLarge.copy(
+                                                    fontFamily = bodyFont,
                                                     color = aura.textPrimary,
                                                     fontWeight = FontWeight.Medium,
                                                     fontSize = 15.5.sp
@@ -746,6 +770,7 @@ fun SystemSettingsScreen(
                                                     if (isArabic) "يتطلب تفعيل Aura Pulse Premium للاستمرار عند قفل الشاشة." else "Requires Aura Pulse Premium to keep audio playing when locked."
                                                 },
                                                 style = MaterialTheme.typography.bodySmall.copy(
+                                                    fontFamily = bodyFont,
                                                     color = mutedText,
                                                     fontSize = 12.sp,
                                                     lineHeight = 16.sp
@@ -794,6 +819,7 @@ fun SystemSettingsScreen(
                                 titleColor = aura.textPrimary,
                                 subtitleColor = mutedText,
                                 chevronTint = chevronTint,
+                                bodyFont = bodyFont,
                                 modifier = Modifier.testTag("settings_row_${spec.id}"),
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -813,13 +839,14 @@ fun SystemSettingsScreen(
                 item(key = "settings_theme_engine_card") {
                     SettingsGroupedCard(containerColor = cardSurface, borderColor = cardBorder) {
                         SettingsNavigationRow(
-                            icon = Icons.Outlined.Palette,
+                            icon = Icons.Rounded.Palette,
                             title = if (isArabic) "محرك الثيمات" else "Multi-Theme Engine",
                             trailingText = activeStoreTheme.displayName,
                             iconTint = iconTint,
                             titleColor = aura.textPrimary,
                             subtitleColor = mutedText,
                             chevronTint = chevronTint,
+                            bodyFont = bodyFont,
                             modifier = Modifier.testTag("multi_theme_engine_entry"),
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1202,7 +1229,7 @@ private fun SettingsGroupedCard(
     if (glassConfig.enabled) {
         LiquidGlassBackdropSurface(
             config = glassConfig,
-            cornerRadiusDp = glassConfig.cornerRadiusDp.coerceIn(14f, 30f),
+            cornerRadiusDp = glassConfig.cornerRadiusDp.coerceIn(10f, 24f),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -1211,7 +1238,7 @@ private fun SettingsGroupedCard(
         }
     } else {
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(12.dp),
             color = containerColor,
             border = BorderStroke(0.8.dp, borderColor),
             modifier = Modifier.fillMaxWidth()
@@ -1252,6 +1279,7 @@ private fun SettingsNavigationRow(
     subtitleColor: Color,
     chevronTint: Color,
     badgeBg: Color = Color(0xFF2C2C2E),
+    bodyFont: FontFamily = FontFamily.Default,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -1283,24 +1311,27 @@ private fun SettingsNavigationRow(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.bodyLarge.copy(
+                            fontFamily = bodyFont,
                             color = titleColor,
                             fontWeight = FontWeight.Medium,
-                            fontSize = 15.5.sp
+                            fontSize = 15.sp
                         ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (!badgeText.isNullOrBlank()) {
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = badgeBg
+                            shape = RoundedCornerShape(3.dp),
+                            color = badgeBg,
+                            border = BorderStroke(0.8.dp, subtitleColor.copy(alpha = 0.35f))
                         ) {
                             Text(
                                 text = badgeText,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    color = titleColor.copy(alpha = 0.85f),
-                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = bodyFont,
+                                    color = titleColor.copy(alpha = 0.88f),
+                                    fontWeight = FontWeight.SemiBold,
                                     fontSize = 9.5.sp,
                                     letterSpacing = 0.4.sp
                                 )
@@ -1313,6 +1344,7 @@ private fun SettingsNavigationRow(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = bodyFont,
                             color = subtitleColor,
                             fontSize = 12.sp,
                             lineHeight = 16.sp
@@ -1329,8 +1361,10 @@ private fun SettingsNavigationRow(
                 Text(
                     text = trailingText,
                     style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = bodyFont,
                         color = subtitleColor,
-                        fontSize = 14.sp
+                        fontSize = 13.5.sp,
+                        fontFeatureSettings = "tnum"
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1350,7 +1384,7 @@ private fun SettingsNavigationRow(
 @Composable
 internal fun SettingsPillSwitch(
     checked: Boolean,
-    activeTrackColor: Color = MaterialTheme.aura.accentEmerald,
+    activeTrackColor: Color = MaterialTheme.aura.accentCyan,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {

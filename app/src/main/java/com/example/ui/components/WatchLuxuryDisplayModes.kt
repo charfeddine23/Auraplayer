@@ -232,8 +232,8 @@ fun FolderCinemaCard(
                         .padding(12.dp)
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color(0xCC0B101B))
-                        .border(1.dp, aura.accentGold.copy(alpha = 0.65f), CircleShape),
+                        .background(Color(0xCC0E0C0B))
+                        .border(0.8.dp, aura.accentGold.copy(alpha = 0.65f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -311,7 +311,7 @@ fun VideoCinemaCard(
     onLongPress: () -> Unit = {}
 ) {
     val aura = MaterialTheme.aura
-    val shape = RoundedCornerShape(resolvedCornerDp(20f).dp)
+    val shape = RoundedCornerShape(resolvedCornerDp(14f).dp)
     val episodeInfo = remember(video.id, video.title, video.folderName, video.relativePath, video.uriString) {
         EpisodeParser.parseForVideo(video)
     }
@@ -320,7 +320,7 @@ fun VideoCinemaCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .then(LuxuryBorderModifier(20f, isSelected, isPinned))
+            .then(LuxuryBorderModifier(14f, isSelected, isPinned))
             .combinedClickable(onClick = onPlay, onLongClick = onLongPress)
             .testTag("video_cinema_card_${video.id}")
     ) {
@@ -344,7 +344,7 @@ fun VideoCinemaCard(
                                 listOf(
                                     Color(0x44000000),
                                     Color.Transparent,
-                                    Color(0xB8060912)
+                                    Color(0xB80E0C0B)
                                 )
                             )
                         )
@@ -384,7 +384,7 @@ fun VideoCinemaCard(
                         .align(Alignment.Center)
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(Color(0xA6070B14))
+                        .background(Color(0xA60E0C0B))
                         .border(1.1.dp, Color.White.copy(alpha = 0.48f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
@@ -398,9 +398,9 @@ fun VideoCinemaCard(
 
                 // Timecode slate
                 Surface(
-                    color = Color(0xCC060A12),
-                    shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.22f)),
+                    color = Color(0xCC0E0C0B),
+                    shape = RoundedCornerShape(4.dp),
+                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.22f)),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(10.dp)

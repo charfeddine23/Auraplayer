@@ -3135,7 +3135,7 @@ fun ExoVideoPlayer(
                                                         .fillMaxWidth()
                                                         .height(78.dp)
                                                         .clip(RoundedCornerShape(8.dp))
-                                                        .background(Color(0xFF060911)),
+                                                        .background(Color(0xFF0E0C0B)),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     if (bmp != null && !bmp.isRecycled) {
@@ -4543,7 +4543,7 @@ fun ExoVideoPlayer(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF060911))
+                            .background(Color(0xFF0E0C0B))
                             .padding(vertical = 12.dp, horizontal = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {

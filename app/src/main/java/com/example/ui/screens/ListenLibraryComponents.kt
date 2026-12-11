@@ -93,13 +93,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.QueueMusic
 import com.example.data.model.LocalAudioTrack
 import com.example.data.preferences.UserAudioPlaylist
 import com.example.data.util.LocalMediaScanner
+import com.example.ui.components.WatchEditorialMicroBadge
+import com.example.ui.components.WatchEditorialSectionHeader
+import com.example.ui.components.rememberAuraUnifiedHeaderPalette
+import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.LiquidGlassBackdropSurface
 import com.example.ui.theme.LiquidGlassConfig
 import com.example.ui.theme.LocalAuraPowerSave
 import com.example.ui.theme.LocalLiquidGlassConfig
+import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.aura
 import com.example.ui.theme.liquidGlassSurface
 import kotlinx.coroutines.Dispatchers
@@ -277,8 +286,10 @@ internal fun ListeningExperienceCarousel(
     onStatsCardClick: () -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val headerPalette = rememberAuraUnifiedHeaderPalette()
+    val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
     val glassConfig = LocalLiquidGlassConfig.current
-    val cardRadiusDp = if (glassConfig.enabled) glassConfig.cornerRadiusDp else 22f
+    val cardRadiusDp = if (glassConfig.enabled) glassConfig.cornerRadiusDp else 14f
     val cardShape = RoundedCornerShape(cardRadiusDp.dp)
     val numberFmt = NumberFormat.getIntegerInstance(Locale.US)
     val minutesFormatted = numberFmt.format(minutesListened.coerceAtLeast(0L))
@@ -293,8 +304,8 @@ internal fun ListeningExperienceCarousel(
         item {
             Surface(
                 shape = cardShape,
-                color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
-                border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, aura.borderSubtle),
+                color = if (glassConfig.enabled) Color.Transparent else headerPalette.surfaceCard,
+                border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, headerPalette.cardBorder),
                 modifier = Modifier
                     .width(296.dp)
                     .height(198.dp)
@@ -342,16 +353,17 @@ internal fun ListeningExperienceCarousel(
                             Text(
                                 text = if (isArabic) "نبض الاستماع" else "AUDIO PULSE",
                                 style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = bodyFont,
                                     color = aura.textSecondary,
-                                    fontWeight = FontWeight.Medium,
-                                    letterSpacing = 1.1.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = if (isArabic) 0.sp else 1.0.sp,
                                     fontSize = 11.sp
                                 ),
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             SoundwaveArcsEmblem(
-                                color = aura.accentCyan,
+                                color = headerPalette.accentAmber,
                                 modifier = Modifier.size(width = 34.dp, height = 26.dp)
                             )
                         }
@@ -360,6 +372,7 @@ internal fun ListeningExperienceCarousel(
                             Text(
                                 text = minutesFormatted,
                                 style = MaterialTheme.typography.headlineLarge.copy(
+                                    fontFamily = PlusJakartaSansFontFamily,
                                     color = aura.textPrimary,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 32.sp,
@@ -371,9 +384,10 @@ internal fun ListeningExperienceCarousel(
                             Text(
                                 text = if (isArabic) "دقيقة استماع" else "MINUTES LISTENED",
                                 style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = bodyFont,
                                     color = aura.textSecondary,
                                     fontWeight = FontWeight.Medium,
-                                    letterSpacing = 1.1.sp,
+                                    letterSpacing = if (isArabic) 0.sp else 1.0.sp,
                                     fontSize = 11.sp
                                 )
                             )
@@ -385,20 +399,16 @@ internal fun ListeningExperienceCarousel(
                             verticalAlignment = Alignment.Bottom
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
+                                WatchEditorialMicroBadge(
                                     text = if (isArabic) "استوديو الصوت" else "AUDIO STUDIO",
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        color = aura.textPrimary,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 0.8.sp,
-                                        fontSize = 12.5.sp
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    isArabic = isArabic,
+                                    accent = true
                                 )
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = if (isArabic) "$playsFormatted تشغيل" else "$playsFormatted plays",
                                     style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = bodyFont,
                                         color = aura.textSecondary,
                                         fontSize = 11.5.sp,
                                         fontFeatureSettings = "tnum"
@@ -410,17 +420,20 @@ internal fun ListeningExperienceCarousel(
                                 Text(
                                     text = if (isArabic) "المكتبة" else "LIBRARY",
                                     style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = bodyFont,
                                         color = aura.textTertiary,
-                                        letterSpacing = 0.8.sp,
+                                        letterSpacing = if (isArabic) 0.sp else 0.8.sp,
                                         fontSize = 9.sp
                                     )
                                 )
                                 Text(
                                     text = memberSince,
                                     style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = PlusJakartaSansFontFamily,
                                         color = aura.textPrimary,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 12.5.sp
+                                        fontSize = 12.5.sp,
+                                        fontFeatureSettings = "tnum"
                                     )
                                 )
                             }
@@ -434,8 +447,8 @@ internal fun ListeningExperienceCarousel(
         item {
             Surface(
                 shape = cardShape,
-                color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
-                border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, aura.borderSubtle),
+                color = if (glassConfig.enabled) Color.Transparent else headerPalette.surfaceCard,
+                border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, headerPalette.cardBorder),
                 modifier = Modifier
                     .width(280.dp)
                     .height(198.dp)
@@ -478,9 +491,10 @@ internal fun ListeningExperienceCarousel(
                         Text(
                             text = if (isArabic) "الأكثر استماعاً" else "TOP TRACK",
                             style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = bodyFont,
                                 color = aura.textSecondary,
-                                fontWeight = FontWeight.Medium,
-                                letterSpacing = 1.1.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = if (isArabic) 0.sp else 1.0.sp,
                                 fontSize = 11.sp
                             )
                         )
@@ -489,10 +503,11 @@ internal fun ListeningExperienceCarousel(
                             Text(
                                 text = topTrack.title,
                                 style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontFamily = bodyFont,
                                     color = aura.textPrimary,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 23.sp,
-                                    lineHeight = 27.sp
+                                    fontSize = 22.sp,
+                                    lineHeight = 26.sp
                                 ),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
@@ -501,31 +516,25 @@ internal fun ListeningExperienceCarousel(
                             Text(
                                 text = if (isArabic) "الأغنية الأكثر استماعاً" else "MOST PLAYED",
                                 style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = bodyFont,
                                     color = aura.textSecondary,
                                     fontWeight = FontWeight.Medium,
-                                    letterSpacing = 1.1.sp,
+                                    letterSpacing = if (isArabic) 0.sp else 1.0.sp,
                                     fontSize = 11.sp
                                 )
                             )
                         }
 
-                        Column {
-                            Text(
-                                text = if (isArabic) "استوديو الصوت" else "AUDIO STUDIO",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    color = aura.textPrimary,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 0.8.sp,
-                                    fontSize = 12.5.sp
-                                )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            WatchEditorialMicroBadge(
+                                text = if (isArabic) "$topTrackPlays تشغيل" else "$topTrackPlays PLAYS",
+                                isArabic = isArabic,
+                                accent = true
                             )
                             Text(
-                                text = if (isArabic) {
-                                    "${topTrack.artist} · $topTrackPlays تشغيل"
-                                } else {
-                                    "${topTrack.artist} · $topTrackPlays plays"
-                                },
+                                text = topTrack.artist,
                                 style = MaterialTheme.typography.bodySmall.copy(
+                                    fontFamily = bodyFont,
                                     color = aura.textSecondary,
                                     fontSize = 11.5.sp
                                 ),
@@ -542,8 +551,8 @@ internal fun ListeningExperienceCarousel(
         item {
             Surface(
                 shape = cardShape,
-                color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
-                border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, aura.borderSubtle),
+                color = if (glassConfig.enabled) Color.Transparent else headerPalette.surfaceCard,
+                border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, headerPalette.cardBorder),
                 modifier = Modifier
                     .width(248.dp)
                     .height(198.dp)
@@ -564,7 +573,7 @@ internal fun ListeningExperienceCarousel(
                                 colors = listOf(
                                     aura.accentCyanSoft,
                                     if (glassConfig.enabled) Color.Transparent else aura.surfaceElevated,
-                                    if (glassConfig.enabled) Color.Transparent else aura.surfaceCard
+                                    if (glassConfig.enabled) Color.Transparent else headerPalette.surfaceCard
                                 )
                             )
                         )
@@ -577,9 +586,10 @@ internal fun ListeningExperienceCarousel(
                         Text(
                             text = if (isArabic) "مكتبة الصوت" else "YOUR AUDIO VAULT",
                             style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = bodyFont,
                                 color = aura.textSecondary,
-                                fontWeight = FontWeight.Medium,
-                                letterSpacing = 1.1.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = if (isArabic) 0.sp else 1.0.sp,
                                 fontSize = 11.sp
                             )
                         )
@@ -588,6 +598,7 @@ internal fun ListeningExperienceCarousel(
                             Text(
                                 text = libraryTrackCount.toString(),
                                 style = MaterialTheme.typography.headlineLarge.copy(
+                                    fontFamily = PlusJakartaSansFontFamily,
                                     color = aura.textPrimary,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 32.sp,
@@ -597,8 +608,9 @@ internal fun ListeningExperienceCarousel(
                             Text(
                                 text = if (isArabic) "مقطوعات متوفرة" else "TRACKS IN LIBRARY",
                                 style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = bodyFont,
                                     color = aura.textSecondary,
-                                    letterSpacing = 1.1.sp,
+                                    letterSpacing = if (isArabic) 0.sp else 1.0.sp,
                                     fontSize = 11.sp
                                 )
                             )
@@ -607,6 +619,7 @@ internal fun ListeningExperienceCarousel(
                         Text(
                             text = if (isArabic) "معادل الصوت والمؤقت متاحان" else "Spatial Audio & EQ Studio",
                             style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = bodyFont,
                                 color = aura.textSecondary,
                                 fontSize = 11.5.sp
                             )
@@ -627,12 +640,14 @@ internal fun LibraryMenuSection(
     onLikedSongsClick: () -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val rowFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
     Column(modifier = Modifier.fillMaxWidth()) {
         LibraryMenuRow(
-            icon = Icons.Default.Folder,
+            icon = Icons.Rounded.Folder,
             iconTint = aura.accentCyan,
             title = if (isArabic) "الموسيقى المحلية" else "Local Music",
             count = localMusicCount,
+            isArabic = isArabic,
             onClick = onLocalMusicClick,
             testTag = "listen_menu_local_music"
         )
@@ -642,10 +657,11 @@ internal fun LibraryMenuSection(
             color = aura.borderMuted
         )
         LibraryMenuRow(
-            icon = Icons.Default.Favorite,
+            icon = Icons.Rounded.Favorite,
             iconTint = aura.accentFlame,
             title = if (isArabic) "الأغاني المعجب بها" else "Liked Songs",
             count = likedSongsCount,
+            isArabic = isArabic,
             onClick = onLikedSongsClick,
             testTag = "listen_menu_liked_songs"
         )
@@ -657,11 +673,13 @@ private fun LibraryMenuRow(
     icon: ImageVector,
     title: String,
     count: Int,
+    isArabic: Boolean,
     onClick: () -> Unit,
     testTag: String,
     iconTint: Color = MaterialTheme.aura.textPrimary
 ) {
     val aura = MaterialTheme.aura
+    val rowFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -675,7 +693,8 @@ private fun LibraryMenuRow(
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(iconTint.copy(alpha = if (aura.isDark) 0.18f else 0.14f)),
+                .background(iconTint.copy(alpha = if (aura.isDark) 0.14f else 0.10f))
+                .border(0.8.dp, iconTint.copy(alpha = 0.36f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -689,20 +708,17 @@ private fun LibraryMenuRow(
         Text(
             text = title,
             style = MaterialTheme.typography.bodyLarge.copy(
+                fontFamily = rowFont,
                 color = aura.textPrimary,
-                fontWeight = FontWeight.Medium,
-                fontSize = 16.sp
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.5.sp
             ),
             modifier = Modifier.weight(1f)
         )
         if (count > 0) {
-            Text(
+            WatchEditorialMicroBadge(
                 text = count.toString(),
-                style = MaterialTheme.typography.labelMedium.copy(
-                    color = aura.textTertiary,
-                    fontSize = 13.sp,
-                    fontFeatureSettings = "tnum"
-                ),
+                isArabic = isArabic,
                 modifier = Modifier.padding(end = 8.dp)
             )
         }
@@ -723,21 +739,20 @@ internal fun LibraryPlaylistsSection(
     onOpenUserPlaylist: (UserAudioPlaylist) -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val headerPalette = rememberAuraUnifiedHeaderPalette()
+    val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
     val glassConfig = LocalLiquidGlassConfig.current
-    val newPlaylistRadius = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(10f, 36f) else 20f
+    val newPlaylistRadius = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(10f, 36f) else 12f
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
     ) {
-        Text(
-            text = if (isArabic) "قوائم التشغيل" else "Playlists",
-            style = MaterialTheme.typography.titleLarge.copy(
-                color = aura.textPrimary,
-                fontWeight = FontWeight.Bold,
-                fontSize = 20.sp
-            ),
-            modifier = Modifier.padding(horizontal = 0.dp)
+        WatchEditorialSectionHeader(
+            title = if (isArabic) "قوائم التشغيل" else "Playlists",
+            isArabic = isArabic,
+            actionLabel = if (isArabic) "قائمة جديدة" else "New playlist",
+            onActionClick = onNewPlaylistClick
         )
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -750,11 +765,11 @@ internal fun LibraryPlaylistsSection(
             Column(modifier = Modifier.weight(1f)) {
                 Surface(
                     shape = RoundedCornerShape(newPlaylistRadius.dp),
-                    color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
+                    color = if (glassConfig.enabled) Color.Transparent else headerPalette.surfaceCard,
                     border = if (glassConfig.enabled) {
                         null
                     } else {
-                        BorderStroke(0.8.dp, aura.borderSubtle)
+                        BorderStroke(0.8.dp, headerPalette.cardBorder)
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -782,9 +797,9 @@ internal fun LibraryPlaylistsSection(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Add,
+                            imageVector = Icons.Rounded.Add,
                             contentDescription = if (isArabic) "إنشاء قائمة تشغيل" else "New playlist",
-                            tint = aura.accentCyan,
+                            tint = headerPalette.accentAmber,
                             modifier = Modifier.size(38.dp)
                         )
                     }
@@ -793,8 +808,9 @@ internal fun LibraryPlaylistsSection(
                 Text(
                     text = if (isArabic) "قائمة جديدة" else "New playlist",
                     style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = bodyFont,
                         color = aura.textPrimary,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         fontSize = 13.5.sp
                     ),
                     maxLines = 1,
@@ -804,6 +820,7 @@ internal fun LibraryPlaylistsSection(
                 Text(
                     text = if (isArabic) "إنشاء قائمة مخصصة" else "Create a custom mix",
                     style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = bodyFont,
                         color = aura.textTertiary,
                         fontSize = 11.5.sp
                     ),
@@ -823,14 +840,15 @@ internal fun LibraryPlaylistsSection(
 
         playlists.forEach { userPlaylist ->
             PlaylistSummaryRow(
-                icon = Icons.Default.QueueMusic,
-                iconTint = aura.accentCyan,
+                icon = Icons.Rounded.QueueMusic,
+                iconTint = headerPalette.accentAmber,
                 title = userPlaylist.name,
                 subtitle = if (isArabic) {
                     "${userPlaylist.trackIds.size} مقطع"
                 } else {
                     "${userPlaylist.trackIds.size} tracks"
                 },
+                isArabic = isArabic,
                 onClick = { onOpenUserPlaylist(userPlaylist) }
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -844,15 +862,18 @@ private fun PlaylistSummaryRow(
     iconTint: Color,
     title: String,
     subtitle: String,
+    isArabic: Boolean,
     onClick: () -> Unit
 ) {
     val aura = MaterialTheme.aura
+    val headerPalette = rememberAuraUnifiedHeaderPalette()
+    val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
     val glassConfig = LocalLiquidGlassConfig.current
-    val rowRadius = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(10f, 32f) else 16f
+    val rowRadius = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(10f, 32f) else 12f
     Surface(
         shape = RoundedCornerShape(rowRadius.dp),
-        color = if (glassConfig.enabled) Color.Transparent else aura.surfaceCard,
-        border = if (glassConfig.enabled) null else BorderStroke(0.7.dp, aura.borderSubtle),
+        color = if (glassConfig.enabled) Color.Transparent else headerPalette.surfaceCard,
+        border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, headerPalette.cardBorder),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(rowRadius.dp))
@@ -871,8 +892,9 @@ private fun PlaylistSummaryRow(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(aura.accentCyanSoft),
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(aura.accentCyanSoft)
+                    .border(0.8.dp, iconTint.copy(alpha = 0.30f), RoundedCornerShape(10.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -887,9 +909,10 @@ private fun PlaylistSummaryRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyLarge.copy(
+                        fontFamily = bodyFont,
                         color = aura.textPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.5.sp
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -897,8 +920,10 @@ private fun PlaylistSummaryRow(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = bodyFont,
                         color = aura.textSecondary,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        fontFeatureSettings = "tnum"
                     )
                 )
             }
@@ -1335,7 +1360,7 @@ internal fun FloatingMiniPlayerCapsuleBar(
 
     val swipeNudgeX = remember { Animatable(0f) }
     val glassConfig = LocalLiquidGlassConfig.current
-    val capsuleRadiusDp = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(14f, 31f) else 24f
+    val capsuleRadiusDp = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(10f, 22f) else 14f
     val capsuleShape = RoundedCornerShape(capsuleRadiusDp.dp)
     val cardColor = when {
         glassConfig.enabled -> Color.Transparent
@@ -1498,6 +1523,7 @@ internal fun FloatingMiniPlayerCapsuleBar(
 
                     Spacer(modifier = Modifier.width(12.dp))
 
+                    val miniFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.Center
@@ -1505,8 +1531,9 @@ internal fun FloatingMiniPlayerCapsuleBar(
                         Text(
                             text = track.title,
                             style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = miniFont,
                                 color = aura.textPrimary,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp
                             ),
                             maxLines = 1,
@@ -1515,6 +1542,7 @@ internal fun FloatingMiniPlayerCapsuleBar(
                         Text(
                             text = track.artist,
                             style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = miniFont,
                                 color = aura.textSecondary,
                                 fontSize = 11.5.sp
                             ),

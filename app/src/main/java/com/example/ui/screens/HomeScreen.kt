@@ -59,6 +59,7 @@ import com.example.data.model.MediaItem
 import com.example.media.ListenPlaybackManager
 import com.example.ui.components.HomeSnowfallLayer
 import com.example.ui.components.LocalFloatingBottomBarPadding
+import com.example.ui.components.WatchEditorialSectionHeader
 import com.example.ui.components.formatCleanTitle
 import com.example.ui.components.rememberAuraUnifiedHeaderPalette
 import com.example.ui.theme.AuraAtmosphericLayer
@@ -366,7 +367,7 @@ fun HomeScreen(
             }
             .testTag("home_screen_minimal")
     ) {
-        if (aura.isDark || glassConfig.enabled) {
+        if (aura.hasGridBackdrop || glassConfig.enabled) {
             AuraAtmosphericLayer()
         }
 
@@ -413,54 +414,67 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = if (isArabic) "نشاطي اليومي" else "Daily Pulse",
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontFamily = bodyFont,
-                            color = aura.textPrimary,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 24.sp
-                        )
+                    WatchEditorialSectionHeader(
+                        title = if (isArabic) "نشاطي اليومي" else "Daily Pulse",
+                        isArabic = isArabic,
+                        actionLabel = if (isArabic) "تفاصيل الهدف" else "Goal details",
+                        onActionClick = { showDailyGoalSheet = true },
+                        modifier = Modifier.padding(horizontal = 20.dp)
                     )
 
                     LazyRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(headerPalette.tabStripBg)
+                            .padding(vertical = 5.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         items(HomeFilterTab.entries, key = { it.name }) { tab ->
                             val isSelected = selectedTab == tab
                             Box(
                                 modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        if (isSelected) activeTabColor.copy(alpha = if (aura.isDark) 0.16f else 0.12f)
-                                        else Color.Transparent
-                                    )
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (isSelected) activeTabColor.copy(alpha = 0.45f) else Color.Transparent,
-                                        shape = RoundedCornerShape(14.dp)
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .then(
+                                        if (isSelected) {
+                                            Modifier
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        colors = listOf(
+                                                            headerPalette.activePillTop,
+                                                            headerPalette.activePillBottom
+                                                        )
+                                                    )
+                                                )
+                                                .border(
+                                                    0.9.dp,
+                                                    headerPalette.activePillBorder,
+                                                    RoundedCornerShape(50)
+                                                )
+                                        } else {
+                                            Modifier
+                                        }
                                     )
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         selectedTab = tab
                                     }
-                                    .padding(horizontal = 14.dp),
+                                    .padding(horizontal = 14.dp, vertical = 7.dp),
                                 contentAlignment = Alignment.Center
                             ) {
+                                val labelText = if (isArabic) tab.labelAr else tab.labelEn
                                 Text(
-                                    text = if (isArabic) tab.labelAr else tab.labelEn,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                    text = if (isSelected && !isArabic) labelText.uppercase() else labelText,
+                                    style = MaterialTheme.typography.labelMedium.copy(
                                         fontFamily = bodyFont,
-                                        color = if (isSelected) activeTabColor else aura.textTertiary.copy(alpha = 0.78f),
+                                        color = if (isSelected) headerPalette.activeTabText else headerPalette.inactiveTabText,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        fontSize = 13.5.sp
+                                        fontSize = if (isSelected) 11.5.sp else 12.sp,
+                                        letterSpacing = if (isSelected && !isArabic) 0.45.sp else 0.sp
                                     ),
                                     maxLines = 1
                                 )
@@ -470,33 +484,34 @@ fun HomeScreen(
                         item(key = "page_mimic") {
                             Box(
                                 modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .border(0.8.dp, headerPalette.cardBorder, RoundedCornerShape(50))
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onOpenMimicSanctuary()
                                     }
-                                    .padding(horizontal = 14.dp)
+                                    .padding(horizontal = 13.dp, vertical = 7.dp)
                                     .testTag("home_daily_pulse_mimic_tab"),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.AutoAwesome,
                                         contentDescription = null,
-                                        tint = aura.accentCyan,
-                                        modifier = Modifier.size(15.dp)
+                                        tint = headerPalette.accentAmber,
+                                        modifier = Modifier.size(14.dp)
                                     )
                                     Text(
                                         text = "Mimic",
-                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                        style = MaterialTheme.typography.labelMedium.copy(
                                             fontFamily = PlusJakartaSansFontFamily,
-                                            color = aura.textPrimary,
+                                            color = headerPalette.textPrimary,
                                             fontWeight = FontWeight.SemiBold,
-                                            fontSize = 13.5.sp
+                                            fontSize = 12.sp
                                         ),
                                         maxLines = 1
                                     )
@@ -507,33 +522,34 @@ fun HomeScreen(
                         item(key = "page_roadmap") {
                             Box(
                                 modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .border(0.8.dp, headerPalette.cardBorder, RoundedCornerShape(50))
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onOpenRoadmap()
                                     }
-                                    .padding(horizontal = 14.dp)
+                                    .padding(horizontal = 13.dp, vertical = 7.dp)
                                     .testTag("home_daily_pulse_achievements_tab"),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.WorkspacePremium,
                                         contentDescription = null,
-                                        tint = aura.accentGold,
-                                        modifier = Modifier.size(15.dp)
+                                        tint = headerPalette.brandGoldLight,
+                                        modifier = Modifier.size(14.dp)
                                     )
                                     Text(
                                         text = "Roadmap",
-                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                        style = MaterialTheme.typography.labelMedium.copy(
                                             fontFamily = PlusJakartaSansFontFamily,
-                                            color = aura.textPrimary,
+                                            color = headerPalette.textPrimary,
                                             fontWeight = FontWeight.SemiBold,
-                                            fontSize = 13.5.sp
+                                            fontSize = 12.sp
                                         ),
                                         maxLines = 1
                                     )
@@ -550,7 +566,7 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .padding(vertical = 4.dp),
                     contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(allCarouselCards, key = { it.id }) { card ->
                         HomeFeaturedTaskCard(
@@ -563,17 +579,14 @@ fun HomeScreen(
             }
 
             item(key = "resume_section_header") {
-                Text(
-                    text = if (isArabic) "واصل من حيث توقفت" else "Continue Playback",
+                WatchEditorialSectionHeader(
+                    title = if (isArabic) "واصل من حيث توقفت" else "Continue Playback",
+                    isArabic = isArabic,
+                    actionLabel = if (isArabic) "عرض الكل" else "See all",
+                    onActionClick = onNavigateToWatch,
                     modifier = Modifier
                         .padding(horizontal = 20.dp)
-                        .padding(top = 4.dp),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFamily = bodyFont,
-                        color = aura.textPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
-                    )
+                        .padding(top = 6.dp)
                 )
             }
 

@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -97,14 +98,17 @@ import coil.compose.AsyncImage
 import com.example.data.model.LocalAudioTrack
 import com.example.data.util.LocalMediaScanner
 import com.example.ui.components.LocalFloatingBottomBarPadding
+import com.example.ui.components.WatchEditorialEmptyCard
 import com.example.ui.components.rememberAuraUnifiedHeaderPalette
 import com.example.ui.theme.AuraAtmosphericLayer
+import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LiquidGlassBackdropHolder
 import com.example.ui.theme.LocalAuraPowerSave
 import com.example.ui.theme.LocalLiquidGlassBackdrop
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.LocalMinGlassOpacity
+import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.aura
 import com.example.ui.theme.glassContainer
 import com.example.ui.theme.stableStatusBarsPadding
@@ -289,12 +293,12 @@ internal fun ListenHistoryScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     GlassSurface(
-                        defaultRadiusDp = 22f,
+                        defaultRadiusDp = 12f,
                         useAgslBackdrop = true,
                         fallbackColor = heroCardBg,
                         fallbackBorder = BorderStroke(
-                            0.7.dp,
-                            if (aura.isDark) Color(0x18FFFFFF) else Color(0x14000000)
+                            0.8.dp,
+                            headerPalette.cardBorder
                         ),
                         modifier = Modifier
                             .fillMaxWidth(0.68f)
@@ -366,6 +370,7 @@ internal fun ListenHistoryScreen(
 
             // 2. Centered Title, Subtitle & Track/Duration Stats
             item(key = "history_title_summary") {
+                val summaryFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -375,9 +380,10 @@ internal fun ListenHistoryScreen(
                     Text(
                         text = activeFilterLabel ?: if (isArabic) "سجل الاستماع" else "Listening history",
                         style = MaterialTheme.typography.titleLarge.copy(
+                            fontFamily = summaryFont,
                             color = aura.textPrimary,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 23.sp
+                            fontSize = 22.sp
                         ),
                         textAlign = TextAlign.Center,
                         maxLines = 1,
@@ -391,8 +397,9 @@ internal fun ListenHistoryScreen(
                             "Recently played songs and audio from your library"
                         },
                         style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = summaryFont,
                             color = aura.textSecondary,
-                            fontSize = 14.5.sp
+                            fontSize = 14.sp
                         ),
                         textAlign = TextAlign.Center,
                         maxLines = 2,
@@ -406,8 +413,10 @@ internal fun ListenHistoryScreen(
                             "${baseTracks.size} Tracks · $durationFormatted"
                         },
                         style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = summaryFont,
                             color = aura.textTertiary,
-                            fontSize = 12.5.sp
+                            fontSize = 12.sp,
+                            fontFeatureSettings = "tnum"
                         ),
                         textAlign = TextAlign.Center
                     )
@@ -507,41 +516,48 @@ internal fun ListenHistoryScreen(
                 Spacer(modifier = Modifier.height(14.dp))
             }
 
-            // 4. Segmented 3-Tab Capsule (Songs | Artists | Albums)
+            // 4. Watch-matched Bronzed Capsule Tab Strip (Songs | Artists | Albums)
             item(key = "history_segmented_tabs") {
-                Box(
+                val tabFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .glassContainer(
-                            isCircle = true,
-                            fallbackBg = capsuleTrackBg,
-                            fallbackBorder = BorderStroke(0.7.dp, aura.borderSubtle),
-                            useBackdropCapture = true
-                        )
+                        .background(headerPalette.tabStripBg)
                 ) {
+                    HorizontalDivider(thickness = 0.7.dp, color = headerPalette.tabStripHairline)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(4.dp),
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         HistoryTab.entries.forEach { tab ->
                             val isSelected = selectedTab == tab && activeFilterTracks == null
+                            val tabText = if (isArabic) tab.labelAr else tab.labelEn
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(38.dp)
+                                    .clip(RoundedCornerShape(50))
                                     .then(
                                         if (isSelected) {
-                                            Modifier.glassContainer(
-                                                isCircle = true,
-                                                fallbackBg = activeTabBg,
-                                                tintColor = aura.accentCyan.copy(alpha = 0.20f),
-                                                accentColor = aura.accentCyan
-                                            )
+                                            Modifier
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        colors = listOf(
+                                                            headerPalette.activePillTop,
+                                                            headerPalette.activePillBottom
+                                                        )
+                                                    )
+                                                )
+                                                .border(
+                                                    0.9.dp,
+                                                    headerPalette.activePillBorder,
+                                                    RoundedCornerShape(50)
+                                                )
                                         } else {
-                                            Modifier.clip(CircleShape)
+                                            Modifier
                                         }
                                     )
                                     .clickable {
@@ -550,23 +566,24 @@ internal fun ListenHistoryScreen(
                                         activeFilterTracks = null
                                         activeFilterLabel = null
                                     }
-                                    .testTag("history_tab_${tab.name.lowercase()}")
+                                    .testTag("history_tab_${tab.name.lowercase()}"),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = if (isArabic) tab.labelAr else tab.labelEn,
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            color = if (isSelected) aura.textPrimary else aura.textSecondary,
-                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                            fontSize = 13.5.sp
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                Text(
+                                    text = if (isSelected && !isArabic) tabText.uppercase() else tabText,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontFamily = tabFont,
+                                        color = if (isSelected) headerPalette.activeTabText else headerPalette.inactiveTabText,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = if (isSelected) 12.sp else 12.5.sp
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
+                    HorizontalDivider(thickness = 0.7.dp, color = headerPalette.tabStripHairline)
                 }
                 Spacer(modifier = Modifier.height(14.dp))
             }
@@ -623,31 +640,21 @@ internal fun ListenHistoryScreen(
             when {
                 filteredSortedTracks.isEmpty() -> {
                     item(key = "history_empty_state") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 32.dp, vertical = 38.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.History,
-                                contentDescription = null,
-                                tint = aura.textTertiary,
-                                modifier = Modifier.size(44.dp)
-                            )
-                            Text(
-                                text = if (searchQuery.isNotBlank()) {
-                                    if (isArabic) "لا توجد نتائج مطابقة" else "No matching tracks in history"
-                                } else {
-                                    if (isArabic) "سجل الاستماع فارغ حالياً" else "Your listening history is empty"
-                                },
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    color = aura.textSecondary,
-                                    textAlign = TextAlign.Center
-                                )
-                            )
-                        }
+                        WatchEditorialEmptyCard(
+                            icon = Icons.Default.History,
+                            title = if (searchQuery.isNotBlank()) {
+                                if (isArabic) "لا توجد نتائج مطابقة" else "No matching tracks"
+                            } else {
+                                if (isArabic) "سجل الاستماع فارغ حالياً" else "History is empty"
+                            },
+                            subtitle = if (isArabic) {
+                                "المقاطع التي تشغّلها ستظهر هنا تلقائياً"
+                            } else {
+                                "Tracks you listen to will automatically appear here."
+                            },
+                            isArabic = isArabic,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
+                        )
                     }
                 }
 

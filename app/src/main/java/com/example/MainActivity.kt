@@ -1045,9 +1045,7 @@ fun VideoPulseApp(
                     modifier = Modifier
                         .fillMaxSize()
                         .onGloballyPositioned { coords ->
-                            if (captureRootBackdrop) {
-                                rootBackdropOrigin = coords.positionInRoot()
-                            }
+                            rootBackdropOrigin = coords.positionInRoot()
                         }
                         .then(
                             if (captureRootBackdrop) {

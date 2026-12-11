@@ -235,9 +235,7 @@ internal fun ListenHistoryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .onGloballyPositioned { coords ->
-                    if (captureHistoryGlassBackdrop) {
-                        historyBackdropOrigin = coords.positionInRoot()
-                    }
+                    historyBackdropOrigin = coords.positionInRoot()
                 }
                 .then(
                     if (captureHistoryGlassBackdrop) {

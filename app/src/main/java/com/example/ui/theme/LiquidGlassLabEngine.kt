@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -72,6 +73,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlin.math.roundToInt
 
 /**
  * Real-time optical parameters connected directly to the AGSL RuntimeShader uniforms
@@ -271,7 +273,8 @@ fun rememberLiquidGlassRenderEffect(
     sizePx: Size,
     cornerRadiusPx: Float,
     tintColor: Color,
-    accentColor: Color
+    accentColor: Color,
+    enableBackdropBlur: Boolean = true
 ): androidx.compose.ui.graphics.RenderEffect? {
     val density = LocalDensity.current
     val blurPx = with(density) { config.blurIntensityDp.dp.toPx() }.coerceIn(0f, 80f)
@@ -279,8 +282,8 @@ fun rememberLiquidGlassRenderEffect(
         .coerceIn(0f, 96f)
 
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        return remember(blurPx) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx >= 1f) {
+        return remember(blurPx, enableBackdropBlur) {
+            if (enableBackdropBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurPx >= 1f) {
                 AndroidRenderEffect.createBlurEffect(
                     blurPx,
                     blurPx,
@@ -292,46 +295,59 @@ fun rememberLiquidGlassRenderEffect(
         }
     }
 
-    val runtimeShader = remember { RuntimeShader(LIQUID_GLASS_AGSL_SHADER) }
     if (sizePx.width < 2f || sizePx.height < 2f) return null
 
-    runtimeShader.setFloatUniform("uSize", sizePx.width, sizePx.height)
-    runtimeShader.setFloatUniform("uCornerRadius", cornerRadiusPx.coerceAtLeast(1f))
-    runtimeShader.setFloatUniform("uEdgeFalloff", config.edgeFalloff)
-    runtimeShader.setFloatUniform("uLensZoom", config.lensZoom)
-    runtimeShader.setFloatUniform("uRefraction", refractionScaledPx)
-    runtimeShader.setFloatUniform("uRefractionCurve", config.refractionCurve)
-    runtimeShader.setFloatUniform("uDispersion", config.dispersion)
-    runtimeShader.setFloatUniform("uSpecularRim", config.specularRim)
-    runtimeShader.setFloatUniform("uTintScrim", config.tintScrim)
-    runtimeShader.setFloatUniform("uAccentGlow", config.accentGlow)
-    runtimeShader.setFloatUniform(
-        "uTintColor",
-        tintColor.red,
-        tintColor.green,
-        tintColor.blue,
-        tintColor.alpha
-    )
-    runtimeShader.setFloatUniform(
-        "uAccentColor",
-        accentColor.red,
-        accentColor.green,
-        accentColor.blue,
-        accentColor.alpha
-    )
+    return remember(
+        sizePx.width,
+        sizePx.height,
+        cornerRadiusPx,
+        config,
+        tintColor,
+        accentColor,
+        blurPx,
+        refractionScaledPx,
+        enableBackdropBlur
+    ) {
+        val runtimeShader = RuntimeShader(LIQUID_GLASS_AGSL_SHADER).apply {
+            setFloatUniform("uSize", sizePx.width, sizePx.height)
+            setFloatUniform("uCornerRadius", cornerRadiusPx.coerceAtLeast(1f))
+            setFloatUniform("uEdgeFalloff", config.edgeFalloff)
+            setFloatUniform("uLensZoom", config.lensZoom)
+            setFloatUniform("uRefraction", refractionScaledPx)
+            setFloatUniform("uRefractionCurve", config.refractionCurve)
+            setFloatUniform("uDispersion", config.dispersion)
+            setFloatUniform("uSpecularRim", config.specularRim)
+            setFloatUniform("uTintScrim", config.tintScrim)
+            setFloatUniform("uAccentGlow", config.accentGlow)
+            setFloatUniform(
+                "uTintColor",
+                tintColor.red,
+                tintColor.green,
+                tintColor.blue,
+                tintColor.alpha
+            )
+            setFloatUniform(
+                "uAccentColor",
+                accentColor.red,
+                accentColor.green,
+                accentColor.blue,
+                accentColor.alpha
+            )
+        }
 
-    val shaderEffect = AndroidRenderEffect.createRuntimeShaderEffect(runtimeShader, "content")
-    val chained = if (blurPx >= 1f) {
-        val blurEffect = AndroidRenderEffect.createBlurEffect(
-            blurPx,
-            blurPx,
-            Shader.TileMode.CLAMP
-        )
-        AndroidRenderEffect.createChainEffect(shaderEffect, blurEffect)
-    } else {
-        shaderEffect
+        val shaderEffect = AndroidRenderEffect.createRuntimeShaderEffect(runtimeShader, "content")
+        val chained = if (enableBackdropBlur && blurPx >= 1f) {
+            val blurEffect = AndroidRenderEffect.createBlurEffect(
+                blurPx,
+                blurPx,
+                Shader.TileMode.CLAMP
+            )
+            AndroidRenderEffect.createChainEffect(shaderEffect, blurEffect)
+        } else {
+            shaderEffect
+        }
+        chained.asComposeRenderEffect()
     }
-    return chained.asComposeRenderEffect()
 }
 
 /**
@@ -483,12 +499,15 @@ fun LiquidGlassBackdropSurface(
     } else {
         config
     }
+    val hasBackdropLayer = backdropHolder?.layer != null
+    val backdropSliceLayer = rememberGraphicsLayer()
     val shaderEffect = rememberLiquidGlassRenderEffect(
         config = shaderConfig,
         sizePx = sizeF,
         cornerRadiusPx = radiusPx,
         tintColor = resolvedTint,
-        accentColor = resolvedAccent
+        accentColor = resolvedAccent,
+        enableBackdropBlur = hasBackdropLayer
     )
 
     val rimTopAlpha = (0.18f + config.specularRim * 0.58f).coerceIn(0f, 0.88f)
@@ -501,6 +520,25 @@ fun LiquidGlassBackdropSurface(
             .clip(shape)
             .onSizeChanged { boxSize = it }
             .onGloballyPositioned { posInRoot = it.positionInRoot() }
+            .drawBehind {
+                val layer = backdropHolder?.layer
+                if (layer != null && size.width > 2f && size.height > 2f) {
+                    val wPx = size.width.roundToInt().coerceAtLeast(1)
+                    val hPx = size.height.roundToInt().coerceAtLeast(1)
+                    val dx = posInRoot.x - backdropHolder.originInRoot.x
+                    val dy = posInRoot.y - backdropHolder.originInRoot.y
+                    backdropSliceLayer.clip = true
+                    backdropSliceLayer.record(size = IntSize(wPx, hPx)) {
+                        drawRect(color = aura.background)
+                        translate(left = -dx, top = -dy) {
+                            drawLayer(layer)
+                        }
+                        if (effectiveMinOpacity > 0f) {
+                            drawRect(color = resolvedTint.copy(alpha = effectiveMinOpacity))
+                        }
+                    }
+                }
+            }
     ) {
         // Layer 1: Hardware-accelerated AGSL Optical Refraction & Blur Backdrop
         Box(
@@ -513,7 +551,8 @@ fun LiquidGlassBackdropSurface(
                     }
                 }
                 .then(
-                    if (Build.VERSION.SDK_INT in Build.VERSION_CODES.S until Build.VERSION_CODES.TIRAMISU &&
+                    if (hasBackdropLayer &&
+                        Build.VERSION.SDK_INT in Build.VERSION_CODES.S until Build.VERSION_CODES.TIRAMISU &&
                         config.blurIntensityDp > 0.5f
                     ) {
                         Modifier.blur(config.blurIntensityDp.dp)
@@ -524,15 +563,7 @@ fun LiquidGlassBackdropSurface(
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 if (backdropHolder?.layer != null && size.width > 2f && size.height > 2f) {
-                    drawRect(color = aura.background)
-                    val dx = posInRoot.x - backdropHolder.originInRoot.x
-                    val dy = posInRoot.y - backdropHolder.originInRoot.y
-                    translate(left = -dx, top = -dy) {
-                        drawLayer(backdropHolder.layer)
-                    }
-                    if (effectiveMinOpacity > 0f) {
-                        drawRect(color = resolvedTint.copy(alpha = effectiveMinOpacity))
-                    }
+                    drawLayer(backdropSliceLayer)
                 } else {
                     val baseAlpha = maxOf(
                         (0.14f + config.tintScrim * 0.62f).coerceIn(0.10f, 0.72f),

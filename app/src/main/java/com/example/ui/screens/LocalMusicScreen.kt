@@ -242,9 +242,7 @@ internal fun LocalMusicScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .onGloballyPositioned { coords ->
-                    if (captureLocalGlassBackdrop) {
-                        localBackdropOrigin = coords.positionInRoot()
-                    }
+                    localBackdropOrigin = coords.positionInRoot()
                 }
                 .then(
                     if (captureLocalGlassBackdrop) {

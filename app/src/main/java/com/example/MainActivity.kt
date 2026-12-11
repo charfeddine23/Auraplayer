@@ -1674,7 +1674,7 @@ fun VideoPulseApp(
                     BorderStroke(
                         width = 1.dp,
                         color = when {
-                            bannerReady -> Color(0xFF22C55E).copy(alpha = 0.7f)
+                            bannerReady -> aura.accentEmerald.copy(alpha = 0.75f)
                             !bannerError.isNullOrBlank() -> aura.accentDanger.copy(alpha = 0.7f)
                             else -> aura.accentCyan.copy(alpha = 0.65f)
                         }
@@ -1700,7 +1700,7 @@ fun VideoPulseApp(
                             },
                             contentDescription = null,
                             tint = when {
-                                bannerReady -> Color(0xFF22C55E)
+                                bannerReady -> aura.accentEmerald
                                 !bannerError.isNullOrBlank() -> aura.accentDanger
                                 else -> aura.accentCyan
                             },
@@ -1738,9 +1738,9 @@ fun VideoPulseApp(
                                 modifier = Modifier
                                     .glassContainer(
                                         isCircle = true,
-                                        fallbackBg = Color(0xFF22C55E),
-                                        tintColor = Color(0xCC22C55E),
-                                        accentColor = Color(0xFF22C55E),
+                                        fallbackBg = aura.primaryCtaBg,
+                                        tintColor = aura.primaryCtaBg.copy(alpha = 0.85f),
+                                        accentColor = aura.accentEmerald,
                                         useBackdropCapture = false
                                     )
                                     .clip(CircleShape)
@@ -1760,7 +1760,7 @@ fun VideoPulseApp(
                             ) {
                                 Text(
                                     text = if (isArabic) "تثبيت الآن" else "Install",
-                                    color = Color.White,
+                                    color = aura.primaryCtaContent,
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -1813,7 +1813,7 @@ fun VideoPulseApp(
                     } else if (bannerInstalling) {
                         Spacer(modifier = Modifier.height(8.dp))
                         LinearProgressIndicator(
-                            color = Color(0xFF22C55E),
+                            color = aura.accentEmerald,
                             trackColor = aura.surfaceSubtle,
                             strokeCap = StrokeCap.Round,
                             modifier = Modifier

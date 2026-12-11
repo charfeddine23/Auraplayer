@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -81,8 +82,6 @@ import com.example.data.util.LocalMediaScanner
 import com.example.media.ListenPlaybackManager
 import com.example.media.LyricsSearchRepository
 import com.example.ui.components.AuraBrandEmblemKind
-import com.example.ui.components.AuraUnifiedHairlineTabStrip
-import com.example.ui.components.AuraUnifiedTabItem
 import com.example.ui.components.AuraUnifiedTopBanner
 import com.example.ui.components.LocalFloatingBottomBarPadding
 import com.example.ui.components.rememberAuraUnifiedHeaderPalette
@@ -427,48 +426,7 @@ fun ListenScreen(
                 }
             }
 
-            val listenTabs = remember(isArabic, localTracks.size, favoriteTracks.size) {
-                listOf(
-                    AuraUnifiedTabItem(
-                        id = "library",
-                        label = if (isArabic) "المكتبة" else "Library",
-                        activeLabel = if (isArabic) "المكتبة" else "LIBRARY",
-                        isSelected = true,
-                        testTag = "listen_tab_library",
-                        onClick = {}
-                    ),
-                    AuraUnifiedTabItem(
-                        id = "local",
-                        label = if (isArabic) "محلي (${localTracks.size})" else "Local (${localTracks.size})",
-                        testTag = "listen_tab_local",
-                        onClick = { showLocalMusicScreen = true }
-                    ),
-                    AuraUnifiedTabItem(
-                        id = "liked",
-                        label = if (isArabic) "المفضلة (${favoriteTracks.size})" else "Liked (${favoriteTracks.size})",
-                        testTag = "listen_tab_liked",
-                        onClick = { activeCollectionSheet = LibraryCollectionSheetType.FAVORITES }
-                    ),
-                    AuraUnifiedTabItem(
-                        id = "history",
-                        label = if (isArabic) "السجل" else "History",
-                        testTag = "listen_tab_history",
-                        onClick = { showHistoryScreen = true }
-                    ),
-                    AuraUnifiedTabItem(
-                        id = "studio",
-                        label = if (isArabic) "الاستوديو" else "Studio",
-                        testTag = "listen_tab_studio",
-                        onClick = { showProfileStudioSheet = true }
-                    )
-                )
-            }
-
-            AuraUnifiedHairlineTabStrip(
-                palette = headerPalette,
-                tabs = listenTabs,
-                isArabic = isArabic
-            )
+            HorizontalDivider(thickness = 0.7.dp, color = headerPalette.tabStripHairline)
 
             Box(
                 modifier = Modifier

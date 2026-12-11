@@ -72,8 +72,6 @@ import com.example.data.model.MediaItem
 import com.example.data.preferences.StreakPreferencesRepository
 import com.example.data.util.LocalMediaScanner
 import com.example.ui.components.AuraBrandEmblemKind
-import com.example.ui.components.AuraUnifiedHairlineTabStrip
-import com.example.ui.components.AuraUnifiedTabItem
 import com.example.ui.components.AuraUnifiedTopBanner
 import com.example.ui.components.LocalFloatingBottomBarPadding
 import com.example.ui.components.MySpaceHistorySheet
@@ -337,48 +335,7 @@ fun MySpaceScreen(
                 }
             }
 
-            val spaceTabs = remember(isArabic) {
-                listOf(
-                    AuraUnifiedTabItem(
-                        id = "profile",
-                        label = if (isArabic) "ملفي" else "Profile",
-                        activeLabel = if (isArabic) "ملفي" else "PROFILE",
-                        isSelected = true,
-                        testTag = "myspace_tab_profile",
-                        onClick = {}
-                    ),
-                    AuraUnifiedTabItem(
-                        id = "vault",
-                        label = if (isArabic) "الخزنة" else "Vault",
-                        testTag = "myspace_tab_vault",
-                        onClick = onOpenVault
-                    ),
-                    AuraUnifiedTabItem(
-                        id = "stats",
-                        label = if (isArabic) "الإحصائيات" else "Stats",
-                        testTag = "myspace_tab_stats",
-                        onClick = onOpenStatistics
-                    ),
-                    AuraUnifiedTabItem(
-                        id = "shields",
-                        label = if (isArabic) "الدروع" else "Shields",
-                        testTag = "myspace_tab_shields",
-                        onClick = onOpenShieldFarming
-                    ),
-                    AuraUnifiedTabItem(
-                        id = "offline",
-                        label = if (isArabic) "محفوظ" else "Offline",
-                        testTag = "myspace_tab_offline",
-                        onClick = { showOfflineSheet = true }
-                    )
-                )
-            }
-
-            AuraUnifiedHairlineTabStrip(
-                palette = headerPalette,
-                tabs = spaceTabs,
-                isArabic = isArabic
-            )
+            HorizontalDivider(thickness = 0.7.dp, color = headerPalette.tabStripHairline)
 
             Box(
                 modifier = Modifier

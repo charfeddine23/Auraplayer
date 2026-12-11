@@ -170,7 +170,7 @@ internal fun HomeTopBar(
     val aura = MaterialTheme.aura
     val glassConfig = LocalLiquidGlassConfig.current
     val haptic = LocalHapticFeedback.current
-    val emeraldAccent = if (aura.isDark) Color(0xFF22C55E) else Color(0xFF17A34A)
+    val amberAccent = aura.accentCyan
 
     Row(
         modifier = Modifier
@@ -185,8 +185,8 @@ internal fun HomeTopBar(
                 onFlameShieldClick()
             },
             shape = CircleShape,
-            color = if (glassConfig.enabled) Color.Transparent else emeraldAccent.copy(alpha = if (aura.isDark) 0.16f else 0.12f),
-            border = BorderStroke(1.dp, emeraldAccent.copy(alpha = 0.35f)),
+            color = if (glassConfig.enabled) Color.Transparent else aura.surfaceSubtle,
+            border = BorderStroke(1.dp, aura.borderSubtle),
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 42.dp)
                 .testTag("home_flame_shield_pill")
@@ -199,7 +199,7 @@ internal fun HomeTopBar(
                 Icon(
                     imageVector = Icons.Rounded.LocalFireDepartment,
                     contentDescription = if (isArabic) "السلسلة ودروع اللهب" else "Streak and Flame Shields",
-                    tint = emeraldAccent,
+                    tint = amberAccent,
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
@@ -258,7 +258,7 @@ internal fun HomeGreetingHeader(
 ) {
     val aura = MaterialTheme.aura
     val haptic = LocalHapticFeedback.current
-    val emeraldCircle = if (aura.isDark) Color(0xFF166534) else Color(0xFF14532D)
+    val avatarCircleBg = if (aura.isDark) Color(0xFF2B241D) else Color(0xFF3A3229)
     val equippedAvatar = cyberAvatarConfig.equippedAvatar
 
     Row(
@@ -278,7 +278,8 @@ internal fun HomeGreetingHeader(
             modifier = Modifier
                 .size(54.dp)
                 .clip(CircleShape)
-                .background(emeraldCircle),
+                .background(avatarCircleBg)
+                .border(1.dp, aura.accentGold.copy(alpha = 0.45f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             if (equippedAvatar != null) {
@@ -292,7 +293,7 @@ internal fun HomeGreetingHeader(
                 Icon(
                     imageVector = Icons.Rounded.Person,
                     contentDescription = displayName,
-                    tint = Color.White,
+                    tint = aura.accentGold,
                     modifier = Modifier.size(27.dp)
                 )
             }
@@ -538,9 +539,9 @@ internal fun HomeActivityRowCard(
     )
 
     val defaultAccent = when (item.kind) {
-        HomeResumeKind.WATCH -> if (aura.isDark) Color(0xFF22C55E) else Color(0xFF16A34A)
-        HomeResumeKind.LISTEN -> if (aura.isDark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
-        HomeResumeKind.SHORTCUT -> if (aura.isDark) Color(0xFF22C55E) else Color(0xFF17A34A)
+        HomeResumeKind.WATCH -> aura.accentCyan
+        HomeResumeKind.LISTEN -> aura.accentEmerald
+        HomeResumeKind.SHORTCUT -> aura.accentCyan
     }
     val accent = item.accentColor ?: defaultAccent
     val accentSoftHighlight = lerp(accent, Color.White, 0.35f)
@@ -1194,13 +1195,13 @@ private fun SearchResultRow(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF17A34A)),
+                    .background(aura.primaryCtaBg),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = aura.primaryCtaContent,
                     modifier = Modifier.size(18.dp)
                 )
             }

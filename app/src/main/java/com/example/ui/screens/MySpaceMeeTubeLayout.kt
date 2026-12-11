@@ -65,7 +65,7 @@ import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
 
-internal val ProfileEmeraldAccent = Color(0xFF17A34A)
+internal val ProfileEmeraldAccent = Color(0xFFD99F4B)
 internal val ProfileDangerCrimson = Color(0xFFDC2626)
 
 @Composable
@@ -292,8 +292,8 @@ internal fun MySpaceProfileHeroHeader(
                 },
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = ProfileEmeraldAccent,
-                    contentColor = Color.White
+                    containerColor = aura.primaryCtaBg,
+                    contentColor = aura.primaryCtaContent
                 ),
                 contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
                 modifier = Modifier

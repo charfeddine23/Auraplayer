@@ -25,20 +25,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -63,10 +57,6 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.model.MediaItem
 import com.example.media.ListenPlaybackManager
-import com.example.ui.components.AuraBrandEmblemKind
-import com.example.ui.components.AuraUnifiedHairlineTabStrip
-import com.example.ui.components.AuraUnifiedTabItem
-import com.example.ui.components.AuraUnifiedTopBanner
 import com.example.ui.components.HomeSnowfallLayer
 import com.example.ui.components.LocalFloatingBottomBarPadding
 import com.example.ui.components.formatCleanTitle
@@ -76,6 +66,7 @@ import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.aura
+import com.example.ui.theme.stableStatusBarsPadding
 import com.example.ui.viewmodel.StreakViewModel
 import java.util.Locale
 
@@ -142,8 +133,8 @@ fun HomeScreen(
             badgeText = if (isArabic) "هدف $watchTargetMin د" else "${watchTargetMin}m goal",
             title = if (isArabic) "هدف المشاهدة\nاليومي" else "Daily watch\ngoal",
             progress = uiState.watchProgress,
-            gradientStart = Color(0xFF17A34A),
-            gradientEnd = Color(0xFF10B981),
+            gradientStart = Color(0xFFB57722),
+            gradientEnd = Color(0xFF6B4416),
             testTag = "daily_watch_progress_card",
             onClick = { showDailyGoalSheet = true }
         )
@@ -153,8 +144,8 @@ fun HomeScreen(
             badgeText = if (isArabic) "هدف $listenTargetMin د" else "${listenTargetMin}m goal",
             title = if (isArabic) "نبض الاستماع\nوالموسيقى" else "Audio pulse\nsession",
             progress = uiState.listenProgress,
-            gradientStart = Color(0xFF14532D),
-            gradientEnd = Color(0xFF0A361C),
+            gradientStart = Color(0xFF3E342B),
+            gradientEnd = Color(0xFF1E1915),
             onClick = { onNavigateToListen() }
         )
 
@@ -164,8 +155,8 @@ fun HomeScreen(
             badgeText = if (isArabic) "${uiState.streakDays} يوم" else "${uiState.streakDays}d streak",
             title = if (isArabic) "سلسلة الحماسة\nوالدروع" else "Streak flame\n& shields",
             progress = if (uiState.streakDays > 0) maxOf(shieldRatio, uiState.dailyProgress) else shieldRatio,
-            gradientStart = Color(0xFF0D9488),
-            gradientEnd = Color(0xFF115E59),
+            gradientStart = Color(0xFF8A4B22),
+            gradientEnd = Color(0xFF472410),
             testTag = "streak_status_card",
             onClick = { onOpenFlameShieldLabs() }
         )
@@ -177,8 +168,8 @@ fun HomeScreen(
         }
     }
 
-    val audioAccentColor = if (aura.isDark) Color(0xFF2DD4BF) else Color(0xFF0D9488)
-    val watchAccentColor = if (aura.isDark) Color(0xFF22C55E) else Color(0xFF16A34A)
+    val audioAccentColor = if (aura.isDark) Color(0xFFE7CA98) else Color(0xFF8A6230)
+    val watchAccentColor = if (aura.isDark) Color(0xFFD99F4B) else Color(0xFFB57722)
 
     val activityRows = remember(
         selectedTab,
@@ -384,172 +375,174 @@ fun HomeScreen(
             isForegroundBokeh = false
         )
 
-        Column(modifier = Modifier.fillMaxSize()) {
-            AuraUnifiedTopBanner(
-                palette = headerPalette,
-                emblemKind = AuraBrandEmblemKind.HOME,
-                brandTitle = if (isArabic) "أورا بالس" else "AuraPulse",
-                isArabic = isArabic
-            ) {
-                Surface(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onOpenMimicSanctuary()
-                    },
-                    shape = RoundedCornerShape(50),
-                    color = headerPalette.activePillBottom.copy(alpha = 0.86f),
-                    border = BorderStroke(0.85.dp, headerPalette.activePillBorder.copy(alpha = 0.80f)),
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 34.dp)
-                        .padding(end = 2.dp)
-                        .testTag("home_flame_shield_pill")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.LocalFireDepartment,
-                            contentDescription = if (isArabic) "السلسلة ودروع اللهب" else "Streak and Flame Shields",
-                            tint = headerPalette.accentAmber,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = "${uiState.streakDays}d · ${forgeState.flameShieldsCount}",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontFamily = bodyFont,
-                                color = headerPalette.activeTabText,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 11.5.sp,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                IconButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        showSearchSheet = true
-                    },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("home_search_button")
-                ) {
-                    Icon(
-                        imageVector = if (showSearchSheet) Icons.Rounded.Close else Icons.Outlined.Search,
-                        contentDescription = if (isArabic) "بحث" else "Search",
-                        tint = if (showSearchSheet) headerPalette.accentAmber else headerPalette.textPrimary.copy(alpha = 0.88f),
-                        modifier = Modifier.size(23.dp)
-                    )
-                }
-
-                IconButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onOpenEditProfile()
-                    },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("home_profile_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.AccountCircle,
-                        contentDescription = if (isArabic) "الملف الشخصي" else "Profile",
-                        tint = headerPalette.textPrimary.copy(alpha = 0.88f),
-                        modifier = Modifier.size(25.dp)
-                    )
-                }
-            }
-
-            val homeTabs = remember(selectedTab, isArabic, aura.accentCyan, headerPalette.brandGoldLight) {
-                listOf(
-                    AuraUnifiedTabItem(
-                        id = "all",
-                        label = if (isArabic) HomeFilterTab.ALL.labelAr else HomeFilterTab.ALL.labelEn,
-                        activeLabel = if (isArabic) HomeFilterTab.ALL.labelAr else "ALL",
-                        isSelected = selectedTab == HomeFilterTab.ALL,
-                        onClick = { selectedTab = HomeFilterTab.ALL }
-                    ),
-                    AuraUnifiedTabItem(
-                        id = "videos",
-                        label = if (isArabic) HomeFilterTab.VIDEOS.labelAr else HomeFilterTab.VIDEOS.labelEn,
-                        activeLabel = if (isArabic) HomeFilterTab.VIDEOS.labelAr else "VIDEOS",
-                        isSelected = selectedTab == HomeFilterTab.VIDEOS,
-                        onClick = { selectedTab = HomeFilterTab.VIDEOS }
-                    ),
-                    AuraUnifiedTabItem(
-                        id = "audio",
-                        label = if (isArabic) HomeFilterTab.AUDIO.labelAr else HomeFilterTab.AUDIO.labelEn,
-                        activeLabel = if (isArabic) HomeFilterTab.AUDIO.labelAr else "AUDIO",
-                        isSelected = selectedTab == HomeFilterTab.AUDIO,
-                        onClick = { selectedTab = HomeFilterTab.AUDIO }
-                    ),
-                    AuraUnifiedTabItem(
-                        id = "mimic",
-                        label = "Mimic",
-                        leadingIcon = Icons.Rounded.AutoAwesome,
-                        leadingIconTint = aura.accentCyan,
-                        testTag = "home_daily_pulse_mimic_tab",
-                        onClick = onOpenMimicSanctuary
-                    ),
-                    AuraUnifiedTabItem(
-                        id = "roadmap",
-                        label = "Roadmap",
-                        leadingIcon = Icons.Rounded.WorkspacePremium,
-                        leadingIconTint = headerPalette.brandGoldLight,
-                        testTag = "home_daily_pulse_achievements_tab",
-                        onClick = onOpenRoadmap
-                    )
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .stableStatusBarsPadding()
+                .widthIn(max = 640.dp)
+                .align(Alignment.TopCenter),
+            contentPadding = PaddingValues(
+                top = 6.dp,
+                bottom = 28.dp + bottomBarPad
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item(key = "top_bar") {
+                HomeTopBar(
+                    streakDays = uiState.streakDays,
+                    flameShieldsCount = forgeState.flameShieldsCount,
+                    isArabic = isArabic,
+                    bodyFont = bodyFont,
+                    onFlameShieldClick = onOpenMimicSanctuary,
+                    onSearchClick = { showSearchSheet = true }
                 )
             }
 
-            AuraUnifiedHairlineTabStrip(
-                palette = headerPalette,
-                tabs = homeTabs,
-                isArabic = isArabic
-            )
+            item(key = "greeting_header") {
+                HomeGreetingHeader(
+                    displayName = displayName,
+                    cyberAvatarConfig = cyberAvatarConfig,
+                    isArabic = isArabic,
+                    bodyFont = bodyFont,
+                    onAvatarClick = { onOpenEditProfile() }
+                )
+            }
 
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                LazyColumn(
+            item(key = "section_heading_and_tabs") {
+                Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 640.dp)
-                        .align(Alignment.TopCenter),
-                    contentPadding = PaddingValues(
-                        top = 10.dp,
-                        bottom = 28.dp + bottomBarPad
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    item(key = "greeting_header") {
-                        HomeGreetingHeader(
-                            displayName = displayName,
-                            cyberAvatarConfig = cyberAvatarConfig,
-                            isArabic = isArabic,
-                            bodyFont = bodyFont,
-                            onAvatarClick = { onOpenEditProfile() }
+                    Text(
+                        text = if (isArabic) "نشاطي اليومي" else "Daily Pulse",
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontFamily = bodyFont,
+                            color = aura.textPrimary,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 24.sp
                         )
-                    }
+                    )
 
-                    item(key = "section_heading_daily_pulse") {
-                        Text(
-                            text = if (isArabic) "نشاطي اليومي" else "Daily Pulse",
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.headlineSmall.copy(
-                                fontFamily = bodyFont,
-                                color = aura.textPrimary,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 22.sp
-                            )
-                        )
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        items(HomeFilterTab.entries, key = { it.name }) { tab ->
+                            val isSelected = selectedTab == tab
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (isSelected) activeTabColor.copy(alpha = if (aura.isDark) 0.16f else 0.12f)
+                                        else Color.Transparent
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (isSelected) activeTabColor.copy(alpha = 0.45f) else Color.Transparent,
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        selectedTab = tab
+                                    }
+                                    .padding(horizontal = 14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isArabic) tab.labelAr else tab.labelEn,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontFamily = bodyFont,
+                                        color = if (isSelected) activeTabColor else aura.textTertiary.copy(alpha = 0.78f),
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = 13.5.sp
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        item(key = "page_mimic") {
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onOpenMimicSanctuary()
+                                    }
+                                    .padding(horizontal = 14.dp)
+                                    .testTag("home_daily_pulse_mimic_tab"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = aura.accentCyan,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = "Mimic",
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontFamily = PlusJakartaSansFontFamily,
+                                            color = aura.textPrimary,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.5.sp
+                                        ),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        item(key = "page_roadmap") {
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onOpenRoadmap()
+                                    }
+                                    .padding(horizontal = 14.dp)
+                                    .testTag("home_daily_pulse_achievements_tab"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.WorkspacePremium,
+                                        contentDescription = null,
+                                        tint = aura.accentGold,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = "Roadmap",
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontFamily = PlusJakartaSansFontFamily,
+                                            color = aura.textPrimary,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.5.sp
+                                        ),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                     }
+                }
+            }
 
             item(key = "featured_carousel") {
                 LazyRow(
@@ -592,8 +585,6 @@ fun HomeScreen(
                         isArabic = isArabic
                     )
                 }
-            }
-        }
             }
         }
 

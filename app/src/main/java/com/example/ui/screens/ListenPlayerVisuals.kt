@@ -573,28 +573,28 @@ internal fun rememberCoverAdaptedAuraPalette(
     return if (baseAura.isDark) {
         val darkPrimary = tuneDarkSurfaceAccent(albumPalette.vibrantPrimary)
         val darkSecondary = tuneDarkSurfaceAccent(albumPalette.vibrantSecondary)
-        val deepSurface = lerp(Color(0xFF0A0F18), albumPalette.bottomMesh, 0.20f)
-        val elevatedSurface = lerp(Color(0xFF121824), albumPalette.centerMesh, 0.16f)
-        val tintedCard = lerp(Color(0xFF0E141F), albumPalette.topMesh, 0.16f)
-        val ctaBg = Color(0xFFF6F8FC)
+        val deepSurface = lerp(Color(0xFF0E0C0B), albumPalette.bottomMesh, 0.16f)
+        val elevatedSurface = lerp(Color(0xFF1E1B18), albumPalette.centerMesh, 0.14f)
+        val tintedCard = lerp(Color(0xFF171513), albumPalette.topMesh, 0.14f)
+        val ctaBg = Color(0xFFF4F0EA)
         baseAura.copy(
-            background = lerp(albumPalette.bottomMesh, Color(0xFF07090F), 0.30f),
-            backgroundAlt = lerp(albumPalette.bottomMesh, Color.Black, 0.44f),
-            surfaceCard = tintedCard.copy(alpha = 0.80f),
-            surfaceElevated = elevatedSurface.copy(alpha = 0.88f),
-            surfaceSubtle = lerp(Color(0xFF151C2A), darkPrimary, 0.08f).copy(alpha = 0.85f),
-            surfaceGlass = Color(0xFF141B29).copy(alpha = 0.72f),
+            background = lerp(Color(0xFF0E0C0B), albumPalette.bottomMesh, 0.35f),
+            backgroundAlt = lerp(Color(0xFF090807), albumPalette.bottomMesh, 0.25f),
+            surfaceCard = tintedCard.copy(alpha = 0.84f),
+            surfaceElevated = elevatedSurface.copy(alpha = 0.90f),
+            surfaceSubtle = lerp(Color(0xFF26221D), darkPrimary, 0.08f).copy(alpha = 0.88f),
+            surfaceGlass = Color(0xFF1E1B18).copy(alpha = 0.72f),
             dialogBg = deepSurface.copy(alpha = 0.97f),
-            bottomBarBg = lerp(Color(0xFF090D14), albumPalette.bottomMesh, 0.24f).copy(alpha = 0.95f),
+            bottomBarBg = lerp(Color(0xFF12100E), albumPalette.bottomMesh, 0.20f).copy(alpha = 0.95f),
             iconButtonBg = darkPrimary.copy(alpha = 0.12f),
             borderSubtle = darkPrimary.copy(alpha = 0.44f),
             borderMuted = darkPrimary.copy(alpha = 0.22f),
             progressTrack = darkPrimary.copy(alpha = 0.22f),
             accentCyan = darkPrimary,
-            accentCyanSoft = lerp(Color(0xFF131B29), darkPrimary, 0.18f).copy(alpha = 0.92f),
+            accentCyanSoft = lerp(Color(0xFF1E1B18), darkPrimary, 0.18f).copy(alpha = 0.92f),
             accentViolet = darkSecondary,
             primaryCtaBg = ctaBg,
-            primaryCtaContent = Color(0xFF090D16),
+            primaryCtaContent = Color(0xFF14110E),
             unselectedChipBg = elevatedSurface.copy(alpha = 0.62f),
             ambientPrimary = darkPrimary,
             ambientSecondary = darkSecondary,
@@ -799,11 +799,11 @@ internal fun ListenFloatingGlassPillSurface(
                     .border(
                         width = 1.dp,
                         brush = Brush.horizontalGradient(
-                            0.0f to Color(0xFF17A34A).copy(alpha = if (!isDarkGlass) 0.22f else 0.18f),
+                            0.0f to Color(0xFFD99F4B).copy(alpha = if (!isDarkGlass) 0.24f else 0.20f),
                             0.25f to Color.White.copy(alpha = if (!isDarkGlass) 0.34f else 0.10f),
                             0.50f to Color.White.copy(alpha = if (!isDarkGlass) 0.20f else 0.06f),
-                            0.78f to Color(0xFF10B981).copy(alpha = if (!isDarkGlass) 0.20f else 0.16f),
-                            1.0f to Color(0xFF17A34A).copy(alpha = if (!isDarkGlass) 0.22f else 0.18f)
+                            0.78f to Color(0xFFE7CA98).copy(alpha = if (!isDarkGlass) 0.22f else 0.18f),
+                            1.0f to Color(0xFFD99F4B).copy(alpha = if (!isDarkGlass) 0.24f else 0.20f)
                         ),
                         shape = CircleShape
                     )

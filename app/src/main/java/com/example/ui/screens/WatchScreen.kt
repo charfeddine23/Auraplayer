@@ -321,6 +321,11 @@ fun WatchScreen(
     val playerConfig by playerAmbientViewModel.config.collectAsStateWithLifecycle()
     val bookmarkGroups by watchViewModel.bookmarkGroups.collectAsStateWithLifecycle()
     val cachedFolderCovers by watchViewModel.cachedFolderCovers.collectAsStateWithLifecycle()
+    val trackedSeries by watchViewModel.trackedSeries.collectAsStateWithLifecycle()
+    val seriesCatalogResults by watchViewModel.seriesCatalogResults.collectAsStateWithLifecycle()
+    val isSearchingSeries by watchViewModel.isSearchingSeries.collectAsStateWithLifecycle()
+    val seriesSearchCategory by watchViewModel.seriesSearchCategory.collectAsStateWithLifecycle()
+    val trackingBusySeriesIds by watchViewModel.trackingBusySeriesIds.collectAsStateWithLifecycle()
 
     var localFallbackVaultIds by remember { mutableStateOf(prefsRepo.getVaultMediaIds()) }
     val vmVaultIdsState = streakViewModel?.vaultMediaIds?.collectAsStateWithLifecycle()
@@ -376,6 +381,8 @@ fun WatchScreen(
     var selectedFileDisplayMode by remember { mutableStateOf(initialModePair.second) }
     var activeBrowseTab by remember { mutableStateOf(WatchBrowseTab.EXPLORE) }
     var isSearchOpen by remember { mutableStateOf(false) }
+    var showSeriesDiscoverSheet by remember { mutableStateOf(false) }
+    var selectedSeriesDetailId by remember { mutableStateOf<String?>(null) }
 
     var searchQuery by remember { mutableStateOf("") }
     var activeFolderId by remember { mutableStateOf<String?>(null) }
@@ -409,7 +416,7 @@ fun WatchScreen(
 
     // Guarantee system Back steps back 1 level inside Watch (Selection -> Search -> Folder -> Explore tab)
     BackHandler(
-        enabled = !showWatchSettings && (
+        enabled = !showWatchSettings && !showSeriesDiscoverSheet && selectedSeriesDetailId == null && (
             hasInlineSelection ||
                 isSearchOpen ||
                 searchQuery.isNotEmpty() ||
@@ -640,6 +647,13 @@ fun WatchScreen(
         }
         videoProgressByKey.clear()
         videoProgressByKey.putAll(indexed)
+        if (visibleVideos.isNotEmpty() && indexed.isNotEmpty()) {
+            watchViewModel.syncSeriesWithLocalProgress(
+                localVideos = visibleVideos,
+                videoProgressByKey = indexed,
+                canonicalKeyProvider = { prefsRepo.canonicalVideoKey(it.id, it.uriString) }
+            )
+        }
     }
 
     // Dynamic folders grouped strictly from visible local videos matching active search/filters/sort, with pinned folders on top
@@ -1055,12 +1069,23 @@ fun WatchScreen(
         }
     }
 
+    val localSeriesCandidates by remember(visibleVideos, trackedSeries) {
+        derivedStateOf {
+            com.example.data.local.SeriesTrackerRepository.detectLocalSeriesCandidates(
+                localVideos = visibleVideos,
+                alreadyTracked = trackedSeries
+            )
+        }
+    }
+
     val isActiveCollectionEmpty by remember {
         derivedStateOf {
             when {
                 activeFolderId != null -> filteredVideos.isEmpty()
                 activeBrowseTab == WatchBrowseTab.FOLDERS -> folders.isEmpty()
+                activeBrowseTab == WatchBrowseTab.SERIES -> false
                 activeBrowseTab == WatchBrowseTab.MY_LIST -> false
+                activeBrowseTab == WatchBrowseTab.EXPLORE -> filteredVideos.isEmpty() && trackedSeries.isEmpty()
                 else -> filteredVideos.isEmpty()
             }
         }
@@ -1138,7 +1163,7 @@ fun WatchScreen(
             )
 
             // Permission Request Banner (if permission is not yet granted)
-            if (!hasStoragePermission) {
+            if (!hasStoragePermission && activeBrowseTab != WatchBrowseTab.SERIES) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2118,6 +2143,8 @@ fun WatchScreen(
                                     featuredVideos = featuredShowcaseVideos,
                                     continueVideos = if (watchSettings.showContinueWatching) continueShowcaseVideos else emptyList(),
                                     libraryVideos = filteredVideos,
+                                    trackedSeries = trackedSeries,
+                                    localVideos = visibleVideos,
                                     thumbnailBitmaps = thumbnailBitmaps,
                                     videoProgressByKey = videoProgressByKey,
                                     canonicalKeyProvider = { prefsRepo.canonicalVideoKey(it.id, it.uriString) },
@@ -2180,6 +2207,68 @@ fun WatchScreen(
                                     onOpenAllVideosTab = {
                                         activeBrowseTab = WatchBrowseTab.ALL_VIDEOS
                                         selectedCategory = WatchCategory.FILES
+                                    },
+                                    onOpenSeriesTab = {
+                                        activeBrowseTab = WatchBrowseTab.SERIES
+                                    },
+                                    onOpenSeriesDetail = { seriesId ->
+                                        selectedSeriesDetailId = seriesId
+                                    },
+                                    onQuickMarkEpisodeWatched = { summary, ep ->
+                                        watchViewModel.toggleEpisodeWatched(
+                                            seriesId = summary.entity.seriesId,
+                                            seasonNumber = ep.seasonNumber,
+                                            episodeNumber = ep.episodeNumber,
+                                            watched = true
+                                        )
+                                        mediaOpFeedback = if (isArabic) {
+                                            "تم تعليم ح${ep.episodeNumber} كمشاهدة"
+                                        } else {
+                                            "Checked S${ep.seasonNumber}·E${ep.episodeNumber} watched"
+                                        }
+                                    }
+                                )
+                            } else if (stateKey.folderId == null && stateKey.browseTab == WatchBrowseTab.SERIES) {
+                                WatchSeriesTrackerTabFeed(
+                                    palette = cinemaPalette,
+                                    isArabic = isArabic,
+                                    trackedSeries = trackedSeries,
+                                    localSeriesCandidates = localSeriesCandidates,
+                                    localVideos = visibleVideos,
+                                    thumbnailBitmaps = thumbnailBitmaps,
+                                    busySeriesIds = trackingBusySeriesIds,
+                                    bottomBarPadding = bottomBarPadding,
+                                    onOpenDiscoverSheet = { showSeriesDiscoverSheet = true },
+                                    onOpenSeriesDetail = { seriesId -> selectedSeriesDetailId = seriesId },
+                                    onQuickMarkEpisodeWatched = { summary, ep ->
+                                        watchViewModel.toggleEpisodeWatched(
+                                            seriesId = summary.entity.seriesId,
+                                            seasonNumber = ep.seasonNumber,
+                                            episodeNumber = ep.episodeNumber,
+                                            watched = true
+                                        )
+                                        mediaOpFeedback = if (isArabic) {
+                                            "تم تعليم ح${ep.episodeNumber} من ${summary.entity.title}"
+                                        } else {
+                                            "Checked S${ep.seasonNumber}·E${ep.episodeNumber} watched"
+                                        }
+                                    },
+                                    onPlayLocalEpisode = { video ->
+                                        openVideoForPlayback(video.toMediaItem())
+                                    },
+                                    onSyncLocalFolderCandidate = { candidate ->
+                                        watchViewModel.trackLocalFolderAsSeries(
+                                            folderName = candidate.folderName,
+                                            videos = candidate.videos,
+                                            videoProgressByKey = videoProgressByKey.toMap(),
+                                            canonicalKeyProvider = { prefsRepo.canonicalVideoKey(it.id, it.uriString) },
+                                            matchOnlineIfPossible = true
+                                        )
+                                        mediaOpFeedback = if (isArabic) {
+                                            "جاري مزامنة مسلسل ${candidate.folderName}..."
+                                        } else {
+                                            "Syncing ${candidate.folderName} to Series Tracker..."
+                                        }
                                     }
                                 )
                             } else if (stateKey.folderId == null && stateKey.browseTab == WatchBrowseTab.MY_LIST) {
@@ -3603,6 +3692,112 @@ fun WatchScreen(
                 isPinned = isFolderPinned(targetFolder),
                 isArabic = isArabic,
                 onDismiss = { folderDetailsPair = null }
+            )
+        }
+
+        // Full Show Detail & Episode Checklist Overlay
+        val selectedSeriesSummary = remember(selectedSeriesDetailId, trackedSeries) {
+            selectedSeriesDetailId?.let { id -> trackedSeries.firstOrNull { it.entity.seriesId == id } }
+        }
+        AnimatedVisibility(
+            visible = selectedSeriesSummary != null,
+            enter = fadeIn(tween(200)) + slideInVertically(tween(240)) { it / 6 },
+            exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { it / 6 }
+        ) {
+            selectedSeriesSummary?.let { summary ->
+                WatchSeriesDetailOverlay(
+                    summary = summary,
+                    palette = cinemaPalette,
+                    isArabic = isArabic,
+                    isBusy = trackingBusySeriesIds.contains(summary.entity.seriesId),
+                    availableFolders = allFolders.map { it.name }.sorted(),
+                    localVideos = visibleVideos,
+                    onBack = { selectedSeriesDetailId = null },
+                    onToggleEpisodeWatched = { ep, watched ->
+                        watchViewModel.toggleEpisodeWatched(
+                            seriesId = summary.entity.seriesId,
+                            seasonNumber = ep.seasonNumber,
+                            episodeNumber = ep.episodeNumber,
+                            watched = watched
+                        )
+                    },
+                    onMarkSeasonWatched = { seasonNum, watched ->
+                        watchViewModel.markSeasonWatched(
+                            seriesId = summary.entity.seriesId,
+                            seasonNumber = seasonNum,
+                            watched = watched
+                        )
+                    },
+                    onMarkUpToEpisodeWatched = { ep ->
+                        watchViewModel.markUpToEpisodeWatched(
+                            seriesId = summary.entity.seriesId,
+                            seasonNumber = ep.seasonNumber,
+                            episodeNumber = ep.episodeNumber
+                        )
+                    },
+                    onUpdateStatus = { status ->
+                        watchViewModel.updateSeriesStatus(summary.entity.seriesId, status)
+                    },
+                    onUpdateRating = { rating ->
+                        watchViewModel.updateSeriesRating(summary.entity.seriesId, rating)
+                    },
+                    onToggleFavorite = { fav ->
+                        watchViewModel.toggleSeriesFavorite(summary.entity.seriesId, fav)
+                    },
+                    onLinkLocalFolder = { folder ->
+                        watchViewModel.linkLocalFolderToSeries(summary.entity.seriesId, folder)
+                    },
+                    onRefreshEpisodes = {
+                        watchViewModel.refreshTrackedSeries(summary.entity.seriesId) { ok ->
+                            mediaOpFeedback = if (ok) {
+                                if (isArabic) "تم تحديث الحلقات بنجاح" else "Episodes refreshed"
+                            } else {
+                                if (isArabic) "تعذر الاتصال لتحديث الحلقات" else "Unable to refresh episodes"
+                            }
+                        }
+                    },
+                    onDeleteSeries = {
+                        val title = summary.entity.title
+                        selectedSeriesDetailId = null
+                        watchViewModel.deleteTrackedSeries(summary.entity.seriesId)
+                        mediaOpFeedback = if (isArabic) "تمت إزالة $title" else "Removed $title from Tracker"
+                    },
+                    onPlayLocalVideo = { video ->
+                        openVideoForPlayback(video.toMediaItem())
+                    }
+                )
+            }
+        }
+
+        // Discover & Add Series Online Overlay (TVmaze + AniList + Jikan)
+        AnimatedVisibility(
+            visible = showSeriesDiscoverSheet,
+            enter = fadeIn(tween(200)) + slideInVertically(tween(240)) { it / 6 },
+            exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { it / 6 }
+        ) {
+            WatchSeriesDiscoverOverlay(
+                palette = cinemaPalette,
+                isArabic = isArabic,
+                results = seriesCatalogResults,
+                isSearching = isSearchingSeries,
+                activeCategory = seriesSearchCategory,
+                trackedSeriesIds = remember(trackedSeries) {
+                    trackedSeries.map { it.entity.seriesId }.toSet()
+                },
+                busySeriesIds = trackingBusySeriesIds,
+                onEnsureInitialLoad = { watchViewModel.ensureTrendingCatalogLoaded() },
+                onQueryChanged = { query, cat -> watchViewModel.searchOnlineSeries(query, cat) },
+                onSelectCategory = { cat, query -> watchViewModel.setSeriesSearchCategory(cat, query) },
+                onTrackShow = { seed ->
+                    watchViewModel.trackOnlineSeries(seed) { ok ->
+                        mediaOpFeedback = if (ok) {
+                            if (isArabic) "تمت إضافة ${seed.title} للتتبع" else "Added ${seed.title} to Tracker"
+                        } else {
+                            if (isArabic) "تعذر جلب حلقات ${seed.title}" else "Failed loading ${seed.title}"
+                        }
+                    }
+                },
+                onDismiss = { showSeriesDiscoverSheet = false }
             )
         }
 

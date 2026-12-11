@@ -999,6 +999,24 @@ fun ExoVideoPlayer(
                             uiState = uiState.copy(currentPositionMs = savedPos)
                         }
                     }
+                } else if (playbackState == Player.STATE_ENDED && dur > 0L) {
+                    prefsRepo.saveVideoProgress(
+                        id = mediaItem.id,
+                        uri = mediaItem.uriString,
+                        title = mediaItem.title,
+                        durationMs = dur,
+                        positionMs = dur,
+                        thumbnailRes = mediaItem.posterRes
+                    )
+                    scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching {
+                            val dao = com.example.data.local.AppDatabase.getInstance(context).seriesTrackerDao()
+                            com.example.data.local.SeriesTrackerRepository.autoMarkCompletedTitle(
+                                dao = dao,
+                                videoTitle = mediaItem.title
+                            )
+                        }
+                    }
                 }
             }
 

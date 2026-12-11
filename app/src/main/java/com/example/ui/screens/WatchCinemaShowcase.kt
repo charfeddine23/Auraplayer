@@ -17,6 +17,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,6 +39,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -92,6 +94,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.local.TrackedEpisodeEntity
+import com.example.data.local.TrackedSeriesSummary
 import com.example.data.model.LocalDeviceVideo
 import com.example.data.preferences.VideoProgressInfo
 import com.example.data.util.EpisodeParser
@@ -110,6 +114,7 @@ internal enum class WatchBrowseTab(
 ) {
     FOLDERS("Folders", "المجلدات", "FOLDERS", "المجلدات"),
     EXPLORE("Explore", "استكشاف", "EXPLORE", "استكشاف"),
+    SERIES("Series", "المسلسلات", "SERIES", "المسلسلات"),
     ALL_VIDEOS("Videos", "الفيديوهات", "VIDEOS", "الفيديوهات"),
     MY_LIST("My List", "قائمتي", "MY LIST", "قائمتي")
 }
@@ -438,8 +443,9 @@ internal fun WatchCinemaCategoryTabs(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             WatchBrowseTab.entries.forEach { tab ->
@@ -470,7 +476,7 @@ internal fun WatchCinemaCategoryTabs(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSelectTab(tab)
                         }
-                        .padding(horizontal = 13.dp, vertical = 7.dp)
+                        .padding(horizontal = 11.dp, vertical = 7.dp)
                         .testTag("watch_browse_tab_${tab.name.lowercase()}"),
                     contentAlignment = Alignment.Center
                 ) {
@@ -483,8 +489,8 @@ internal fun WatchCinemaCategoryTabs(
                             fontFamily = tabFont,
                             color = if (isSelected) palette.activeTabText else palette.inactiveTabText,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = if (isSelected) 12.sp else 12.5.sp,
-                            letterSpacing = if (isSelected && !isArabic) 0.5.sp else 0.sp
+                            fontSize = if (isSelected) 11.5.sp else 12.sp,
+                            letterSpacing = if (isSelected && !isArabic) 0.45.sp else 0.sp
                         )
                     )
                 }
@@ -501,6 +507,8 @@ internal fun WatchCinemaShowcaseFeed(
     featuredVideos: List<LocalDeviceVideo>,
     continueVideos: List<Pair<LocalDeviceVideo, VideoProgressInfo?>>,
     libraryVideos: List<LocalDeviceVideo>,
+    trackedSeries: List<TrackedSeriesSummary> = emptyList(),
+    localVideos: List<LocalDeviceVideo> = libraryVideos,
     thumbnailBitmaps: Map<String, ImageBitmap>,
     videoProgressByKey: Map<String, VideoProgressInfo>,
     canonicalKeyProvider: (LocalDeviceVideo) -> String,
@@ -520,7 +528,10 @@ internal fun WatchCinemaShowcaseFeed(
     onShowVideoInfo: (LocalDeviceVideo) -> Unit,
     onRemoveFromContinueWatching: (LocalDeviceVideo) -> Unit,
     onDeleteVideo: (LocalDeviceVideo) -> Unit,
-    onOpenAllVideosTab: () -> Unit
+    onOpenAllVideosTab: () -> Unit,
+    onOpenSeriesTab: () -> Unit = {},
+    onOpenSeriesDetail: (String) -> Unit = {},
+    onQuickMarkEpisodeWatched: (TrackedSeriesSummary, TrackedEpisodeEntity) -> Unit = { _, _ -> }
 ) {
     val sectionFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
     val haptic = LocalHapticFeedback.current
@@ -667,6 +678,22 @@ internal fun WatchCinemaShowcaseFeed(
                             )
                         }
                     }
+                }
+            }
+
+            // Section 2.5: SERIES TRACKER - UP NEXT (when tracking shows)
+            if (trackedSeries.any { it.nextUpEpisode != null }) {
+                item(key = "section_series_up_next") {
+                    WatchExploreUpNextStrip(
+                        palette = palette,
+                        isArabic = isArabic,
+                        trackedSeries = trackedSeries,
+                        localVideos = localVideos,
+                        onOpenSeriesTab = onOpenSeriesTab,
+                        onOpenSeriesDetail = onOpenSeriesDetail,
+                        onQuickMarkEpisodeWatched = onQuickMarkEpisodeWatched,
+                        onPlayLocalEpisode = { vid -> onPlayVideo(vid, null) }
+                    )
                 }
             }
 

@@ -17,11 +17,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CreditCard
@@ -31,8 +33,11 @@ import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,8 +52,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -61,6 +71,10 @@ import com.example.data.model.LocalDeviceVideo
 import com.example.data.model.MediaItem
 import com.example.data.preferences.StreakPreferencesRepository
 import com.example.data.util.LocalMediaScanner
+import com.example.ui.components.AuraBrandEmblemKind
+import com.example.ui.components.AuraUnifiedHairlineTabStrip
+import com.example.ui.components.AuraUnifiedTabItem
+import com.example.ui.components.AuraUnifiedTopBanner
 import com.example.ui.components.LocalFloatingBottomBarPadding
 import com.example.ui.components.MySpaceHistorySheet
 import com.example.ui.components.MySpaceLikedVideosSheet
@@ -69,6 +83,7 @@ import com.example.ui.components.MySpaceWatchlistSheet
 import com.example.ui.components.allPulseCatalogMediaItems
 import com.example.ui.components.toPulseHomeMediaItem
 import com.example.ui.components.formatCleanTitle
+import com.example.ui.components.rememberAuraUnifiedHeaderPalette
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.CairoFontFamily
@@ -253,34 +268,131 @@ fun MySpaceScreen(
     val canvasBg = aura.background
     val dividerColor = aura.borderMuted
     val bottomBarPad = LocalFloatingBottomBarPadding.current
+    val haptic = LocalHapticFeedback.current
+    val headerPalette = rememberAuraUnifiedHeaderPalette()
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(canvasBg)
+            .drawBehind {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            headerPalette.warmGlowColor,
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.24f, size.height * 0.20f),
+                        radius = size.width * 0.85f
+                    ),
+                    radius = size.width * 0.85f,
+                    center = Offset(size.width * 0.24f, size.height * 0.20f)
+                )
+            }
             .testTag("my_space_screen")
     ) {
         if (aura.isDark || glassConfig.enabled) {
             AuraAtmosphericLayer()
         }
 
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 640.dp)
-                .align(Alignment.TopCenter)
-                .stableStatusBarsPadding(),
-            contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp + bottomBarPad),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            item(key = "profile_top_bar") {
-                MySpaceProfileTopBar(
-                    isArabic = isArabic,
-                    bodyFont = bodyFont,
-                    onBackClick = onBack,
-                    onSettingsClick = onOpenSystemSettings
+        Column(modifier = Modifier.fillMaxSize()) {
+            AuraUnifiedTopBanner(
+                palette = headerPalette,
+                emblemKind = AuraBrandEmblemKind.MY_SPACE,
+                brandTitle = if (isArabic) "مساحتي" else "AuraSpace",
+                isArabic = isArabic
+            ) {
+                IconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenSystemSettings()
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("myspace_settings_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = if (isArabic) "الإعدادات" else "Settings",
+                        tint = headerPalette.textPrimary.copy(alpha = 0.88f),
+                        modifier = Modifier.size(23.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onNavigateToEditProfile()
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("myspace_edit_profile_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AccountCircle,
+                        contentDescription = if (isArabic) "تعديل الملف الشخصي" else "Edit Profile",
+                        tint = headerPalette.textPrimary.copy(alpha = 0.88f),
+                        modifier = Modifier.size(25.dp)
+                    )
+                }
+            }
+
+            val spaceTabs = remember(isArabic) {
+                listOf(
+                    AuraUnifiedTabItem(
+                        id = "profile",
+                        label = if (isArabic) "ملفي" else "Profile",
+                        activeLabel = if (isArabic) "ملفي" else "PROFILE",
+                        isSelected = true,
+                        testTag = "myspace_tab_profile",
+                        onClick = {}
+                    ),
+                    AuraUnifiedTabItem(
+                        id = "vault",
+                        label = if (isArabic) "الخزنة" else "Vault",
+                        testTag = "myspace_tab_vault",
+                        onClick = onOpenVault
+                    ),
+                    AuraUnifiedTabItem(
+                        id = "stats",
+                        label = if (isArabic) "الإحصائيات" else "Stats",
+                        testTag = "myspace_tab_stats",
+                        onClick = onOpenStatistics
+                    ),
+                    AuraUnifiedTabItem(
+                        id = "shields",
+                        label = if (isArabic) "الدروع" else "Shields",
+                        testTag = "myspace_tab_shields",
+                        onClick = onOpenShieldFarming
+                    ),
+                    AuraUnifiedTabItem(
+                        id = "offline",
+                        label = if (isArabic) "محفوظ" else "Offline",
+                        testTag = "myspace_tab_offline",
+                        onClick = { showOfflineSheet = true }
+                    )
                 )
             }
+
+            AuraUnifiedHairlineTabStrip(
+                palette = headerPalette,
+                tabs = spaceTabs,
+                isArabic = isArabic
+            )
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 640.dp)
+                        .align(Alignment.TopCenter),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp + bottomBarPad),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
 
             item(key = "profile_hero") {
                 MySpaceProfileHeroHeader(
@@ -453,13 +565,15 @@ fun MySpaceScreen(
                 }
             }
         }
+            }
+        }
 
         if (statusBanner != null) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .stableStatusBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .padding(start = 20.dp, top = 64.dp, end = 20.dp, bottom = 12.dp)
                     .glassContainer(
                         defaultRadiusDp = 14f,
                         fallbackBg = aura.dialogBg,

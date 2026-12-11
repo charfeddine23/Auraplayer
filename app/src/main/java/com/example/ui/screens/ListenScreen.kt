@@ -29,15 +29,22 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -73,7 +80,12 @@ import com.example.data.preferences.UserAudioPlaylist
 import com.example.data.util.LocalMediaScanner
 import com.example.media.ListenPlaybackManager
 import com.example.media.LyricsSearchRepository
+import com.example.ui.components.AuraBrandEmblemKind
+import com.example.ui.components.AuraUnifiedHairlineTabStrip
+import com.example.ui.components.AuraUnifiedTabItem
+import com.example.ui.components.AuraUnifiedTopBanner
 import com.example.ui.components.LocalFloatingBottomBarPadding
+import com.example.ui.components.rememberAuraUnifiedHeaderPalette
 import com.example.ui.theme.LocalAuraPalette
 import com.example.ui.theme.LocalAuraPowerSave
 import com.example.ui.theme.aura
@@ -366,83 +378,162 @@ fun ListenScreen(
             }
         }
 
-        // Main Library Surface themed with active AuraTheme
-        LazyColumn(
+        val headerPalette = rememberAuraUnifiedHeaderPalette()
+
+        // Main Library Surface themed with active AuraTheme + unified Watch-matched top banner
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 640.dp)
-                .align(Alignment.TopCenter)
-                .graphicsLayer { alpha = libraryContentAlpha },
-            contentPadding = PaddingValues(bottom = bottomDockPadding + 92.dp)
+                .graphicsLayer { alpha = libraryContentAlpha }
         ) {
-            item {
-                Spacer(modifier = Modifier.stableStatusBarsPadding())
-                LibraryTopUtilityBar(
-                    isArabic = isArabic,
-                    trackCount = playlist.size,
-                    minutesListened = minutesListened,
-                    onHistoryClick = {
+            AuraUnifiedTopBanner(
+                palette = headerPalette,
+                emblemKind = AuraBrandEmblemKind.LISTEN,
+                brandTitle = if (isArabic) "أورا ليسن" else "AuraListen",
+                isArabic = isArabic
+            ) {
+                IconButton(
+                    onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         showHistoryScreen = true
                     },
-                    onProfileClick = {
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("listen_history_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.History,
+                        contentDescription = if (isArabic) "سجل الاستماع" else "Listening History",
+                        tint = if (showHistoryScreen) headerPalette.accentAmber else headerPalette.textPrimary.copy(alpha = 0.88f),
+                        modifier = Modifier.size(23.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         showProfileStudioSheet = true
-                    }
-                )
-                Spacer(modifier = Modifier.height(10.dp))
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("listen_profile_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.GraphicEq,
+                        contentDescription = if (isArabic) "الاستوديو وإعدادات الصوت" else "Audio Studio",
+                        tint = if (showProfileStudioSheet) headerPalette.accentAmber else headerPalette.textPrimary.copy(alpha = 0.88f),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
 
-            item {
-                ListeningExperienceCarousel(
-                    isArabic = isArabic,
-                    minutesListened = minutesListened,
-                    totalPlays = totalPlaysCount,
-                    memberSince = memberSince,
-                    topTrack = topTrack,
-                    topTrackPlays = topTrackPlays,
-                    libraryTrackCount = playlist.size,
-                    onTopSongClick = {
-                        handleTrackTap(topTrack)
-                    },
-                    onStatsCardClick = {
-                        showProfileStudioSheet = true
-                    }
+            val listenTabs = remember(isArabic, localTracks.size, favoriteTracks.size) {
+                listOf(
+                    AuraUnifiedTabItem(
+                        id = "library",
+                        label = if (isArabic) "المكتبة" else "Library",
+                        activeLabel = if (isArabic) "المكتبة" else "LIBRARY",
+                        isSelected = true,
+                        testTag = "listen_tab_library",
+                        onClick = {}
+                    ),
+                    AuraUnifiedTabItem(
+                        id = "local",
+                        label = if (isArabic) "محلي (${localTracks.size})" else "Local (${localTracks.size})",
+                        testTag = "listen_tab_local",
+                        onClick = { showLocalMusicScreen = true }
+                    ),
+                    AuraUnifiedTabItem(
+                        id = "liked",
+                        label = if (isArabic) "المفضلة (${favoriteTracks.size})" else "Liked (${favoriteTracks.size})",
+                        testTag = "listen_tab_liked",
+                        onClick = { activeCollectionSheet = LibraryCollectionSheetType.FAVORITES }
+                    ),
+                    AuraUnifiedTabItem(
+                        id = "history",
+                        label = if (isArabic) "السجل" else "History",
+                        testTag = "listen_tab_history",
+                        onClick = { showHistoryScreen = true }
+                    ),
+                    AuraUnifiedTabItem(
+                        id = "studio",
+                        label = if (isArabic) "الاستوديو" else "Studio",
+                        testTag = "listen_tab_studio",
+                        onClick = { showProfileStudioSheet = true }
+                    )
                 )
-                Spacer(modifier = Modifier.height(18.dp))
             }
 
-            item {
-                LibraryMenuSection(
-                    isArabic = isArabic,
-                    localMusicCount = localTracks.size,
-                    likedSongsCount = favoriteTracks.size,
-                    onLocalMusicClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        showLocalMusicScreen = true
-                    },
-                    onLikedSongsClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        activeCollectionSheet = LibraryCollectionSheetType.FAVORITES
-                    }
-                )
-                Spacer(modifier = Modifier.height(22.dp))
-            }
+            AuraUnifiedHairlineTabStrip(
+                palette = headerPalette,
+                tabs = listenTabs,
+                isArabic = isArabic
+            )
 
-            item {
-                LibraryPlaylistsSection(
-                    isArabic = isArabic,
-                    playlists = userPlaylists,
-                    onNewPlaylistClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        createPlaylistPreselectedTrackId = null
-                        createPlaylistPreselectedTrackIds = emptyList()
-                        showCreatePlaylistDialog = true
-                    },
-                    onOpenUserPlaylist = { selected ->
-                        activeUserPlaylist = selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 640.dp)
+                        .align(Alignment.TopCenter),
+                    contentPadding = PaddingValues(top = 12.dp, bottom = bottomDockPadding + 92.dp)
+                ) {
+                    item {
+                        ListeningExperienceCarousel(
+                            isArabic = isArabic,
+                            minutesListened = minutesListened,
+                            totalPlays = totalPlaysCount,
+                            memberSince = memberSince,
+                            topTrack = topTrack,
+                            topTrackPlays = topTrackPlays,
+                            libraryTrackCount = playlist.size,
+                            onTopSongClick = {
+                                handleTrackTap(topTrack)
+                            },
+                            onStatsCardClick = {
+                                showProfileStudioSheet = true
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(18.dp))
                     }
-                )
+
+                    item {
+                        LibraryMenuSection(
+                            isArabic = isArabic,
+                            localMusicCount = localTracks.size,
+                            likedSongsCount = favoriteTracks.size,
+                            onLocalMusicClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showLocalMusicScreen = true
+                            },
+                            onLikedSongsClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                activeCollectionSheet = LibraryCollectionSheetType.FAVORITES
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(22.dp))
+                    }
+
+                    item {
+                        LibraryPlaylistsSection(
+                            isArabic = isArabic,
+                            playlists = userPlaylists,
+                            onNewPlaylistClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                createPlaylistPreselectedTrackId = null
+                                createPlaylistPreselectedTrackIds = emptyList()
+                                showCreatePlaylistDialog = true
+                            },
+                            onOpenUserPlaylist = { selected ->
+                                activeUserPlaylist = selected
+                            }
+                        )
+                    }
+                }
             }
         }
 

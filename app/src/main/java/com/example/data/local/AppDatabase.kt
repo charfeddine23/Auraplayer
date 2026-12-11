@@ -14,9 +14,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WatchSettingsEntity::class,
         HomeMimicEntity::class,
         CyberAvatarStateEntity::class,
-        FolderCoverCacheEntity::class
+        FolderCoverCacheEntity::class,
+        TrackedSeriesEntity::class,
+        TrackedEpisodeEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -26,6 +28,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun homeMimicDao(): HomeMimicDao
     abstract fun cyberAvatarDao(): CyberAvatarDao
     abstract fun folderCoverCacheDao(): FolderCoverCacheDao
+    abstract fun seriesTrackerDao(): SeriesTrackerDao
 
     companion object {
         @Volatile
@@ -109,6 +112,57 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS tracked_series (
+                        seriesId TEXT NOT NULL PRIMARY KEY,
+                        sourceProvider TEXT NOT NULL,
+                        externalId INTEGER NOT NULL DEFAULT 0,
+                        malId INTEGER NOT NULL DEFAULT 0,
+                        title TEXT NOT NULL,
+                        posterUrl TEXT,
+                        backdropUrl TEXT,
+                        overview TEXT NOT NULL DEFAULT '',
+                        genresText TEXT NOT NULL DEFAULT '',
+                        statusText TEXT NOT NULL DEFAULT '',
+                        networkName TEXT NOT NULL DEFAULT '',
+                        rating REAL NOT NULL DEFAULT 0,
+                        userRating REAL NOT NULL DEFAULT 0,
+                        averageRuntimeMinutes INTEGER NOT NULL DEFAULT 40,
+                        yearText TEXT NOT NULL DEFAULT '',
+                        watchStatus TEXT NOT NULL DEFAULT 'WATCHING',
+                        linkedFolderName TEXT,
+                        totalEpisodesCount INTEGER NOT NULL DEFAULT 0,
+                        totalSeasonsCount INTEGER NOT NULL DEFAULT 1,
+                        isFavorite INTEGER NOT NULL DEFAULT 0,
+                        addedAtMs INTEGER NOT NULL DEFAULT 0,
+                        lastUpdatedAtMs INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS tracked_episodes (
+                        seriesId TEXT NOT NULL,
+                        seasonNumber INTEGER NOT NULL,
+                        episodeNumber INTEGER NOT NULL,
+                        title TEXT NOT NULL,
+                        overview TEXT NOT NULL DEFAULT '',
+                        airDate TEXT NOT NULL DEFAULT '',
+                        runtimeMinutes INTEGER NOT NULL DEFAULT 40,
+                        stillUrl TEXT,
+                        isWatched INTEGER NOT NULL DEFAULT 0,
+                        watchedAtMs INTEGER NOT NULL DEFAULT 0,
+                        PRIMARY KEY(seriesId, seasonNumber, episodeNumber)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_tracked_episodes_seriesId ON tracked_episodes(seriesId)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -122,7 +176,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_4_5,
                         MIGRATION_5_6,
                         MIGRATION_6_7,
-                        MIGRATION_7_8
+                        MIGRATION_7_8,
+                        MIGRATION_8_9
                     )
                     .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                     .build()

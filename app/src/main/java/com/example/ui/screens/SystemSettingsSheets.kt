@@ -106,9 +106,13 @@ import com.example.ui.components.rememberAuraUnifiedHeaderPalette
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.GlassSurface
+import com.example.ui.theme.LiquidGlassConfig
+import com.example.ui.theme.LiquidGlassPreset
+import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
+import com.example.ui.theme.liquidGlassSurface
 import com.example.ui.theme.stableStatusBarsPadding
 import com.example.ui.viewmodel.StreakViewModel
 import java.util.Locale
@@ -692,9 +696,11 @@ internal fun SettingsDetailPageScreen(
                 }
 
                 ActiveSettingsSheet.APPEARANCE -> {
+                    val liquidGlassConfig by streakViewModel.liquidGlassConfig.collectAsState()
+
                     SheetHeader(
                         icon = Icons.Outlined.Palette,
-                        title = if (isArabic) "المظهر" else "Appearance",
+                        title = if (isArabic) "المظهر والزجاج السائل" else "Appearance & Liquid Glass",
                         subtitle = if (isArabic) {
                             "ثيم Watch الرسمي: ${currentThemeMode.labelAr}"
                         } else {
@@ -774,6 +780,261 @@ internal fun SettingsDetailPageScreen(
                                     lineHeight = 18.sp
                                 )
                             )
+                        }
+                    }
+
+                    // Liquid Glass Engine Controls
+                    SettingsSectionCard(cardBg = cardBg, dividerColor = dividerColor) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            SheetSwitchRow(
+                                icon = Icons.Outlined.AutoAwesome,
+                                title = if (isArabic) "الزجاج السائل (Liquid Glass)" else "Liquid Glass Optics",
+                                subtitle = if (isArabic) {
+                                    "تأثير الضبابية وانكسار العدسة والحواف اللامعة على البطاقات والأشرطة"
+                                } else {
+                                    "Backdrop blur, curved lens refraction, and specular rim highlights"
+                                },
+                                checked = liquidGlassConfig.enabled,
+                                rowModifier = Modifier.testTag("liquid_glass_toggle_row"),
+                                switchModifier = Modifier.testTag("liquid_glass_toggle_switch"),
+                                onCheckedChange = { enabled ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    streakViewModel.setLiquidGlassEnabled(enabled)
+                                }
+                            )
+
+                            // Live Optical Preview Strip
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                aura.accentGold.copy(alpha = 0.28f),
+                                                aura.surfaceSubtle,
+                                                aura.accentFlame.copy(alpha = 0.24f)
+                                            )
+                                        )
+                                    )
+                                    .padding(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .liquidGlassSurface(
+                                            config = liquidGlassConfig,
+                                            cornerRadiusDp = liquidGlassConfig.cornerRadiusDp,
+                                            useBackdropCapture = false
+                                        )
+                                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = if (isArabic) "معاينة الزجاج السائل" else "Liquid Glass Preview",
+                                                style = MaterialTheme.typography.labelLarge.copy(
+                                                    color = aura.textPrimary,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            )
+                                            Text(
+                                                text = if (liquidGlassConfig.enabled) {
+                                                    if (isArabic) {
+                                                        "${liquidGlassConfig.preset.titleAr} • ضبابية ${liquidGlassConfig.blurIntensityDp.roundToInt()}dp"
+                                                    } else {
+                                                        "${liquidGlassConfig.preset.titleEn} • Blur ${liquidGlassConfig.blurIntensityDp.roundToInt()}dp"
+                                                    }
+                                                } else {
+                                                    if (isArabic) "معطّل (بطاقات مسطّحة)" else "Disabled (Flat surfaces)"
+                                                },
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    color = aura.textSecondary,
+                                                    fontSize = 11.5.sp
+                                                )
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = Icons.Outlined.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = emeraldAccent,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            AnimatedVisibility(visible = liquidGlassConfig.enabled) {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    HorizontalDivider(thickness = 0.6.dp, color = dividerColor)
+                                    Text(
+                                        text = if (isArabic) "نمط الزجاج" else "Glass Preset",
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            color = aura.textSecondary,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        LiquidGlassPreset.entries.forEach { preset ->
+                                            val isSelected = liquidGlassConfig.preset == preset
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = if (isSelected) emeraldAccent.copy(alpha = 0.18f) else chipBg,
+                                                border = BorderStroke(
+                                                    1.1.dp,
+                                                    if (isSelected) emeraldAccent else dividerColor
+                                                ),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        streakViewModel.setLiquidGlassPreset(preset)
+                                                    }
+                                                    .testTag("liquid_glass_preset_${preset.name.lowercase(Locale.US)}")
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp)
+                                                ) {
+                                                    Text(
+                                                        text = if (isArabic) preset.titleAr else preset.titleEn,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        style = MaterialTheme.typography.labelMedium.copy(
+                                                            color = if (isSelected) emeraldAccent else aura.textPrimary,
+                                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                            fontSize = 11.5.sp
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Blur intensity slider
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = if (isArabic) "قوة الضبابية" else "Backdrop Blur",
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    color = aura.textPrimary,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            )
+                                            Text(
+                                                text = "${liquidGlassConfig.blurIntensityDp.roundToInt()} dp",
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    color = emeraldAccent,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            )
+                                        }
+                                        Slider(
+                                            value = liquidGlassConfig.blurIntensityDp,
+                                            onValueChange = { blur ->
+                                                streakViewModel.updateLiquidGlassConfig(
+                                                    liquidGlassConfig.copy(blurIntensityDp = blur)
+                                                )
+                                            },
+                                            valueRange = 4f..30f,
+                                            colors = SliderDefaults.colors(
+                                                thumbColor = emeraldAccent,
+                                                activeTrackColor = emeraldAccent,
+                                                inactiveTrackColor = aura.progressTrack
+                                            )
+                                        )
+                                    }
+
+                                    // Refraction slider
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = if (isArabic) "انكسار الحواف البصري" else "Edge Refraction",
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    color = aura.textPrimary,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            )
+                                            Text(
+                                                text = "${liquidGlassConfig.refractionPx.roundToInt()} px",
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    color = emeraldAccent,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            )
+                                        }
+                                        Slider(
+                                            value = liquidGlassConfig.refractionPx,
+                                            onValueChange = { refract ->
+                                                streakViewModel.updateLiquidGlassConfig(
+                                                    liquidGlassConfig.copy(refractionPx = refract)
+                                                )
+                                            },
+                                            valueRange = 0f..30f,
+                                            colors = SliderDefaults.colors(
+                                                thumbColor = emeraldAccent,
+                                                activeTrackColor = emeraldAccent,
+                                                inactiveTrackColor = aura.progressTrack
+                                            )
+                                        )
+                                    }
+
+                                    // Corner radius slider
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = if (isArabic) "استدارة الزجاج" else "Glass Corner Radius",
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    color = aura.textPrimary,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            )
+                                            Text(
+                                                text = "${liquidGlassConfig.cornerRadiusDp.roundToInt()} dp",
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    color = emeraldAccent,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            )
+                                        }
+                                        Slider(
+                                            value = liquidGlassConfig.cornerRadiusDp,
+                                            onValueChange = { radius ->
+                                                streakViewModel.updateLiquidGlassConfig(
+                                                    liquidGlassConfig.copy(cornerRadiusDp = radius)
+                                                )
+                                            },
+                                            valueRange = 12f..30f,
+                                            colors = SliderDefaults.colors(
+                                                thumbColor = emeraldAccent,
+                                                activeTrackColor = emeraldAccent,
+                                                inactiveTrackColor = aura.progressTrack
+                                            )
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

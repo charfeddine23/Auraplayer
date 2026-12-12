@@ -301,10 +301,12 @@ class MainActivity : ComponentActivity() {
             val streakViewModel: StreakViewModel = viewModel()
             var currentThemeMode by remember { mutableStateOf(prefsRepo.loadThemeMode()) }
             var currentLanguage by remember { mutableStateOf(prefsRepo.loadLanguage()) }
+            val liquidGlassConfig by streakViewModel.liquidGlassConfig.collectAsStateWithLifecycle()
 
             MyApplicationTheme(
                 themeMode = currentThemeMode,
-                isArabic = currentLanguage == AppLanguage.ARABIC
+                isArabic = currentLanguage == AppLanguage.ARABIC,
+                liquidGlassConfig = liquidGlassConfig
             ) {
                 CompositionLocalProvider(
                     LocalLayoutDirection provides (if (currentLanguage.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr)
@@ -1075,11 +1077,7 @@ fun VideoPulseApp(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
-                                when {
-                                    destination == NavDestination.SHORT -> Color.Black
-                                    glassConfig.enabled -> Color.Transparent
-                                    else -> aura.background
-                                }
+                                if (destination == NavDestination.SHORT) Color.Black else aura.background
                             )
                     ) {
                         when (destination) {

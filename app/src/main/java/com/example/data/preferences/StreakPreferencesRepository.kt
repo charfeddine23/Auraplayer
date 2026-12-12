@@ -16,6 +16,8 @@ import com.example.data.model.StoreAvatarItem
 import com.example.data.model.VaultProgressionRegistry
 import com.example.data.util.SecurityUtils
 import com.example.ui.theme.AppLanguage
+import com.example.ui.theme.LiquidGlassConfig
+import com.example.ui.theme.LiquidGlassPreset
 import com.example.ui.theme.ThemeMode
 import com.example.ui.viewmodel.StreakUiState
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -140,6 +142,11 @@ class StreakPreferencesRepository private constructor(context: Context) {
         private const val KEY_FULL_SCREEN_MODE = "key_full_screen_mode"
         private const val KEY_AUTO_ULTRA_BATTERY_SAVER = "key_auto_ultra_battery_saver"
         private const val KEY_LAST_STATUS_BAR_HEIGHT_DP = "key_last_status_bar_height_dp"
+        private const val KEY_LIQUID_GLASS_ENABLED = "key_liquid_glass_enabled"
+        private const val KEY_LIQUID_GLASS_PRESET = "key_liquid_glass_preset"
+        private const val KEY_LIQUID_GLASS_BLUR_DP = "key_liquid_glass_blur_dp"
+        private const val KEY_LIQUID_GLASS_REFRACTION_PX = "key_liquid_glass_refraction_px"
+        private const val KEY_LIQUID_GLASS_CORNER_DP = "key_liquid_glass_corner_dp"
 
         // The Forge (Shields & Keys Smelting + The Flame Shield)
         private const val KEY_FORGE_BRONZE_KEYS = "key_forge_bronze_keys"
@@ -356,6 +363,33 @@ class StreakPreferencesRepository private constructor(context: Context) {
     fun loadThemeMode(): ThemeMode {
         val saved = prefs.getString(KEY_THEME_MODE, null)
         return if (saved == ThemeMode.LIGHT.name) ThemeMode.LIGHT else ThemeMode.DARK
+    }
+
+    fun loadLiquidGlassConfig(): LiquidGlassConfig {
+        val enabled = prefs.getBoolean(KEY_LIQUID_GLASS_ENABLED, true)
+        val presetName = prefs.getString(KEY_LIQUID_GLASS_PRESET, LiquidGlassPreset.STANDARD.name)
+        val preset = runCatching {
+            LiquidGlassPreset.valueOf(presetName ?: LiquidGlassPreset.STANDARD.name)
+        }.getOrDefault(LiquidGlassPreset.STANDARD)
+        val base = LiquidGlassConfig.fromPreset(enabled = enabled, preset = preset)
+        val blur = prefs.getFloat(KEY_LIQUID_GLASS_BLUR_DP, base.blurIntensityDp).coerceIn(4f, 32f)
+        val refract = prefs.getFloat(KEY_LIQUID_GLASS_REFRACTION_PX, base.refractionPx).coerceIn(0f, 34f)
+        val corner = prefs.getFloat(KEY_LIQUID_GLASS_CORNER_DP, base.cornerRadiusDp).coerceIn(12f, 32f)
+        return base.copy(
+            blurIntensityDp = blur,
+            refractionPx = refract,
+            cornerRadiusDp = corner
+        )
+    }
+
+    fun saveLiquidGlassConfig(config: LiquidGlassConfig) {
+        prefs.edit()
+            .putBoolean(KEY_LIQUID_GLASS_ENABLED, config.enabled)
+            .putString(KEY_LIQUID_GLASS_PRESET, config.preset.name)
+            .putFloat(KEY_LIQUID_GLASS_BLUR_DP, config.blurIntensityDp.coerceIn(4f, 32f))
+            .putFloat(KEY_LIQUID_GLASS_REFRACTION_PX, config.refractionPx.coerceIn(0f, 34f))
+            .putFloat(KEY_LIQUID_GLASS_CORNER_DP, config.cornerRadiusDp.coerceIn(12f, 32f))
+            .apply()
     }
 
     fun hasAcceptedPrivacyPolicy(): Boolean {

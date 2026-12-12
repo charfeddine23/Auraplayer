@@ -314,7 +314,7 @@ fun SystemSettingsScreen(
                 icon = Icons.Rounded.Brush,
                 titleEn = "Appearance",
                 titleAr = "المظهر",
-                keywords = "appearance dark light mode الوضع الليلي النهاري المظهر",
+                keywords = "appearance dark light mode liquid glass blur refraction الوضع الليلي النهاري المظهر الزجاج السائل ضبابية انكسار",
                 sheet = ActiveSettingsSheet.APPEARANCE
             ),
             SettingsListItemSpec(

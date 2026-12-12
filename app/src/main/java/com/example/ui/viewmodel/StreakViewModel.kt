@@ -15,6 +15,8 @@ import com.example.data.model.StoreAvatarItem
 import com.example.data.model.VaultProgressionRegistry
 import com.example.data.preferences.StreakPreferencesRepository
 import com.example.data.preferences.VideoProgressInfo
+import com.example.ui.theme.LiquidGlassConfig
+import com.example.ui.theme.LiquidGlassPreset
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -483,6 +485,29 @@ class StreakViewModel(
     fun setAutoUltraBatterySaverEnabled(enabled: Boolean) {
         repository.setAutoUltraBatterySaverEnabled(enabled)
         _autoUltraBatterySaver.value = enabled
+    }
+
+    private val _liquidGlassConfig = MutableStateFlow(repository.loadLiquidGlassConfig())
+    val liquidGlassConfig: StateFlow<LiquidGlassConfig> = _liquidGlassConfig.asStateFlow()
+
+    fun updateLiquidGlassConfig(config: LiquidGlassConfig) {
+        repository.saveLiquidGlassConfig(config)
+        _liquidGlassConfig.value = config
+    }
+
+    fun setLiquidGlassEnabled(enabled: Boolean) {
+        val updated = _liquidGlassConfig.value.copy(enabled = enabled)
+        updateLiquidGlassConfig(updated)
+    }
+
+    fun setLiquidGlassPreset(preset: LiquidGlassPreset) {
+        val current = _liquidGlassConfig.value
+        val updated = LiquidGlassConfig.fromPreset(
+            enabled = true,
+            preset = preset,
+            cornerRadiusDp = current.cornerRadiusDp
+        )
+        updateLiquidGlassConfig(updated)
     }
 
     fun getLastStatusBarHeightDp(): Float = repository.getLastStatusBarHeightDp()

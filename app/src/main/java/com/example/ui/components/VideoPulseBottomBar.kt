@@ -518,24 +518,24 @@ private fun VideoPulseNavigationRailInner(
         val pillShape = RoundedCornerShape(18.dp)
         val railPillFillColors = if (isLightGlass) {
             listOf(
-                Color(0xFF17A34A).copy(alpha = 0.16f),
-                Color(0xFF10B981).copy(alpha = 0.07f)
+                Color(0xFFB57722).copy(alpha = 0.18f),
+                Color(0xFF8A6230).copy(alpha = 0.08f)
             )
         } else {
             listOf(
-                Color(0xFF22C55E).copy(alpha = 0.24f),
-                Color(0xFF10B981).copy(alpha = 0.10f)
+                Color(0xFFD99F4B).copy(alpha = 0.24f),
+                Color(0xFF9B7440).copy(alpha = 0.12f)
             )
         }
         val railPillBorderColors = if (isLightGlass) {
             listOf(
                 Color.White.copy(alpha = 0.80f),
-                Color(0xFF17A34A).copy(alpha = 0.24f)
+                Color(0xFFB57722).copy(alpha = 0.28f)
             )
         } else {
             listOf(
-                Color(0xFF4ADE80).copy(alpha = 0.44f),
-                Color.White.copy(alpha = 0.08f)
+                Color(0xFFE7CA98).copy(alpha = 0.46f),
+                Color.White.copy(alpha = 0.10f)
             )
         }
 
@@ -565,8 +565,8 @@ private fun VideoPulseNavigationRailInner(
                 val isPressed by interactionSource.collectIsPressedAsState()
                 val displayLabel = destination.resolvedLabel(isArabic)
                 val labelFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
-                val contentBase = if (isLightGlass) Color(0xFF0F172A) else Color.White
-                val selectedContent = if (isLightGlass) Color(0xFF15803D) else Color(0xFF4ADE80)
+                val contentBase = if (isLightGlass) Color(0xFF181512) else Color(0xFFF4F0EA)
+                val selectedContent = if (isLightGlass) Color(0xFF8A6230) else Color(0xFFE7CA98)
                 val contentColor by animateColorAsState(
                     targetValue = if (isSelected) selectedContent else contentBase.copy(alpha = 0.65f),
                     animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),

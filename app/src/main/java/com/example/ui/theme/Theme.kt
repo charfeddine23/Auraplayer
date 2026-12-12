@@ -178,6 +178,7 @@ private val LightPulseColorScheme = lightColorScheme(
 fun MyApplicationTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
     isArabic: Boolean = false,
+    liquidGlassConfig: LiquidGlassConfig = LiquidGlassConfig(),
     content: @Composable () -> Unit
 ) {
     val isDark = themeMode == ThemeMode.DARK
@@ -186,7 +187,7 @@ fun MyApplicationTheme(
 
     CompositionLocalProvider(
         LocalAuraPalette provides auraPalette,
-        LocalLiquidGlassConfig provides LiquidGlassConfig()
+        LocalLiquidGlassConfig provides liquidGlassConfig
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

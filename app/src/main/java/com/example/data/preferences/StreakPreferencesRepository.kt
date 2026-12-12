@@ -10,16 +10,12 @@ import com.example.data.model.FlameShieldForgeSlotState
 import com.example.data.model.ForgeKeyTier
 import com.example.data.model.ForgeSlotState
 import com.example.data.model.ForgeUiState
-import com.example.data.model.HomeMimicItem
 import com.example.data.model.LocalAudioTrack
-import com.example.data.model.PlayerSeekbarStyle
 import com.example.data.model.RoadmapXpState
 import com.example.data.model.StoreAvatarItem
 import com.example.data.model.VaultProgressionRegistry
 import com.example.data.util.SecurityUtils
 import com.example.ui.theme.AppLanguage
-import com.example.ui.theme.LiquidGlassConfig
-import com.example.ui.theme.StoreTheme
 import com.example.ui.theme.ThemeMode
 import com.example.ui.viewmodel.StreakUiState
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -74,37 +70,12 @@ class StreakPreferencesRepository private constructor(context: Context) {
         private const val KEY_IS_GOAL_COMPLETED_TODAY = "key_is_goal_completed_today"
         private const val KEY_LAST_ACTIVE_DATE = "key_last_active_date"
         private const val KEY_THEME_MODE = "key_theme_mode"
-        private const val KEY_ACTIVE_STORE_THEME = "key_active_store_theme"
-        private const val KEY_LAST_OWNED_STORE_THEME = "key_last_owned_store_theme"
-        private const val KEY_PURCHASED_STORE_THEMES = "key_purchased_store_themes"
-        private const val KEY_TRIAL_THEME_ID = "key_trial_theme_id"
-        private const val KEY_TRIAL_EXPIRES_AT_MS = "key_trial_expires_at_ms"
-        private const val TRIAL_DURATION_MS = 60_000L
-        private const val KEY_WAVEFORM_SEEKBAR_PURCHASED = "key_waveform_seekbar_purchased"
-        private const val KEY_WAVEFORM_SEEKBAR_ENABLED = "key_waveform_seekbar_enabled"
-        private const val KEY_SHOOTING_STAR_SEEKBAR_PURCHASED = "key_shooting_star_seekbar_purchased"
-        private const val KEY_ANGRY_SNAKE_SEEKBAR_PURCHASED = "key_angry_snake_seekbar_purchased"
-        private const val KEY_PURCHASED_SEEKBAR_IDS = "key_purchased_seekbar_ids"
-        private const val KEY_ACTIVE_SEEKBAR_STYLE = "key_active_seekbar_style"
         const val SHIELDS_PER_FARM_HOUR = 10
-        val WAVEFORM_SEEKBAR_COST_TIER = PlayerSeekbarStyle.WAVEFORM.costTier ?: ForgeKeyTier.BRONZE
-        val WAVEFORM_SEEKBAR_COST_AMOUNT = PlayerSeekbarStyle.WAVEFORM.costAmount
-        val WAVEFORM_SEEKBAR_SHIELDS_COST = PlayerSeekbarStyle.WAVEFORM.shieldsCost
-        val SHOOTING_STAR_SEEKBAR_COST_TIER = PlayerSeekbarStyle.SHOOTING_STAR.costTier ?: ForgeKeyTier.SILVER
-        val SHOOTING_STAR_SEEKBAR_COST_AMOUNT = PlayerSeekbarStyle.SHOOTING_STAR.costAmount
-        val SHOOTING_STAR_SEEKBAR_SHIELDS_COST = PlayerSeekbarStyle.SHOOTING_STAR.shieldsCost
-        val ANGRY_SNAKE_SEEKBAR_COST_TIER = PlayerSeekbarStyle.ANGRY_SNAKE.costTier ?: ForgeKeyTier.GOLD
-        val ANGRY_SNAKE_SEEKBAR_COST_AMOUNT = PlayerSeekbarStyle.ANGRY_SNAKE.costAmount
-        val ANGRY_SNAKE_SEEKBAR_SHIELDS_COST = PlayerSeekbarStyle.ANGRY_SNAKE.shieldsCost
-        private const val KEY_MIMIC_FLAME_ENABLED = "key_mimic_flame_enabled"
-        private const val KEY_MIMIC_DNA_PURCHASED = "key_mimic_dna_purchased"
-        private const val KEY_MIMIC_DNA_ENABLED = "key_mimic_dna_enabled"
-        private const val KEY_PURCHASED_MIMIC_IDS = "key_purchased_mimic_ids"
         private const val KEY_PURCHASED_AMBIENT_MODES = "key_purchased_ambient_modes"
         private const val KEY_PURCHASED_CYBER_AVATARS = "key_purchased_cyber_avatars"
-        val DNA_MIMIC_COST_TIER = HomeMimicItem.DNA_CHROMOSOME.costTier ?: ForgeKeyTier.GOLD
-        val DNA_MIMIC_COST_AMOUNT = HomeMimicItem.DNA_CHROMOSOME.costAmount
-        val DNA_MIMIC_SHIELDS_COST = HomeMimicItem.DNA_CHROMOSOME.shieldsCost
+        const val CURRENT_PRIVACY_POLICY_VERSION = 1
+        private const val KEY_PRIVACY_POLICY_ACCEPTED_VERSION = "key_privacy_policy_accepted_version"
+        private const val KEY_PRIVACY_POLICY_ACCEPTED_AT_MS = "key_privacy_policy_accepted_at_ms"
         private const val KEY_APP_LANGUAGE = "key_app_language"
         private const val KEY_USER_NAME = "key_user_name"
         private const val KEY_USER_AVATAR_URI = "key_user_avatar_uri"
@@ -157,13 +128,10 @@ class StreakPreferencesRepository private constructor(context: Context) {
         private const val KEY_LAST_STREAK_XP_DATE = "key_last_streak_xp_date"
 
         // System Settings & Premium Gate
-        private const val KEY_RGB_ACCENT = "key_rgb_accent"
-        private const val KEY_OLED_BLACK = "key_oled_black"
         private const val KEY_AUTO_RESUME = "key_auto_resume"
         private const val KEY_DEFAULT_SPEED = "key_default_speed"
         private const val KEY_BLACKLISTED_FOLDERS = "key_blacklisted_folders"
         private const val KEY_PREMIUM_ACTIVATED = "key_premium_activated"
-        private const val KEY_SELECTED_THEME_PRESET = "key_selected_theme_preset"
         private const val KEY_WIFI_DIRECT_SHARING = "key_wifi_direct_sharing"
         private const val KEY_SMART_NOTIFICATIONS = "key_smart_notifications"
         private const val KEY_BACKGROUND_PLAY = "key_background_play"
@@ -200,19 +168,6 @@ class StreakPreferencesRepository private constructor(context: Context) {
         private const val KEY_SHORT_LAST_PLAYED_KEY = "key_short_last_played_key"
         private const val KEY_SHORT_AUTO_SCROLL = "key_short_auto_scroll"
         private const val KEY_LISTEN_TRACK_METADATA_OVERRIDES_JSON = "key_listen_track_metadata_overrides_json"
-
-        // Liquid Glass Lab (AGSL) Optical Refraction Parameters
-        private const val KEY_LIQUID_GLASS_ENABLED = "key_liquid_glass_enabled"
-        private const val KEY_LIQUID_GLASS_CORNER_DP = "key_liquid_glass_corner_dp"
-        private const val KEY_LIQUID_GLASS_BLUR_DP = "key_liquid_glass_blur_dp"
-        private const val KEY_LIQUID_GLASS_REFRACTION_PX = "key_liquid_glass_refraction_px"
-        private const val KEY_LIQUID_GLASS_SPECULAR_RIM = "key_liquid_glass_specular_rim"
-        private const val KEY_LIQUID_GLASS_TINT_SCRIM = "key_liquid_glass_tint_scrim"
-        private const val KEY_LIQUID_GLASS_ACCENT_GLOW = "key_liquid_glass_accent_glow"
-        private const val KEY_LIQUID_GLASS_EDGE_FALLOFF = "key_liquid_glass_edge_falloff"
-        private const val KEY_LIQUID_GLASS_LENS_ZOOM = "key_liquid_glass_lens_zoom"
-        private const val KEY_LIQUID_GLASS_REFRACTION_CURVE = "key_liquid_glass_refraction_curve"
-        private const val KEY_LIQUID_GLASS_DISPERSION = "key_liquid_glass_dispersion"
 
         // Subtitle Appearance Studio
         private const val KEY_SUBTITLE_FONT_SIZE_SP = "key_subtitle_font_size_sp"
@@ -400,268 +355,25 @@ class StreakPreferencesRepository private constructor(context: Context) {
 
     fun loadThemeMode(): ThemeMode {
         val saved = prefs.getString(KEY_THEME_MODE, null)
-        return try {
-            if (saved != null) ThemeMode.valueOf(saved) else ThemeMode.DARK
-        } catch (_: Exception) {
-            ThemeMode.DARK
-        }
+        return if (saved == ThemeMode.LIGHT.name) ThemeMode.LIGHT else ThemeMode.DARK
     }
 
-    fun saveStoreTheme(storeTheme: StoreTheme) {
+    fun hasAcceptedPrivacyPolicy(): Boolean {
+        return prefs.getInt(KEY_PRIVACY_POLICY_ACCEPTED_VERSION, 0) >= CURRENT_PRIVACY_POLICY_VERSION &&
+            prefs.getLong(KEY_PRIVACY_POLICY_ACCEPTED_AT_MS, 0L) > 0L
+    }
+
+    fun getPrivacyPolicyAcceptedAtMs(): Long {
+        return prefs.getLong(KEY_PRIVACY_POLICY_ACCEPTED_AT_MS, 0L)
+    }
+
+    fun acceptPrivacyPolicy(nowMs: Long = System.currentTimeMillis()): Long {
+        val safeNow = nowMs.coerceAtLeast(1L)
         prefs.edit()
-            .putString(KEY_ACTIVE_STORE_THEME, storeTheme.id)
-            .apply()
-    }
-
-    fun loadStoreTheme(): StoreTheme {
-        expireTrialIfNeeded()
-        val savedId = prefs.getString(KEY_ACTIVE_STORE_THEME, null)
-        return StoreTheme.fromId(savedId)
-    }
-
-    fun getPurchasedStoreThemeIds(): Set<String> {
-        val saved = prefs.getStringSet(KEY_PURCHASED_STORE_THEMES, emptySet()) ?: emptySet()
-        return saved + StoreTheme.DEFAULT.id
-    }
-
-    fun isStoreThemePermanentlyOwned(theme: StoreTheme): Boolean {
-        return theme.isUnlockedByDefault || getPurchasedStoreThemeIds().contains(theme.id)
-    }
-
-    fun isStoreThemeUnlocked(theme: StoreTheme): Boolean {
-        return isStoreThemePermanentlyOwned(theme) || isPremiumActivated()
-    }
-
-    fun loadLastOwnedStoreTheme(): StoreTheme {
-        val savedId = prefs.getString(KEY_LAST_OWNED_STORE_THEME, null)
-        val candidate = StoreTheme.fromId(savedId)
-        return if (isStoreThemePermanentlyOwned(candidate) || (isPremiumActivated() && isStoreThemeUnlocked(candidate))) {
-            candidate
-        } else {
-            StoreTheme.DEFAULT
-        }
-    }
-
-    fun equipOwnedStoreTheme(theme: StoreTheme): Boolean {
-        if (!isStoreThemeUnlocked(theme)) return false
-        val editor = prefs.edit()
-            .putString(KEY_ACTIVE_STORE_THEME, theme.id)
-            .remove(KEY_TRIAL_THEME_ID)
-            .remove(KEY_TRIAL_EXPIRES_AT_MS)
-        if (isStoreThemePermanentlyOwned(theme)) {
-            editor.putString(KEY_LAST_OWNED_STORE_THEME, theme.id)
-        }
-        editor.commit()
-        return true
-    }
-
-    fun purchaseStoreTheme(theme: StoreTheme): Boolean {
-        if (isStoreThemeUnlocked(theme)) {
-            return equipOwnedStoreTheme(theme)
-        }
-        val tier = theme.costTier
-        val keyCost = theme.costAmount.coerceAtLeast(0)
-        val shieldsCost = theme.shieldsCost.coerceAtLeast(0)
-        val currentStreak = loadInitialState()
-        val forgeState = loadForgeState()
-
-        if (currentStreak.shieldsCount < shieldsCost) return false
-        val availableKeys = if (tier != null) forgeState.getKeyCount(tier) else 0
-        if (tier != null && availableKeys < keyCost) return false
-
-        if (shieldsCost > 0) {
-            val updatedShields = (currentStreak.shieldsCount - shieldsCost).coerceAtLeast(0)
-            saveStreakState(currentStreak.copy(shieldsCount = updatedShields))
-        }
-
-        val updatedSet = getPurchasedStoreThemeIds().toMutableSet().apply { add(theme.id) }
-        val editor = prefs.edit()
-            .putStringSet(KEY_PURCHASED_STORE_THEMES, updatedSet)
-            .putString(KEY_ACTIVE_STORE_THEME, theme.id)
-            .putString(KEY_LAST_OWNED_STORE_THEME, theme.id)
-            .remove(KEY_TRIAL_THEME_ID)
-            .remove(KEY_TRIAL_EXPIRES_AT_MS)
-
-        if (tier != null && keyCost > 0) {
-            val keyPref = when (tier) {
-                ForgeKeyTier.BRONZE -> KEY_FORGE_BRONZE_KEYS
-                ForgeKeyTier.SILVER -> KEY_FORGE_SILVER_KEYS
-                ForgeKeyTier.GOLD -> KEY_FORGE_GOLDEN_KEYS
-                ForgeKeyTier.DIAMOND -> KEY_FORGE_DIAMOND_KEYS
-            }
-            editor.putInt(keyPref, (availableKeys - keyCost).coerceAtLeast(0))
-        }
-
-        editor.commit()
-        return true
-    }
-
-    fun activateTrialTheme(theme: StoreTheme, nowMillis: Long = System.currentTimeMillis()): Long? {
-        if (isStoreThemeUnlocked(theme)) {
-            equipOwnedStoreTheme(theme)
-            return null
-        }
-
-        // Preserve current permanently owned theme before starting free 1-minute trial
-        val activeBefore = StoreTheme.fromId(prefs.getString(KEY_ACTIVE_STORE_THEME, null))
-        val lastOwned = if (isStoreThemeUnlocked(activeBefore)) activeBefore else loadLastOwnedStoreTheme()
-
-        val expiresAt = nowMillis + TRIAL_DURATION_MS
-        prefs.edit()
-            .putString(KEY_LAST_OWNED_STORE_THEME, lastOwned.id)
-            .putString(KEY_TRIAL_THEME_ID, theme.id)
-            .putLong(KEY_TRIAL_EXPIRES_AT_MS, expiresAt)
-            .putString(KEY_ACTIVE_STORE_THEME, theme.id)
+            .putInt(KEY_PRIVACY_POLICY_ACCEPTED_VERSION, CURRENT_PRIVACY_POLICY_VERSION)
+            .putLong(KEY_PRIVACY_POLICY_ACCEPTED_AT_MS, safeNow)
             .commit()
-        return expiresAt
-    }
-
-    fun hasActiveTrial(): Boolean = !prefs.getString(KEY_TRIAL_THEME_ID, null).isNullOrBlank()
-
-    fun getActiveTrialInfo(nowMillis: Long = System.currentTimeMillis()): Pair<StoreTheme, Int>? {
-        val trialId = prefs.getString(KEY_TRIAL_THEME_ID, null) ?: return null
-        val expiresAt = prefs.getLong(KEY_TRIAL_EXPIRES_AT_MS, 0L)
-        if (expiresAt <= nowMillis) return null
-        val theme = StoreTheme.fromId(trialId)
-        if (isStoreThemeUnlocked(theme)) return null
-        val remainingSec = (((expiresAt - nowMillis) + 999L) / 1000L).toInt().coerceIn(1, 60)
-        return theme to remainingSec
-    }
-
-    fun expireTrialIfNeeded(nowMillis: Long = System.currentTimeMillis()): StoreTheme? {
-        val trialId = prefs.getString(KEY_TRIAL_THEME_ID, null) ?: return null
-        val expiresAt = prefs.getLong(KEY_TRIAL_EXPIRES_AT_MS, 0L)
-        if (nowMillis < expiresAt) return null
-
-        val trialTheme = StoreTheme.fromId(trialId)
-        val revertTheme = loadLastOwnedStoreTheme()
-        prefs.edit()
-            .remove(KEY_TRIAL_THEME_ID)
-            .remove(KEY_TRIAL_EXPIRES_AT_MS)
-            .putString(KEY_ACTIVE_STORE_THEME, revertTheme.id)
-            .commit()
-
-        return if (!isStoreThemeUnlocked(trialTheme)) revertTheme else null
-    }
-
-    // --- Store Seekbar Skins (Waveform, Shooting Star, Angry Snake & 5 Liquid Glass Seekbars) ---
-    fun getPurchasedSeekbarIds(): Set<String> {
-        val stored = prefs.getStringSet(KEY_PURCHASED_SEEKBAR_IDS, emptySet()) ?: emptySet()
-        val combined = stored.toMutableSet()
-        combined.add(PlayerSeekbarStyle.CLASSIC.id)
-        if (prefs.getBoolean(KEY_WAVEFORM_SEEKBAR_PURCHASED, false)) {
-            combined.add(PlayerSeekbarStyle.WAVEFORM.id)
-        }
-        if (prefs.getBoolean(KEY_SHOOTING_STAR_SEEKBAR_PURCHASED, false)) {
-            combined.add(PlayerSeekbarStyle.SHOOTING_STAR.id)
-        }
-        if (prefs.getBoolean(KEY_ANGRY_SNAKE_SEEKBAR_PURCHASED, false)) {
-            combined.add(PlayerSeekbarStyle.ANGRY_SNAKE.id)
-        }
-        return combined
-    }
-
-    fun isSeekbarPurchased(style: PlayerSeekbarStyle): Boolean =
-        style == PlayerSeekbarStyle.CLASSIC || getPurchasedSeekbarIds().contains(style.id)
-
-    fun isSeekbarUnlocked(style: PlayerSeekbarStyle): Boolean {
-        return isSeekbarPurchased(style) || isPremiumActivated()
-    }
-
-    fun getActiveSeekbarStyle(): PlayerSeekbarStyle {
-        val savedId = prefs.getString(KEY_ACTIVE_SEEKBAR_STYLE, null)
-        val candidate = if (savedId != null) {
-            PlayerSeekbarStyle.fromId(savedId)
-        } else if (prefs.getBoolean(KEY_WAVEFORM_SEEKBAR_ENABLED, false)) {
-            PlayerSeekbarStyle.WAVEFORM
-        } else {
-            PlayerSeekbarStyle.CLASSIC
-        }
-        return if (isSeekbarUnlocked(candidate)) candidate else PlayerSeekbarStyle.CLASSIC
-    }
-
-    fun setActiveSeekbarStyle(style: PlayerSeekbarStyle): Boolean {
-        if (!isSeekbarUnlocked(style)) return false
-        prefs.edit()
-            .putString(KEY_ACTIVE_SEEKBAR_STYLE, style.id)
-            .putBoolean(KEY_WAVEFORM_SEEKBAR_ENABLED, style == PlayerSeekbarStyle.WAVEFORM)
-            .commit()
-        return true
-    }
-
-    fun purchaseSeekbarStyle(style: PlayerSeekbarStyle): Boolean {
-        if (style == PlayerSeekbarStyle.CLASSIC) {
-            return setActiveSeekbarStyle(PlayerSeekbarStyle.CLASSIC)
-        }
-        if (isSeekbarUnlocked(style)) {
-            return setActiveSeekbarStyle(style)
-        }
-        val costTier = style.costTier
-        val costAmount = style.costAmount.coerceAtLeast(0)
-        val shieldsCost = style.shieldsCost.coerceAtLeast(0)
-        val currentStreak = loadInitialState()
-        val forgeState = loadForgeState()
-
-        if (currentStreak.shieldsCount < shieldsCost) return false
-        val availableKeys = if (costTier != null) forgeState.getKeyCount(costTier) else 0
-        if (costTier != null && availableKeys < costAmount) return false
-
-        if (shieldsCost > 0) {
-            val updatedShields = (currentStreak.shieldsCount - shieldsCost).coerceAtLeast(0)
-            saveStreakState(currentStreak.copy(shieldsCount = updatedShields))
-        }
-
-        val updatedPurchasedIds = getPurchasedSeekbarIds().toMutableSet().apply { add(style.id) }
-        val editor = prefs.edit()
-            .putStringSet(KEY_PURCHASED_SEEKBAR_IDS, updatedPurchasedIds)
-            .putString(KEY_ACTIVE_SEEKBAR_STYLE, style.id)
-            .putBoolean(KEY_WAVEFORM_SEEKBAR_ENABLED, style == PlayerSeekbarStyle.WAVEFORM)
-
-        when (style) {
-            PlayerSeekbarStyle.WAVEFORM -> editor.putBoolean(KEY_WAVEFORM_SEEKBAR_PURCHASED, true)
-            PlayerSeekbarStyle.SHOOTING_STAR -> editor.putBoolean(KEY_SHOOTING_STAR_SEEKBAR_PURCHASED, true)
-            PlayerSeekbarStyle.ANGRY_SNAKE -> editor.putBoolean(KEY_ANGRY_SNAKE_SEEKBAR_PURCHASED, true)
-            else -> Unit
-        }
-
-        if (costTier != null && costAmount > 0) {
-            val keyPref = when (costTier) {
-                ForgeKeyTier.BRONZE -> KEY_FORGE_BRONZE_KEYS
-                ForgeKeyTier.SILVER -> KEY_FORGE_SILVER_KEYS
-                ForgeKeyTier.GOLD -> KEY_FORGE_GOLDEN_KEYS
-                ForgeKeyTier.DIAMOND -> KEY_FORGE_DIAMOND_KEYS
-            }
-            editor.putInt(keyPref, (availableKeys - costAmount).coerceAtLeast(0))
-        }
-
-        editor.commit()
-        return true
-    }
-
-    fun isWaveformSeekbarPurchased(): Boolean = isSeekbarPurchased(PlayerSeekbarStyle.WAVEFORM)
-
-    fun isWaveformSeekbarUnlocked(): Boolean = isSeekbarUnlocked(PlayerSeekbarStyle.WAVEFORM)
-
-    fun isWaveformSeekbarEnabled(): Boolean = getActiveSeekbarStyle() == PlayerSeekbarStyle.WAVEFORM
-
-    fun isShootingStarSeekbarPurchased(): Boolean = isSeekbarPurchased(PlayerSeekbarStyle.SHOOTING_STAR)
-
-    fun isShootingStarSeekbarEnabled(): Boolean = getActiveSeekbarStyle() == PlayerSeekbarStyle.SHOOTING_STAR
-
-    fun isAngrySnakeSeekbarPurchased(): Boolean = isSeekbarPurchased(PlayerSeekbarStyle.ANGRY_SNAKE)
-
-    fun isAngrySnakeSeekbarEnabled(): Boolean = getActiveSeekbarStyle() == PlayerSeekbarStyle.ANGRY_SNAKE
-
-    fun purchaseWaveformSeekbar(): Boolean = purchaseSeekbarStyle(PlayerSeekbarStyle.WAVEFORM)
-
-    fun setWaveformSeekbarEnabled(enabled: Boolean): Boolean {
-        return if (enabled) {
-            setActiveSeekbarStyle(PlayerSeekbarStyle.WAVEFORM)
-        } else if (getActiveSeekbarStyle() == PlayerSeekbarStyle.WAVEFORM) {
-            setActiveSeekbarStyle(PlayerSeekbarStyle.CLASSIC)
-        } else {
-            true
-        }
+        return safeNow
     }
 
     // --- Store Ambient Video Fill Effects (10 Blur & Fade / Black Blur Modes) ---
@@ -709,133 +421,6 @@ class StreakPreferencesRepository private constructor(context: Context) {
             editor.putInt(keyPref, (availableKeys - costAmount).coerceAtLeast(0))
         }
         editor.commit()
-        return true
-    }
-
-    // --- Store Mimic Items (Single Home Centerpiece Slot: Flame, DNA, or 5 Next-Gen Cores) ---
-    fun getPurchasedMimicIds(): Set<String> {
-        val stored = prefs.getStringSet(KEY_PURCHASED_MIMIC_IDS, emptySet()) ?: emptySet()
-        val combined = stored.toMutableSet()
-        combined.add(HomeMimicItem.STREAK_FLAME.id)
-        if (prefs.getBoolean(KEY_MIMIC_DNA_PURCHASED, false)) {
-            combined.add(HomeMimicItem.DNA_CHROMOSOME.id)
-        }
-        return combined
-    }
-
-    fun isMimicPurchased(item: HomeMimicItem): Boolean {
-        if (item.isUnlockedByDefault) return true
-        return getPurchasedMimicIds().contains(item.id)
-    }
-
-    fun isMimicUnlocked(item: HomeMimicItem): Boolean {
-        return isMimicPurchased(item) || isPremiumActivated()
-    }
-
-    fun purchaseMimicItem(item: HomeMimicItem): Boolean {
-        if (item == HomeMimicItem.DNA_CHROMOSOME) {
-            return purchaseMimicDna()
-        }
-        if (isMimicUnlocked(item)) return true
-        val costTier = item.costTier
-        val costAmount = item.costAmount.coerceAtLeast(0)
-        val shieldsCost = item.shieldsCost.coerceAtLeast(0)
-        val currentStreak = loadInitialState()
-        val forgeState = loadForgeState()
-
-        if (currentStreak.shieldsCount < shieldsCost) return false
-        val availableKeys = if (costTier != null) forgeState.getKeyCount(costTier) else 0
-        if (costTier != null && availableKeys < costAmount) return false
-
-        if (shieldsCost > 0) {
-            val updatedShields = (currentStreak.shieldsCount - shieldsCost).coerceAtLeast(0)
-            saveStreakState(currentStreak.copy(shieldsCount = updatedShields))
-        }
-
-        val updatedPurchased = getPurchasedMimicIds().toMutableSet().apply { add(item.id) }
-        val editor = prefs.edit()
-            .putStringSet(KEY_PURCHASED_MIMIC_IDS, updatedPurchased)
-            .putBoolean(KEY_MIMIC_FLAME_ENABLED, false)
-            .putBoolean(KEY_MIMIC_DNA_ENABLED, false)
-
-        if (costTier != null && costAmount > 0) {
-            val keyPref = when (costTier) {
-                ForgeKeyTier.BRONZE -> KEY_FORGE_BRONZE_KEYS
-                ForgeKeyTier.SILVER -> KEY_FORGE_SILVER_KEYS
-                ForgeKeyTier.GOLD -> KEY_FORGE_GOLDEN_KEYS
-                ForgeKeyTier.DIAMOND -> KEY_FORGE_DIAMOND_KEYS
-            }
-            editor.putInt(keyPref, (availableKeys - costAmount).coerceAtLeast(0))
-        }
-        editor.commit()
-        return true
-    }
-
-    fun isMimicFlameEnabled(): Boolean {
-        val dnaEnabled = isMimicDnaEnabled()
-        if (dnaEnabled) return false
-        return prefs.getBoolean(KEY_MIMIC_FLAME_ENABLED, true)
-    }
-
-    fun setMimicFlameEnabled(enabled: Boolean): Boolean {
-        val editor = prefs.edit().putBoolean(KEY_MIMIC_FLAME_ENABLED, enabled)
-        if (enabled) {
-            editor.putBoolean(KEY_MIMIC_DNA_ENABLED, false)
-        }
-        editor.commit()
-        return true
-    }
-
-    fun isMimicDnaPurchased(): Boolean = prefs.getBoolean(KEY_MIMIC_DNA_PURCHASED, false)
-
-    fun isMimicDnaUnlocked(): Boolean = isMimicDnaPurchased() || isPremiumActivated()
-
-    fun isMimicDnaEnabled(): Boolean = isMimicDnaUnlocked() && prefs.getBoolean(KEY_MIMIC_DNA_ENABLED, false)
-
-    fun setMimicDnaEnabled(enabled: Boolean): Boolean {
-        if (enabled && !isMimicDnaUnlocked()) return false
-        val editor = prefs.edit().putBoolean(KEY_MIMIC_DNA_ENABLED, enabled)
-        if (enabled) {
-            editor.putBoolean(KEY_MIMIC_FLAME_ENABLED, false)
-        }
-        editor.commit()
-        return true
-    }
-
-    fun purchaseMimicDna(): Boolean {
-        if (isMimicDnaUnlocked()) {
-            return setMimicDnaEnabled(true)
-        }
-        val costTier = DNA_MIMIC_COST_TIER
-        val costAmount = DNA_MIMIC_COST_AMOUNT
-        val shieldsCost = DNA_MIMIC_SHIELDS_COST
-        val currentStreak = loadInitialState()
-        val forgeState = loadForgeState()
-        val availableKeys = forgeState.getKeyCount(costTier)
-
-        if (currentStreak.shieldsCount < shieldsCost || availableKeys < costAmount) return false
-
-        if (shieldsCost > 0) {
-            val updatedShields = (currentStreak.shieldsCount - shieldsCost).coerceAtLeast(0)
-            saveStreakState(currentStreak.copy(shieldsCount = updatedShields))
-        }
-
-        val updatedPurchased = getPurchasedMimicIds().toMutableSet().apply {
-            add(HomeMimicItem.DNA_CHROMOSOME.id)
-        }
-        val keyPref = when (costTier) {
-            ForgeKeyTier.BRONZE -> KEY_FORGE_BRONZE_KEYS
-            ForgeKeyTier.SILVER -> KEY_FORGE_SILVER_KEYS
-            ForgeKeyTier.GOLD -> KEY_FORGE_GOLDEN_KEYS
-            ForgeKeyTier.DIAMOND -> KEY_FORGE_DIAMOND_KEYS
-        }
-        prefs.edit()
-            .putInt(keyPref, (availableKeys - costAmount).coerceAtLeast(0))
-            .putStringSet(KEY_PURCHASED_MIMIC_IDS, updatedPurchased)
-            .putBoolean(KEY_MIMIC_DNA_PURCHASED, true)
-            .putBoolean(KEY_MIMIC_DNA_ENABLED, true)
-            .putBoolean(KEY_MIMIC_FLAME_ENABLED, false)
-            .commit()
         return true
     }
 
@@ -1342,23 +927,6 @@ class StreakPreferencesRepository private constructor(context: Context) {
     }
 
     // --- System Settings Hub ---
-    fun getRgbAccentColor(): Long {
-        // Defaults to Neon Cyan: 0xFF00FFCC
-        return prefs.getLong(KEY_RGB_ACCENT, 0xFF00FFCCL)
-    }
-
-    fun saveRgbAccentColor(colorLong: Long) {
-        prefs.edit().putLong(KEY_RGB_ACCENT, colorLong).apply()
-    }
-
-    fun isOledBlackEnabled(): Boolean {
-        return prefs.getBoolean(KEY_OLED_BLACK, false)
-    }
-
-    fun saveOledBlackEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_OLED_BLACK, enabled).apply()
-    }
-
     fun getAutoResumePlayback(): Boolean {
         return prefs.getBoolean(KEY_AUTO_RESUME, true)
     }
@@ -1399,16 +967,7 @@ class StreakPreferencesRepository private constructor(context: Context) {
     // --- Aura Pulse Premium & Moved System Settings ---
     fun isPremiumActivated(): Boolean = prefs.getBoolean(KEY_PREMIUM_ACTIVATED, false)
     fun setPremiumActivated(activated: Boolean) {
-        val editor = prefs.edit().putBoolean(KEY_PREMIUM_ACTIVATED, activated)
-        if (activated) {
-            editor.remove(KEY_TRIAL_THEME_ID).remove(KEY_TRIAL_EXPIRES_AT_MS)
-        }
-        editor.apply()
-    }
-
-    fun getSelectedThemePresetIndex(): Int = prefs.getInt(KEY_SELECTED_THEME_PRESET, 0)
-    fun saveSelectedThemePresetIndex(index: Int) {
-        prefs.edit().putInt(KEY_SELECTED_THEME_PRESET, index).apply()
+        prefs.edit().putBoolean(KEY_PREMIUM_ACTIVATED, activated).apply()
     }
 
     fun isWifiDirectSharingEnabled(): Boolean = prefs.getBoolean(KEY_WIFI_DIRECT_SHARING, true)
@@ -1469,8 +1028,6 @@ class StreakPreferencesRepository private constructor(context: Context) {
               "roadmapCurrentLevelXp": ${xpState.currentLevelXp},
               "userName": "${getUserName()}",
               "totalWatchHours": ${getTotalWatchHours()},
-              "rgbAccent": ${getRgbAccentColor()},
-              "oledBlack": ${isOledBlackEnabled()},
               "fullScreenMode": ${isFullScreenModeEnabled()},
               "autoUltraBatterySaver": ${isAutoUltraBatterySaverEnabled()},
               "autoResume": ${getAutoResumePlayback()},
@@ -1478,8 +1035,7 @@ class StreakPreferencesRepository private constructor(context: Context) {
               "listenMinDurationSeconds": ${getListenMinDurationSeconds()},
               "listenCapsuleMiniPlayer": ${isListenCapsuleMiniPlayerEnabled()},
               "listenCrossfadeEnabled": ${isListenCrossfadeEnabled()},
-              "listenCrossfadeSeconds": ${getListenCrossfadeSeconds()},
-              "liquidGlassEnabled": ${loadLiquidGlassConfig().enabled}
+              "listenCrossfadeSeconds": ${getListenCrossfadeSeconds()}
             }
         """.trimIndent()
     }
@@ -1494,8 +1050,6 @@ class StreakPreferencesRepository private constructor(context: Context) {
                 .coerceIn(0, VaultProgressionRegistry.MAX_ROADMAP_LEVEL)
             val roadmapXp = jsonObject.optLong("roadmapCurrentLevelXp", 0L).coerceAtLeast(0L)
             val name = jsonObject.optString("userName", "Charfeddine Kahlessenane")
-            val rgb = jsonObject.optLong("rgbAccent", 0xFF00FFCCL)
-            val oled = jsonObject.optBoolean("oledBlack", false)
             val fullScreen = jsonObject.optBoolean("fullScreenMode", false)
             val autoUltraBatterySaver = jsonObject.optBoolean("autoUltraBatterySaver", isAutoUltraBatterySaverEnabled())
             val minDur = jsonObject.optInt("listenMinDurationSeconds", getListenMinDurationSeconds()).coerceAtLeast(0)
@@ -1503,7 +1057,6 @@ class StreakPreferencesRepository private constructor(context: Context) {
             val crossfadeEnabled = jsonObject.optBoolean("listenCrossfadeEnabled", isListenCrossfadeEnabled())
             val crossfadeSec = jsonObject.optInt("listenCrossfadeSeconds", getListenCrossfadeSeconds()).coerceIn(1, 12)
             val dailyListenSec = jsonObject.optInt("dailyListenSeconds", 0).coerceIn(0, DAILY_LISTEN_GOAL_SECONDS)
-            val liquidGlassOn = jsonObject.optBoolean("liquidGlassEnabled", loadLiquidGlassConfig().enabled)
 
             prefs.edit()
                 .putInt(KEY_STREAK_DAYS, streak)
@@ -1513,8 +1066,6 @@ class StreakPreferencesRepository private constructor(context: Context) {
                 .putInt(KEY_ROADMAP_UNLOCKED_LEVEL, roadmapLvl)
                 .putLong(KEY_ROADMAP_CURRENT_LEVEL_XP, roadmapXp)
                 .putString(KEY_USER_NAME, name)
-                .putLong(KEY_RGB_ACCENT, rgb)
-                .putBoolean(KEY_OLED_BLACK, oled)
                 .putBoolean(KEY_FULL_SCREEN_MODE, fullScreen)
                 .putBoolean(KEY_AUTO_ULTRA_BATTERY_SAVER, autoUltraBatterySaver)
                 .putInt(KEY_LISTEN_MIN_DURATION_SECONDS, minDur)
@@ -1522,7 +1073,6 @@ class StreakPreferencesRepository private constructor(context: Context) {
                 .putBoolean(KEY_LISTEN_CROSSFADE_ENABLED, crossfadeEnabled)
                 .putInt(KEY_LISTEN_CROSSFADE_SECONDS, crossfadeSec)
                 .putInt(KEY_DAILY_LISTEN_SECONDS, dailyListenSec)
-                .putBoolean(KEY_LIQUID_GLASS_ENABLED, liquidGlassOn)
                 .apply()
             true
         } catch (_: Exception) {
@@ -2681,39 +2231,6 @@ class StreakPreferencesRepository private constructor(context: Context) {
             rootObj.put(k, entryObj)
         }
         prefs.edit().putString(KEY_LISTEN_TRACK_METADATA_OVERRIDES_JSON, rootObj.toString()).apply()
-    }
-
-    fun loadLiquidGlassConfig(): LiquidGlassConfig {
-        return LiquidGlassConfig(
-            enabled = prefs.getBoolean(KEY_LIQUID_GLASS_ENABLED, false),
-            cornerRadiusDp = prefs.getFloat(KEY_LIQUID_GLASS_CORNER_DP, LiquidGlassConfig.DEFAULT_CORNER_RADIUS_DP),
-            blurIntensityDp = prefs.getFloat(KEY_LIQUID_GLASS_BLUR_DP, LiquidGlassConfig.DEFAULT_BLUR_INTENSITY_DP),
-            refractionPx = prefs.getFloat(KEY_LIQUID_GLASS_REFRACTION_PX, LiquidGlassConfig.DEFAULT_REFRACTION_PX),
-            specularRim = prefs.getFloat(KEY_LIQUID_GLASS_SPECULAR_RIM, LiquidGlassConfig.DEFAULT_SPECULAR_RIM),
-            tintScrim = prefs.getFloat(KEY_LIQUID_GLASS_TINT_SCRIM, LiquidGlassConfig.DEFAULT_TINT_SCRIM),
-            accentGlow = prefs.getFloat(KEY_LIQUID_GLASS_ACCENT_GLOW, LiquidGlassConfig.DEFAULT_ACCENT_GLOW),
-            edgeFalloff = prefs.getFloat(KEY_LIQUID_GLASS_EDGE_FALLOFF, LiquidGlassConfig.DEFAULT_EDGE_FALLOFF),
-            lensZoom = prefs.getFloat(KEY_LIQUID_GLASS_LENS_ZOOM, LiquidGlassConfig.DEFAULT_LENS_ZOOM),
-            refractionCurve = prefs.getFloat(KEY_LIQUID_GLASS_REFRACTION_CURVE, LiquidGlassConfig.DEFAULT_REFRACTION_CURVE),
-            dispersion = prefs.getFloat(KEY_LIQUID_GLASS_DISPERSION, LiquidGlassConfig.DEFAULT_DISPERSION)
-        ).sanitized()
-    }
-
-    fun saveLiquidGlassConfig(config: LiquidGlassConfig) {
-        val safe = config.sanitized()
-        prefs.edit()
-            .putBoolean(KEY_LIQUID_GLASS_ENABLED, safe.enabled)
-            .putFloat(KEY_LIQUID_GLASS_CORNER_DP, safe.cornerRadiusDp)
-            .putFloat(KEY_LIQUID_GLASS_BLUR_DP, safe.blurIntensityDp)
-            .putFloat(KEY_LIQUID_GLASS_REFRACTION_PX, safe.refractionPx)
-            .putFloat(KEY_LIQUID_GLASS_SPECULAR_RIM, safe.specularRim)
-            .putFloat(KEY_LIQUID_GLASS_TINT_SCRIM, safe.tintScrim)
-            .putFloat(KEY_LIQUID_GLASS_ACCENT_GLOW, safe.accentGlow)
-            .putFloat(KEY_LIQUID_GLASS_EDGE_FALLOFF, safe.edgeFalloff)
-            .putFloat(KEY_LIQUID_GLASS_LENS_ZOOM, safe.lensZoom)
-            .putFloat(KEY_LIQUID_GLASS_REFRACTION_CURVE, safe.refractionCurve)
-            .putFloat(KEY_LIQUID_GLASS_DISPERSION, safe.dispersion)
-            .apply()
     }
 
     // --- Subtitle Appearance Studio ---

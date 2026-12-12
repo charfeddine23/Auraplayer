@@ -83,6 +83,7 @@ import com.example.ui.theme.LocalAuraPowerSave
 import com.example.ui.theme.LocalLiquidGlassBackdrop
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.LocalMinGlassOpacity
+import com.example.ui.theme.aura
 import com.example.ui.theme.glassContainer
 import com.example.ui.theme.resolvedCornerDp
 import kotlin.math.PI
@@ -945,11 +946,12 @@ fun BlackBlurAmbientPickerDialog(
         exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.96f, animationSpec = tween(180)),
         modifier = modifier
     ) {
+        val aura = MaterialTheme.aura
         val glassConfig = LocalLiquidGlassConfig.current
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (glassConfig.enabled) Color(0x66000000) else Color(0x88000000))
+                .background(if (aura.isDark) Color(0x88000000) else Color(0x52181512))
                 .clickable(onClick = onDismiss)
                 .padding(horizontal = 20.dp, vertical = 24.dp),
             contentAlignment = Alignment.Center
@@ -974,9 +976,9 @@ fun BlackBlurAmbientPickerDialog(
                                     .size(34.dp)
                                     .glassContainer(
                                         isCircle = true,
-                                        fallbackBg = Color(0xFF141418),
-                                        fallbackBorder = BorderStroke(1.dp, Color(0x2AFFFFFF)),
-                                        tintColor = Color(0xFF141418),
+                                        fallbackBg = aura.surfaceSubtle,
+                                        fallbackBorder = BorderStroke(1.dp, aura.borderSubtle),
+                                        tintColor = aura.surfaceSubtle,
                                         useBackdropCapture = false
                                     ),
                                 contentAlignment = Alignment.Center
@@ -984,7 +986,7 @@ fun BlackBlurAmbientPickerDialog(
                                 Icon(
                                     imageVector = Icons.Default.Lightbulb,
                                     contentDescription = null,
-                                    tint = if (isEnabled) Color(0xFFE2E8F0) else Color(0xFF64748B),
+                                    tint = if (isEnabled) aura.accentGold else aura.textTertiary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -993,7 +995,7 @@ fun BlackBlurAmbientPickerDialog(
                                 Text(
                                     text = "Ambient Video Glow Fill",
                                     style = MaterialTheme.typography.titleSmall.copy(
-                                        color = Color(0xFFF1F5F9),
+                                        color = aura.textPrimary,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.5.sp
                                     )
@@ -1001,7 +1003,7 @@ fun BlackBlurAmbientPickerDialog(
                                 Text(
                                     text = if (isArabic) "أوضاع التمويه السينمائي الأسود (حفظ تلقائي)" else "Black Blur Cinema Modes • Auto-Saved",
                                     style = MaterialTheme.typography.bodySmall.copy(
-                                        color = Color(0xFF94A3B8),
+                                        color = aura.textSecondary,
                                         fontSize = 11.sp
                                     )
                                 )
@@ -1016,10 +1018,10 @@ fun BlackBlurAmbientPickerDialog(
                                     onToggleEnabled(checked)
                                 },
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = PureOledBlack,
-                                    checkedTrackColor = Color(0xFFE2E8F0),
-                                    uncheckedThumbColor = Color(0xFF64748B),
-                                    uncheckedTrackColor = Color(0x22FFFFFF)
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = aura.accentGold,
+                                    uncheckedThumbColor = aura.textTertiary,
+                                    uncheckedTrackColor = aura.progressTrack
                                 ),
                                 modifier = Modifier.testTag("black_blur_master_switch")
                             )
@@ -1031,7 +1033,7 @@ fun BlackBlurAmbientPickerDialog(
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = "Close",
-                                    tint = Color(0xFF94A3B8),
+                                    tint = aura.textSecondary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -1047,9 +1049,9 @@ fun BlackBlurAmbientPickerDialog(
                                 .padding(bottom = 10.dp)
                                 .glassContainer(
                                     defaultRadiusDp = 12f,
-                                    fallbackBg = Color(0xFF101217),
-                                    fallbackBorder = BorderStroke(1.dp, Color(0x44CBD5E1)),
-                                    tintColor = Color(0xFF101217),
+                                    fallbackBg = aura.accentGoldBg,
+                                    fallbackBorder = BorderStroke(1.dp, aura.accentGold.copy(alpha = 0.45f)),
+                                    tintColor = aura.dialogBg,
                                     useBackdropCapture = false
                                 )
                         ) {
@@ -1057,7 +1059,7 @@ fun BlackBlurAmbientPickerDialog(
                                 text = lockNotice.orEmpty(),
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    color = Color(0xFFCBD5E1),
+                                    color = aura.accentGold,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 11.sp
                                 ),
@@ -1077,16 +1079,16 @@ fun BlackBlurAmbientPickerDialog(
                                     .glassContainer(
                                         defaultRadiusDp = 14f,
                                         fallbackBg = when {
-                                            isSelected -> Color(0xFF141419)
-                                            !isUnlocked -> Color(0xFF08080A)
-                                            else -> Color(0xFF0B0B0E)
+                                            isSelected -> aura.accentGoldBg
+                                            !isUnlocked -> aura.surfaceSubtle.copy(alpha = 0.6f)
+                                            else -> aura.surfaceCard
                                         },
                                         fallbackBorder = BorderStroke(
                                             width = if (isSelected) 1.2.dp else 0.8.dp,
-                                            color = if (isSelected) Color(0xAAE2E8F0) else Color(0x1EFFFFFF)
+                                            color = if (isSelected) aura.accentGold else aura.borderSubtle
                                         ),
-                                        tintColor = if (isSelected) Color(0xFF181A22) else Color(0xFF0B0B0E),
-                                        accentColor = if (isSelected) Color(0xFFE2E8F0) else null,
+                                        tintColor = if (isSelected) aura.surfaceElevated else aura.surfaceCard,
+                                        accentColor = if (isSelected) aura.accentGold else null,
                                         useBackdropCapture = false
                                     )
                                     .clip(optionShape)
@@ -1119,9 +1121,9 @@ fun BlackBlurAmbientPickerDialog(
                                             text = if (isArabic) mode.titleAr else mode.titleEn,
                                             style = MaterialTheme.typography.bodyMedium.copy(
                                                 color = when {
-                                                    isSelected -> Color.White
-                                                    !isUnlocked -> Color(0xFF8A94A6)
-                                                    else -> Color(0xFFCBD5E1)
+                                                    isSelected -> aura.textPrimary
+                                                    !isUnlocked -> aura.textTertiary
+                                                    else -> aura.textPrimary
                                                 },
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                                                 fontSize = 13.sp
@@ -1133,7 +1135,7 @@ fun BlackBlurAmbientPickerDialog(
                                         Text(
                                             text = if (isArabic) mode.subtitleAr else mode.subtitleEn,
                                             style = MaterialTheme.typography.bodySmall.copy(
-                                                color = Color(0xFF7E8898),
+                                                color = aura.textSecondary,
                                                 fontSize = 10.5.sp
                                             ),
                                             maxLines = 1,
@@ -1146,13 +1148,13 @@ fun BlackBlurAmbientPickerDialog(
                                             modifier = Modifier
                                                 .size(22.dp)
                                                 .clip(CircleShape)
-                                                .background(Color(0xFFE2E8F0)),
+                                                .background(aura.accentGold),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Check,
                                                 contentDescription = "Selected",
-                                                tint = PureOledBlack,
+                                                tint = if (aura.isDark) Color(0xFF14110E) else Color.White,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                         }
@@ -1160,9 +1162,9 @@ fun BlackBlurAmbientPickerDialog(
                                         Box(
                                             modifier = Modifier.glassContainer(
                                                 defaultRadiusDp = 8f,
-                                                fallbackBg = Color(0x16CBD5E1),
-                                                fallbackBorder = BorderStroke(0.7.dp, Color(0x33CBD5E1)),
-                                                tintColor = Color(0x28CBD5E1),
+                                                fallbackBg = aura.surfaceSubtle,
+                                                fallbackBorder = BorderStroke(0.7.dp, aura.borderSubtle),
+                                                tintColor = aura.surfaceSubtle,
                                                 useBackdropCapture = false
                                             )
                                         ) {
@@ -1174,13 +1176,13 @@ fun BlackBlurAmbientPickerDialog(
                                                 Icon(
                                                     imageVector = Icons.Default.Lock,
                                                     contentDescription = null,
-                                                    tint = Color(0xFF94A3B8),
+                                                    tint = aura.textSecondary,
                                                     modifier = Modifier.size(11.dp)
                                                 )
                                                 Text(
                                                     text = "${mode.shieldsCost}🛡️+${mode.costAmount}🗝️",
                                                     style = MaterialTheme.typography.labelSmall.copy(
-                                                        color = Color(0xFF94A3B8),
+                                                        color = aura.textSecondary,
                                                         fontWeight = FontWeight.SemiBold,
                                                         fontSize = 9.5.sp
                                                     )
@@ -1191,7 +1193,7 @@ fun BlackBlurAmbientPickerDialog(
                                         Text(
                                             text = mode.shortBadge,
                                             style = MaterialTheme.typography.labelSmall.copy(
-                                                color = Color(0xFF475569),
+                                                color = aura.textTertiary,
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 10.sp
                                             )
@@ -1212,8 +1214,8 @@ fun BlackBlurAmbientPickerDialog(
                     LiquidGlassBackdropSurface(
                         config = glassConfig,
                         cornerRadiusDp = glassConfig.cornerRadiusDp.coerceIn(18f, 34f),
-                        tintColor = Color(0xFF08080B),
-                        accentColor = Color(0xFFE2E8F0),
+                        tintColor = aura.dialogBg,
+                        accentColor = aura.accentGold,
                         useBackdropCapture = true,
                         minOpacity = 0.95f,
                         modifier = Modifier
@@ -1230,8 +1232,8 @@ fun BlackBlurAmbientPickerDialog(
                 CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
                     Surface(
                         shape = RoundedCornerShape(24.dp),
-                        color = Color(0xF508080B),
-                        border = BorderStroke(1.dp, Color(0x28FFFFFF)),
+                        color = aura.dialogBg,
+                        border = BorderStroke(1.dp, aura.borderSubtle),
                         shadowElevation = 24.dp,
                         modifier = Modifier
                             .widthIn(max = 420.dp)
@@ -1261,6 +1263,7 @@ fun AmbientBlackBlurSettingsSection(
     unlockedModes: Set<AmbientBlackBlurMode> = AmbientBlackBlurMode.entries.toSet(),
     onLockedModeAttempt: ((AmbientBlackBlurMode) -> Unit)? = null
 ) {
+    val aura = MaterialTheme.aura
     val haptic = LocalHapticFeedback.current
     var lockNotice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(lockNotice) {
@@ -1281,7 +1284,7 @@ fun AmbientBlackBlurSettingsSection(
                 Icon(
                     imageVector = Icons.Default.Lightbulb,
                     contentDescription = null,
-                    tint = if (isEnabled) Color(0xFFE2E8F0) else Color(0xFF64748B),
+                    tint = if (isEnabled) aura.accentGold else aura.textTertiary,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(12.dp))
@@ -1289,7 +1292,7 @@ fun AmbientBlackBlurSettingsSection(
                     Text(
                         text = "Ambient Video Glow Fill",
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            color = Color.White,
+                            color = aura.textPrimary,
                             fontWeight = FontWeight.Bold
                         )
                     )
@@ -1300,7 +1303,7 @@ fun AmbientBlackBlurSettingsSection(
                             if (isArabic) "معطل • خلفية OLED سوداء نقية" else "Off • Pure #000000 OLED black"
                         },
                         style = MaterialTheme.typography.bodySmall.copy(
-                            color = Color(0xFF94A3B8),
+                            color = aura.textSecondary,
                             fontSize = 11.sp
                         )
                     )
@@ -1313,10 +1316,10 @@ fun AmbientBlackBlurSettingsSection(
                     onToggleEnabled(isChecked)
                 },
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = PureOledBlack,
-                    checkedTrackColor = Color(0xFFE2E8F0),
-                    uncheckedThumbColor = Color(0xFF64748B),
-                    uncheckedTrackColor = Color(0x33FFFFFF)
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = aura.accentGold,
+                    uncheckedThumbColor = aura.textTertiary,
+                    uncheckedTrackColor = aura.progressTrack
                 ),
                 modifier = Modifier.testTag("ambient_video_glow_switch")
             )
@@ -1339,9 +1342,9 @@ fun AmbientBlackBlurSettingsSection(
                             .fillMaxWidth()
                             .glassContainer(
                                 defaultRadiusDp = 10f,
-                                fallbackBg = Color(0xFF101217),
-                                fallbackBorder = BorderStroke(0.9.dp, Color(0x44CBD5E1)),
-                                tintColor = Color(0xFF101217),
+                                fallbackBg = aura.accentGoldBg,
+                                fallbackBorder = BorderStroke(0.9.dp, aura.accentGold.copy(alpha = 0.45f)),
+                                tintColor = aura.dialogBg,
                                 useBackdropCapture = false
                             )
                     ) {
@@ -1349,7 +1352,7 @@ fun AmbientBlackBlurSettingsSection(
                             text = lockNotice.orEmpty(),
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                color = Color(0xFFCBD5E1),
+                                color = aura.accentGold,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 10.5.sp
                             ),
@@ -1367,16 +1370,16 @@ fun AmbientBlackBlurSettingsSection(
                             .glassContainer(
                                 defaultRadiusDp = 12f,
                                 fallbackBg = when {
-                                    isSelected -> Color(0xFF141419)
-                                    !isUnlocked -> Color(0xFF070709)
-                                    else -> Color(0xFF0A0A0D)
+                                    isSelected -> aura.accentGoldBg
+                                    !isUnlocked -> aura.surfaceSubtle.copy(alpha = 0.6f)
+                                    else -> aura.surfaceCard
                                 },
                                 fallbackBorder = BorderStroke(
                                     width = if (isSelected) 1.dp else 0.7.dp,
-                                    color = if (isSelected) Color(0x99E2E8F0) else Color(0x1EFFFFFF)
+                                    color = if (isSelected) aura.accentGold else aura.borderSubtle
                                 ),
-                                tintColor = if (isSelected) Color(0xFF181A22) else Color(0xFF0A0A0D),
-                                accentColor = if (isSelected) Color(0xFFE2E8F0) else null,
+                                tintColor = if (isSelected) aura.surfaceElevated else aura.surfaceCard,
+                                accentColor = if (isSelected) aura.accentGold else null,
                                 useBackdropCapture = false
                             )
                             .clip(rowShape)
@@ -1409,9 +1412,9 @@ fun AmbientBlackBlurSettingsSection(
                                     text = if (isArabic) mode.titleAr else mode.titleEn,
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         color = when {
-                                            isSelected -> Color.White
-                                            !isUnlocked -> Color(0xFF8A94A6)
-                                            else -> Color(0xFFCBD5E1)
+                                            isSelected -> aura.textPrimary
+                                            !isUnlocked -> aura.textTertiary
+                                            else -> aura.textPrimary
                                         },
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                         fontSize = 12.sp
@@ -1422,7 +1425,7 @@ fun AmbientBlackBlurSettingsSection(
                                 Text(
                                     text = if (isArabic) mode.subtitleAr else mode.subtitleEn,
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        color = Color(0xFF7E8898),
+                                        color = aura.textSecondary,
                                         fontSize = 10.sp
                                     ),
                                     maxLines = 1,
@@ -1433,14 +1436,14 @@ fun AmbientBlackBlurSettingsSection(
                                 Icon(
                                     imageVector = Icons.Default.Check,
                                     contentDescription = "Active",
-                                    tint = Color(0xFFE2E8F0),
+                                    tint = aura.accentGold,
                                     modifier = Modifier.size(16.dp)
                                 )
                             } else if (!isUnlocked) {
                                 Icon(
                                     imageVector = Icons.Default.Lock,
                                     contentDescription = "Locked",
-                                    tint = Color(0xFF94A3B8),
+                                    tint = aura.textTertiary,
                                     modifier = Modifier.size(14.dp)
                                 )
                             }

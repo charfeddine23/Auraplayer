@@ -129,23 +129,14 @@ fun VideoPulseBottomBar(
         } else {
             LiquidGlassConfig(
                 enabled = true,
-                cornerRadiusDp = 34f,
-                blurIntensityDp = 18f,
-                refractionPx = 22f,
-                specularRim = 0.68f,
-                tintScrim = if (isDarkGlass) 0.30f else 0.34f,
-                accentGlow = 0.28f,
-                edgeFalloff = 0.30f,
-                lensZoom = 1.04f,
-                refractionCurve = 2.2f,
-                dispersion = 0.08f
+                cornerRadiusDp = 34f
             )
         }
     }
     val barTintColor = if (isDarkGlass) {
-        Color(0xFF0A140F)
+        Color(0xFF14110E)
     } else {
-        Color(0xFFF5FBF7)
+        Color(0xFFF8F5F0)
     }
 
     // Enforce strictly left-to-right item ordering regardless of locale or RTL layout
@@ -161,7 +152,7 @@ fun VideoPulseBottomBar(
                 config = effectiveGlassConfig,
                 isCircle = true,
                 tintColor = barTintColor,
-                accentColor = aura.accentEmerald,
+                accentColor = aura.accentGold,
                 useBackdropCapture = true,
                 minOpacity = 0f,
                 modifier = Modifier.fillMaxSize()
@@ -459,23 +450,14 @@ fun VideoPulseNavigationRail(
         } else {
             LiquidGlassConfig(
                 enabled = true,
-                cornerRadiusDp = railRadiusDp,
-                blurIntensityDp = 18f,
-                refractionPx = 22f,
-                specularRim = 0.68f,
-                tintScrim = if (isDarkGlass) 0.30f else 0.34f,
-                accentGlow = 0.28f,
-                edgeFalloff = 0.30f,
-                lensZoom = 1.04f,
-                refractionCurve = 2.2f,
-                dispersion = 0.08f
+                cornerRadiusDp = railRadiusDp
             )
         }
     }
     val railTintColor = if (isDarkGlass) {
-        Color(0xFF0A140F)
+        Color(0xFF14110E)
     } else {
-        Color(0xFFF5FBF7)
+        Color(0xFFF8F5F0)
     }
 
     Box(
@@ -491,7 +473,7 @@ fun VideoPulseNavigationRail(
             cornerRadiusDp = railRadiusDp,
             isCircle = false,
             tintColor = railTintColor,
-            accentColor = aura.accentEmerald,
+            accentColor = aura.accentGold,
             useBackdropCapture = true,
             minOpacity = 0f,
             modifier = Modifier.fillMaxSize()

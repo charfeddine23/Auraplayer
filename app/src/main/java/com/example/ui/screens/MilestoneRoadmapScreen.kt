@@ -97,12 +97,10 @@ import com.example.ui.components.LocalFloatingBottomBarPadding
 import com.example.ui.components.SerpentineRoadmapView
 import com.example.ui.components.StoreThemeShopPage
 import com.example.ui.theme.AppLanguage
-import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.GlassAlertDialog
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.LocalMinGlassOpacity
-import com.example.ui.theme.StoreTheme
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
 import com.example.ui.theme.glassContainer
@@ -139,8 +137,6 @@ fun MilestoneRoadmapScreen(
     maxShields: Int = 1000,
     currentThemeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
-    currentStoreTheme: StoreTheme = StoreTheme.DEFAULT,
-    onStoreThemeChange: (StoreTheme) -> Unit = {},
     currentLanguage: AppLanguage,
     onLanguageChange: (AppLanguage) -> Unit,
     onBack: () -> Unit,
@@ -192,24 +188,9 @@ fun MilestoneRoadmapScreen(
     val farmSecs by streakViewModel.shieldFarmSeconds.collectAsState()
     val forgeState by streakViewModel.forgeState.collectAsState()
     val flameShieldsCount = forgeState.flameShieldsCount
-    val vmActiveStoreTheme by streakViewModel.activeStoreTheme.collectAsState()
-    val purchasedThemeIds by streakViewModel.purchasedThemeIds.collectAsState()
-    val activeThemeTrial by streakViewModel.activeThemeTrial.collectAsState()
-    val isWaveformSeekbarPurchased by streakViewModel.isWaveformSeekbarPurchased.collectAsState()
-    val isWaveformSeekbarEnabled by streakViewModel.isWaveformSeekbarEnabled.collectAsState()
-    val isShootingStarSeekbarPurchased by streakViewModel.isShootingStarSeekbarPurchased.collectAsState()
-    val isAngrySnakeSeekbarPurchased by streakViewModel.isAngrySnakeSeekbarPurchased.collectAsState()
-    val purchasedSeekbarIds by streakViewModel.purchasedSeekbarIds.collectAsState()
-    val activeSeekbarStyle by streakViewModel.activeSeekbarStyle.collectAsState()
-    val isMimicFlameEnabled by streakViewModel.isMimicFlameEnabled.collectAsState()
-    val isMimicDnaPurchased by streakViewModel.isMimicDnaPurchased.collectAsState()
-    val isMimicDnaEnabled by streakViewModel.isMimicDnaEnabled.collectAsState()
-    val homeMimicConfig by streakViewModel.homeMimicConfig.collectAsState()
-    val purchasedMimicIds by streakViewModel.purchasedMimicIds.collectAsState()
     val cyberAvatarConfig by streakViewModel.cyberAvatarConfig.collectAsState()
     val purchasedAvatarIds by streakViewModel.purchasedAvatarIds.collectAsState()
     val streakUiState by streakViewModel.uiState.collectAsState()
-    val isAnyMediaPlaying by streakViewModel.isAnyMediaPlaying.collectAsState()
     val purchasedAmbientModeIds by streakViewModel.purchasedAmbientModeIds.collectAsState()
     val playerAmbientViewModel: PlayerAmbientViewModel = viewModel()
     val playerAmbientConfig by playerAmbientViewModel.config.collectAsStateWithLifecycle()
@@ -250,12 +231,12 @@ fun MilestoneRoadmapScreen(
             id = "diamond_shield",
             nameAr = "الدرع الماسي الأسطوري",
             nameEn = "Legendary Diamond Crest",
-            descriptionAr = "وسام أسطوري لمشاهدين الـ VIP يفتح عند الوصول إلى 60 سترايك متتالي وذوبان الجليد بالكامل.",
-            descriptionEn = "Legendary VIP crest unlocked at 60 consecutive streak days alongside full Mimic thaw.",
+            descriptionAr = "وسام أسطوري لمشاهدين الـ VIP يفتح عند الوصول إلى 60 سترايك متتالي.",
+            descriptionEn = "Legendary VIP crest unlocked at 60 consecutive streak days.",
             count = diamondShields,
             icon = Icons.Default.Diamond,
-            iconColor = if (aura.isDark) Color(0xFF67E8F9) else Color(0xFF0284C7),
-            bgGlow = if (aura.isDark) Color(0x2838BDF8) else Color(0x180284C7),
+            iconColor = if (aura.isDark) Color(0xFFE7CA98) else Color(0xFFB57722),
+            bgGlow = if (aura.isDark) Color(0x28D99F4B) else Color(0x18B57722),
             tagAr = if (diamondShields > 0) "أسطوري 💎" else "يفتح في اليوم 60",
             tagEn = if (diamondShields > 0) "LEGENDARY 💎" else "DAY 60+"
         ),
@@ -298,9 +279,6 @@ fun MilestoneRoadmapScreen(
             .background(aura.background)
             .testTag("achievements_shields_rewards_screen")
     ) {
-        // Active Store Theme Atmospheric Backdrop
-        AuraAtmosphericLayer()
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -1128,7 +1106,7 @@ fun MilestoneRoadmapScreen(
                                             InventoryStatChip(
                                                 label = if (isArabic) "ماسي" else "Diamond",
                                                 value = "${forgeState.diamondKeys}",
-                                                accent = if (aura.isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                                                accent = if (aura.isDark) Color(0xFFE7CA98) else Color(0xFFB57722),
                                                 modifier = Modifier.weight(1f)
                                             )
                                         }
@@ -1277,18 +1255,6 @@ fun MilestoneRoadmapScreen(
                             StoreThemeShopPage(
                             shieldsCount = shieldsCount,
                             forgeState = forgeState,
-                            currentStoreTheme = vmActiveStoreTheme,
-                            purchasedThemeIds = purchasedThemeIds,
-                            activeThemeTrial = activeThemeTrial,
-                            onEquipOwnedTheme = { theme ->
-                                streakViewModel.equipOwnedStoreTheme(theme, isArabic = isArabic)
-                            },
-                            onPurchaseTheme = { theme ->
-                                streakViewModel.purchaseStoreThemeWithKeys(theme, isArabic = isArabic)
-                            },
-                            onStartTrialTheme = { theme ->
-                                streakViewModel.startThemeTrialWithShield(theme, isArabic = isArabic)
-                            },
                             isArabic = isArabic,
                             onBack = {
                                 if (sectionTabHistory.size > 1) {
@@ -1298,51 +1264,6 @@ fun MilestoneRoadmapScreen(
                                 }
                             },
                             showHubBackButton = false,
-                            isWaveformSeekbarPurchased = isWaveformSeekbarPurchased,
-                            isWaveformSeekbarEnabled = isWaveformSeekbarEnabled,
-                            isShootingStarSeekbarPurchased = isShootingStarSeekbarPurchased,
-                            isAngrySnakeSeekbarPurchased = isAngrySnakeSeekbarPurchased,
-                            purchasedSeekbarIds = purchasedSeekbarIds,
-                            activeSeekbarStyle = activeSeekbarStyle,
-                            onPurchaseWaveformSeekbar = {
-                                streakViewModel.purchaseWaveformSeekbar(isArabic = isArabic)
-                            },
-                            onToggleWaveformSeekbar = { enabled ->
-                                streakViewModel.toggleWaveformSeekbarEnabled(enabled, isArabic = isArabic)
-                            },
-                            onPurchaseSeekbarStyle = { style ->
-                                streakViewModel.purchaseSeekbarStyle(style, isArabic = isArabic)
-                            },
-                            onSelectSeekbarStyle = { style ->
-                                streakViewModel.selectSeekbarStyle(style, isArabic = isArabic)
-                            },
-                            streakDays = streakDays,
-                            isMimicFlameEnabled = isMimicFlameEnabled,
-                            isMimicDnaPurchased = isMimicDnaPurchased,
-                            isMimicDnaEnabled = isMimicDnaEnabled,
-                            equippedHomeMimic = homeMimicConfig.equippedMimic,
-                            isHomeMimicVisible = homeMimicConfig.isMimicEnabled,
-                            dailyWatchProgress = streakUiState.dailyProgress,
-                            isPlayerActive = isAnyMediaPlaying || streakUiState.isGenuinePlaybackActive,
-                            purchasedMimicIds = purchasedMimicIds,
-                            onPurchaseHomeMimic = { item ->
-                                streakViewModel.purchaseHomeMimic(item, isArabic = isArabic)
-                            },
-                            onEquipHomeMimic = { item ->
-                                streakViewModel.equipHomeMimic(item, isArabic = isArabic)
-                            },
-                            onToggleHomeMimicVisible = { enabled ->
-                                streakViewModel.setHomeMimicEnabled(enabled, isArabic = isArabic)
-                            },
-                            onToggleMimicFlame = { enabled ->
-                                streakViewModel.toggleMimicFlameEnabled(enabled, isArabic = isArabic)
-                            },
-                            onPurchaseMimicDna = {
-                                streakViewModel.purchaseMimicDna(isArabic = isArabic)
-                            },
-                            onToggleMimicDna = { enabled ->
-                                streakViewModel.toggleMimicDnaEnabled(enabled, isArabic = isArabic)
-                            },
                             purchasedAmbientModeIds = purchasedAmbientModeIds,
                             activeAmbientMode = playerAmbientConfig.blackBlurMode,
                             isAmbientGlowEnabled = playerAmbientConfig.isAmbientGlowEnabled,

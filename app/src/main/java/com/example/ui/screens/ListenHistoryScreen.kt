@@ -100,7 +100,6 @@ import com.example.data.util.LocalMediaScanner
 import com.example.ui.components.LocalFloatingBottomBarPadding
 import com.example.ui.components.WatchEditorialEmptyCard
 import com.example.ui.components.rememberAuraUnifiedHeaderPalette
-import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LiquidGlassBackdropHolder
@@ -272,9 +271,6 @@ internal fun ListenHistoryScreen(
                     }
                 )
         ) {
-        if (glassConfig.enabled) {
-            AuraAtmosphericLayer()
-        }
         CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
         LazyColumn(
             modifier = Modifier

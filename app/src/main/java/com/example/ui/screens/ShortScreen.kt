@@ -1299,7 +1299,7 @@ private fun ShortTopOverlayBar(
                                 width = 1.dp,
                                 color = if (selected) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.24f)
                             ),
-                            tintColor = if (selected && glassEnabled) Color(0xFF22C55E) else if (!selected) Color(0xFF070A12) else null,
+                            tintColor = if (selected && glassEnabled) Color(0xFF22C55E) else if (!selected) Color(0xFF14110E) else null,
                             accentColor = if (selected) Color(0xFF22C55E) else Color.White.copy(alpha = 0.55f),
                             useBackdropCapture = false
                         )
@@ -1355,7 +1355,7 @@ private fun TopGlassCircleIconButton(
                     isCircle = true,
                     fallbackBg = containerColor,
                     fallbackBorder = BorderStroke(1.dp, borderColor),
-                    tintColor = Color(0xFF070A12),
+                    tintColor = Color(0xFF14110E),
                     accentColor = tint,
                     useBackdropCapture = false
                 ),
@@ -1564,7 +1564,7 @@ private fun ShortReelPage(
                     isCircle = true,
                     fallbackBg = Color.Black.copy(alpha = 0.65f),
                     fallbackBorder = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
-                    tintColor = Color(0xFF070A12),
+                    tintColor = Color(0xFF14110E),
                     useBackdropCapture = false
                 )
             ) {
@@ -1654,7 +1654,7 @@ private fun ShortReelPage(
                         isCircle = true,
                         fallbackBg = Color.Black.copy(alpha = 0.56f),
                         fallbackBorder = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
-                        tintColor = Color(0xFF070A12),
+                        tintColor = Color(0xFF14110E),
                         useBackdropCapture = false
                     ),
                 contentAlignment = Alignment.Center
@@ -1828,8 +1828,8 @@ private fun ShortReelPage(
                                     isCircle = true,
                                     fallbackBg = Color.Black.copy(alpha = 0.40f),
                                     fallbackBorder = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.16f)),
-                                    tintColor = Color(0xFF070A12),
-                                    accentColor = if (isPlaying) Color(0xFF00F2FE) else null,
+                                    tintColor = Color(0xFF14110E),
+                                    accentColor = if (isPlaying) Color(0xFFE7CA98) else null,
                                     useBackdropCapture = false
                                 )
                             ) {
@@ -1841,7 +1841,7 @@ private fun ShortReelPage(
                                     Icon(
                                         imageVector = Icons.Filled.GraphicEq,
                                         contentDescription = null,
-                                        tint = if (isPlaying) Color(0xFF00F2FE) else Color.White.copy(alpha = 0.7f),
+                                        tint = if (isPlaying) Color(0xFFE7CA98) else Color.White.copy(alpha = 0.7f),
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
@@ -2011,7 +2011,7 @@ private fun ReelsActionButton(
                         width = 0.8.dp,
                         color = if (isActive) tint.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.18f)
                     ),
-                    tintColor = Color(0xFF070A12),
+                    tintColor = Color(0xFF14110E),
                     accentColor = tint,
                     useBackdropCapture = false
                 ),
@@ -2069,9 +2069,9 @@ private fun ReelsRotatingAudioDisc(
             .graphicsLayer { rotationZ = angle }
             .glassContainer(
                 defaultRadiusDp = discRadius,
-                fallbackBg = Color(0xFF1A1D28),
+                fallbackBg = Color(0xFF1E1B18),
                 fallbackBorder = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.85f)),
-                tintColor = Color(0xFF141824),
+                tintColor = Color(0xFF14110E),
                 useBackdropCapture = false
             ),
         contentAlignment = Alignment.Center
@@ -2134,7 +2134,7 @@ private fun ReelsProgressScrubber(
                         isCircle = true,
                         fallbackBg = Color.Black.copy(alpha = 0.78f),
                         fallbackBorder = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
-                        tintColor = Color(0xFF070A12),
+                        tintColor = Color(0xFF14110E),
                         useBackdropCapture = false
                     )
             ) {

@@ -83,7 +83,6 @@ import com.example.data.model.FLAME_SHIELD_LABS_COUNT
 import com.example.data.model.FlameShieldCraftOption
 import com.example.data.model.FlameShieldForgeSlotState
 import com.example.data.model.ForgeUiState
-import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.LocalAuraPowerSave
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.LocalMinGlassOpacity
@@ -166,8 +165,6 @@ fun FlameShieldLabsScreen(
             .background(aura.background)
             .testTag("flame_shield_labs_screen")
     ) {
-        AuraAtmosphericLayer()
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -515,7 +512,7 @@ private fun FlameLabsTelemetryHeader(
                 LabMaterialChip(
                     label = if (isArabic) "ماسي" else "Diamond",
                     count = forgeState.diamondKeys,
-                    accent = if (aura.isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                    accent = if (aura.isDark) Color(0xFFE7CA98) else Color(0xFFB57722),
                     icon = Icons.Default.Diamond,
                     modifier = Modifier.weight(1f)
                 )
@@ -708,9 +705,9 @@ private fun FlameShieldLabCard(
                             Brush.verticalGradient(
                                 colors = if (aura.isDark) {
                                     when {
-                                        isReady -> listOf(Color(0xFF0E261E), Color(0xFF101722), Color(0xFF070A12))
-                                        isForging -> listOf(Color(0xFF2B100A), Color(0xFF170E18), Color(0xFF080A12))
-                                        else -> listOf(Color(0xFF17131B), Color(0xFF10131E), Color(0xFF080B12))
+                                        isReady -> listOf(Color(0xFF0E261E), Color(0xFF171513), Color(0xFF0E0C0B))
+                                        isForging -> listOf(Color(0xFF2B100A), Color(0xFF1A1412), Color(0xFF0E0C0B))
+                                        else -> listOf(Color(0xFF1E1B18), Color(0xFF171513), Color(0xFF0E0C0B))
                                     }
                                 } else {
                                     when {
@@ -1008,7 +1005,7 @@ private fun FlameShieldLabCard(
                             .clip(RoundedCornerShape(15.dp))
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(emeraldAccent, Color(0xFF00E5FF), goldAccent)
+                                    listOf(emeraldAccent, Color(0xFFE7CA98), goldAccent)
                                 )
                             )
                             .clickable(onClick = onClaim)
@@ -1019,14 +1016,14 @@ private fun FlameShieldLabCard(
                             Icon(
                                 imageVector = Icons.Default.CheckCircle,
                                 contentDescription = null,
-                                tint = Color(0xFF07090D),
+                                tint = Color(0xFF14110E),
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = if (isArabic) "استلام The Flame Shield الآن" else "Claim The Flame Shield Now",
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    color = Color(0xFF07090D),
+                                    color = Color(0xFF14110E),
                                     fontWeight = FontWeight.Black,
                                     fontSize = 13.5.sp
                                 )
@@ -1076,7 +1073,7 @@ private fun FlameShieldLabCard(
                                     FlameShieldCraftOption.SHIELDS_100 -> aura.accentCyan
                                     FlameShieldCraftOption.BRONZE_3 -> if (aura.isDark) Color(0xFFE59A54) else Color(0xFFB45309)
                                     FlameShieldCraftOption.SILVER_2 -> if (aura.isDark) Color(0xFFE2E8F0) else Color(0xFF475569)
-                                    FlameShieldCraftOption.DIAMOND_1 -> if (aura.isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+                                    FlameShieldCraftOption.DIAMOND_1 -> if (aura.isDark) Color(0xFFE7CA98) else Color(0xFFB57722)
                                 }
                                 val optionIcon = when (option) {
                                     FlameShieldCraftOption.SHIELDS_100 -> Icons.Default.Shield
@@ -1193,7 +1190,7 @@ private fun FlameShieldLabCard(
                             Icon(
                                 imageVector = Icons.Default.LocalFireDepartment,
                                 contentDescription = null,
-                                tint = Color(0xFF07090D),
+                                tint = Color(0xFF14110E),
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -1204,7 +1201,7 @@ private fun FlameShieldLabCard(
                                     "Ignite Lab 0$labNumber • 24h ($selectedLabel)"
                                 },
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    color = Color(0xFF07090D),
+                                    color = Color(0xFF14110E),
                                     fontWeight = FontWeight.Black,
                                     fontSize = 12.5.sp
                                 ),
@@ -1631,7 +1628,7 @@ private fun LuxuryFlameShieldCrucibleStage(
             rotate(t * 18f, pivot = center) {
                 drawCircle(
                     brush = Brush.sweepGradient(
-                        listOf(Color(0xFF34D399), Color(0xFFFFD700), Color(0xFF00E5FF), Color(0xFF34D399)),
+                        listOf(Color(0xFF34D399), Color(0xFFFFD700), Color(0xFFE7CA98), Color(0xFF34D399)),
                         center = center
                     ),
                     radius = outerR,
@@ -1682,7 +1679,7 @@ private fun LuxuryFlameShieldCrucibleStage(
                 val rPx = p.radius * minDim
                 val px = center.x + (rPx * cos(p.angle.toDouble())).toFloat()
                 val py = center.y + (rPx * sin(p.angle.toDouble())).toFloat()
-                val color = if (p.sizePx > 2.8f) Color(0xFF38BDF8) else Color(0xFFFFD700)
+                val color = if (p.sizePx > 2.8f) Color(0xFFE7CA98) else Color(0xFFD99F4B)
                 drawCircle(
                     color = color.copy(alpha = heat * 0.35f),
                     radius = p.sizePx * 2.1f,
@@ -1897,7 +1894,7 @@ private fun LuxuryMoltenTemperProgressBar(
             drawRoundRect(
                 brush = Brush.horizontalGradient(
                     colors = if (isReady) {
-                        listOf(Color(0xFF10B981), Color(0xFF00E5FF), Color(0xFFFFD700))
+                        listOf(Color(0xFF10B981), Color(0xFFE7CA98), Color(0xFFFFD700))
                     } else {
                         listOf(Color(0xFFD50000), Color(0xFFFF6D00), Color(0xFFFFD700))
                     }

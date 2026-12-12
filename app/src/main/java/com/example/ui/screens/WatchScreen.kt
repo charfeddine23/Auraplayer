@@ -148,7 +148,6 @@ import coil.request.ImageRequest
 import com.example.data.local.AmbientBlackBlurMode
 import com.example.data.local.WatchSortBy
 import com.example.data.local.WatchSortDirection
-import com.example.data.model.PlayerSeekbarStyle
 import com.example.data.preferences.StreakPreferencesRepository
 import com.example.data.preferences.VideoProgressInfo
 import com.example.data.util.EpisodeParser
@@ -203,10 +202,8 @@ import com.example.data.model.MediaItem
 import com.example.data.model.isNewWithinDays
 import com.example.data.util.LocalMediaScanner
 import com.example.ui.components.SmartFallbackCover
-import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.LocalMinGlassOpacity
-import com.example.ui.theme.PulseCyan
 import com.example.ui.theme.TextDark
 import com.example.ui.theme.aura
 import com.example.ui.theme.glassContainer
@@ -335,25 +332,6 @@ fun WatchScreen(
     var showWatchSettings by remember { mutableStateOf(false) }
     val isPremiumActivatedState by (streakViewModel?.isPremiumActivated?.collectAsStateWithLifecycle()
         ?: remember { mutableStateOf(prefsRepo.isPremiumActivated()) })
-    val purchasedSeekbarIdsState by (streakViewModel?.purchasedSeekbarIds?.collectAsStateWithLifecycle()
-        ?: remember { mutableStateOf(prefsRepo.getPurchasedSeekbarIds()) })
-    var localSeekbarStyle by remember { mutableStateOf(prefsRepo.getActiveSeekbarStyle()) }
-    val streakSeekbarStyle by (streakViewModel?.activeSeekbarStyle?.collectAsStateWithLifecycle()
-        ?: remember { mutableStateOf(localSeekbarStyle) })
-    val activeSeekbarStyle = if (streakViewModel != null) streakSeekbarStyle else localSeekbarStyle
-    val unlockedSeekbarStyles = remember(
-        isPremiumActivatedState,
-        activeSeekbarStyle,
-        purchasedSeekbarIdsState,
-        showWatchSettings
-    ) {
-        PlayerSeekbarStyle.entries.filter {
-            it == PlayerSeekbarStyle.CLASSIC ||
-                purchasedSeekbarIdsState.contains(it.id) ||
-                prefsRepo.isSeekbarUnlocked(it) ||
-                isPremiumActivatedState
-        }.toSet()
-    }
     val unlockedAmbientModes = remember(isPremiumActivatedState, playerConfig.blackBlurMode, showWatchSettings) {
         com.example.data.local.AmbientBlackBlurMode.entries
             .filter { prefsRepo.isAmbientModeUnlocked(it) || isPremiumActivatedState }
@@ -394,7 +372,6 @@ fun WatchScreen(
         if (showWatchSettings) {
             autoResumePlayback = prefsRepo.getAutoResumePlayback()
             backgroundPlayEnabled = prefsRepo.isBackgroundPlayEnabled()
-            localSeekbarStyle = prefsRepo.getActiveSeekbarStyle()
         }
     }
 
@@ -3380,8 +3357,6 @@ fun WatchScreen(
             autoResumePlayback = autoResumePlayback,
             backgroundPlayEnabled = backgroundPlayEnabled,
             isPremiumActivated = isPremiumActivatedState,
-            activeSeekbarStyle = activeSeekbarStyle,
-            unlockedSeekbarStyles = unlockedSeekbarStyles,
             unlockedAmbientModes = unlockedAmbientModes,
             bookmarkGroups = bookmarkGroups,
             localVideos = localVideos,
@@ -3498,14 +3473,6 @@ fun WatchScreen(
                 } else {
                     prefsRepo.setBackgroundPlayEnabled(enabled)
                 }
-            },
-            onSelectSeekbarStyle = { style ->
-                if (streakViewModel != null) {
-                    streakViewModel.selectSeekbarStyle(style, isArabic = isArabic)
-                } else {
-                    prefsRepo.setActiveSeekbarStyle(style)
-                }
-                localSeekbarStyle = style
             },
             onSelectSeekbarThickness = { thickness ->
                 playerAmbientViewModel.setSeekbarThickness(thickness)
@@ -5990,7 +5957,7 @@ private fun GalleryMosaicTileCard(
             .background(aura.surfaceCard)
             .then(
                 if (isSelected) {
-                    Modifier.border(2.dp, aura.accentCyan)
+                    Modifier.border(2.dp, aura.accentGold)
                 } else {
                     Modifier
                 }
@@ -6092,7 +6059,7 @@ private fun GalleryMosaicTileCard(
                     modifier = Modifier
                         .fillMaxWidth(savedProgress.progress.coerceIn(0.02f, 1f))
                         .fillMaxHeight()
-                        .background(PulseCyan)
+                        .background(aura.accentGold)
                 )
             }
         }

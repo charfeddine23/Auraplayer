@@ -595,17 +595,12 @@ internal fun rememberCoverAdaptedAuraPalette(
             accentViolet = darkSecondary,
             primaryCtaBg = ctaBg,
             primaryCtaContent = Color(0xFF14110E),
-            unselectedChipBg = elevatedSurface.copy(alpha = 0.62f),
-            ambientPrimary = darkPrimary,
-            ambientSecondary = darkSecondary,
-            ambientTertiary = albumPalette.glowHighlight,
-            borderBrushStart = darkPrimary.copy(alpha = 0.65f),
-            borderBrushEnd = darkSecondary.copy(alpha = 0.35f)
+            unselectedChipBg = elevatedSurface.copy(alpha = 0.62f)
         )
     } else {
         val lightPrimary = tuneLightSurfaceAccent(albumPalette.vibrantPrimary)
         val lightSecondary = tuneLightSurfaceAccent(albumPalette.vibrantSecondary)
-        val ctaBg = Color(0xFF0F172A)
+        val ctaBg = Color(0xFF181512)
         baseAura.copy(
             background = lerp(baseAura.background, albumPalette.vibrantPrimary, 0.12f),
             backgroundAlt = lerp(baseAura.backgroundAlt, albumPalette.vibrantSecondary, 0.12f),
@@ -624,12 +619,7 @@ internal fun rememberCoverAdaptedAuraPalette(
             accentViolet = lightSecondary,
             primaryCtaBg = ctaBg,
             primaryCtaContent = Color.White,
-            unselectedChipBg = lerp(baseAura.unselectedChipBg, lightPrimary, 0.06f),
-            ambientPrimary = lightPrimary,
-            ambientSecondary = lightSecondary,
-            ambientTertiary = albumPalette.glowHighlight,
-            borderBrushStart = lightPrimary.copy(alpha = 0.56f),
-            borderBrushEnd = lightSecondary.copy(alpha = 0.30f)
+            unselectedChipBg = lerp(baseAura.unselectedChipBg, lightPrimary, 0.06f)
         )
     }
 }
@@ -749,16 +739,7 @@ internal fun ListenFloatingGlassPillSurface(
         } else {
             LiquidGlassConfig(
                 enabled = true,
-                cornerRadiusDp = 34f,
-                blurIntensityDp = 18f,
-                refractionPx = 22f,
-                specularRim = 0.68f,
-                tintScrim = if (isDarkGlass) 0.30f else 0.34f,
-                accentGlow = 0.28f,
-                edgeFalloff = 0.30f,
-                lensZoom = 1.04f,
-                refractionCurve = 2.2f,
-                dispersion = 0.08f
+                cornerRadiusDp = 34f
             )
         }
     }

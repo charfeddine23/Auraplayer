@@ -84,7 +84,6 @@ import com.example.ui.components.toPulseHomeMediaItem
 import com.example.ui.components.formatCleanTitle
 import com.example.ui.components.rememberAuraUnifiedHeaderPalette
 import com.example.ui.theme.AppLanguage
-import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.CairoFontFamily
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
@@ -290,10 +289,6 @@ fun MySpaceScreen(
             }
             .testTag("my_space_screen")
     ) {
-        if (aura.hasGridBackdrop || glassConfig.enabled) {
-            AuraAtmosphericLayer()
-        }
-
         Column(modifier = Modifier.fillMaxSize()) {
             AuraUnifiedTopBanner(
                 palette = headerPalette,

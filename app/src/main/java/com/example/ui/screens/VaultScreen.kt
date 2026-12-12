@@ -107,7 +107,6 @@ import com.example.data.model.LocalDeviceVideo
 import com.example.data.model.MediaItem
 import com.example.data.preferences.StreakPreferencesRepository
 import com.example.data.util.LocalMediaScanner
-import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.GlassAlertDialog
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalMinGlassOpacity
@@ -343,8 +342,6 @@ fun VaultScreen(
             .background(aura.background)
             .testTag("vault_screen")
     ) {
-        AuraAtmosphericLayer()
-
         CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
             Column(
                 modifier = Modifier

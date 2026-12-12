@@ -228,7 +228,6 @@ import androidx.media3.ui.PlayerView
 import com.example.R
 import com.example.data.local.AmbientBlackBlurMode
 import com.example.data.model.MediaItem
-import com.example.data.model.PlayerSeekbarStyle
 import com.example.data.model.VaultProgressionRegistry
 import com.example.data.util.LocalMediaScanner
 import com.example.data.util.SecurityUtils
@@ -244,6 +243,7 @@ import com.example.ui.theme.LocalLiquidGlassBackdrop
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.LocalStableStatusBarTop
+import com.example.ui.theme.aura
 import com.example.ui.theme.glassContainer
 import com.example.ui.theme.resolvedCornerDp
 import com.example.ui.viewmodel.PlayerAmbientViewModel
@@ -257,21 +257,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.cos
-import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
-// Design Tokens for Liquid Glass Dark Mode
-val NeonCyan = Color(0xFF00FFCC)
-val NeonBlue = Color(0xFF0088FF)
-val GlassContainerBg = Color(0xF50B111E)
-val GlassBorderStroke = Color(0x3300FFCC)
+// Watch Luxury Video Player Overlay Tokens
+private val WatchGoldBright = Color(0xFFE7CA98)
+private val WatchGoldRich = Color(0xFFD99F4B)
+private val WatchGoldWarning = Color(0xFFE5A94C)
+private val WatchObsidianGlass = Color(0xEB14110E)
+private val WatchObsidianInk = Color(0xFF14110E)
+private val WatchIvoryText = Color(0xFFF4F0EA)
 
 @OptIn(UnstableApi::class)
 enum class VideoResizeMode(val title: String, val exoMode: Int) {
@@ -343,15 +340,18 @@ fun ExoVideoPlayer(
     val subtitleStyle by playerAmbientViewModel.subtitleStyle.collectAsStateWithLifecycle()
     val isRtlLayout = LocalLayoutDirection.current == LayoutDirection.Rtl
 
+    val aura = MaterialTheme.aura
+    val controlCapsuleBg = if (aura.isDark) Color(0xEB171513) else aura.dialogBg.copy(alpha = 0.94f)
+    val controlCapsuleBorder = aura.borderSubtle
+    val controlPillBg = if (aura.isDark) Color(0x28F4F0EA) else aura.surfaceSubtle
+    val controlPillBorder = if (aura.isDark) Color(0x38F4F0EA) else aura.borderSubtle
+    val controlText = aura.textPrimary
+    val controlMutedText = aura.textSecondary
+    val controlAccent = aura.accentGold
+    val controlOnAccentInk = if (aura.isDark) WatchObsidianInk else Color.White
+
     val streakState = streakViewModel?.uiState?.collectAsState()?.value
     val isPremiumActivated = streakViewModel?.isPremiumActivated?.collectAsState()?.value ?: prefsRepo.isPremiumActivated()
-    val isWaveformSeekbarEnabled = streakViewModel?.isWaveformSeekbarEnabled?.collectAsState()?.value ?: prefsRepo.isWaveformSeekbarEnabled()
-    val activeSeekbarStyle = streakViewModel?.activeSeekbarStyle?.collectAsState()?.value ?: prefsRepo.getActiveSeekbarStyle()
-    val effectiveSeekbarStyle = when {
-        activeSeekbarStyle != PlayerSeekbarStyle.CLASSIC -> activeSeekbarStyle
-        isWaveformSeekbarEnabled -> PlayerSeekbarStyle.WAVEFORM
-        else -> PlayerSeekbarStyle.CLASSIC
-    }
     val purchasedAmbientIds by (streakViewModel?.purchasedAmbientModeIds?.collectAsState()
         ?: remember { mutableStateOf(prefsRepo.getPurchasedAmbientModeIds()) })
     val isAntiCheatSeekingLocked = !isPremiumActivated && streakState != null && !streakState.isGoalCompletedToday
@@ -1442,11 +1442,11 @@ fun ExoVideoPlayer(
                     .clip(RoundedCornerShape(pipCorner.dp))
                     .background(Color.Black)
                     .border(
-                        width = if (glassConfig.enabled) (1.0f + glassConfig.specularRim * 0.8f).dp else 1.4.dp,
+                        width = 1.4.dp,
                         brush = Brush.linearGradient(
                             listOf(
-                                NeonCyan.copy(alpha = 0.88f),
-                                NeonBlue.copy(alpha = 0.78f)
+                                WatchGoldBright.copy(alpha = 0.90f),
+                                WatchGoldRich.copy(alpha = 0.80f)
                             )
                         ),
                         shape = RoundedCornerShape(pipCorner.dp)
@@ -2074,10 +2074,10 @@ fun ExoVideoPlayer(
                         .height(200.dp)
                         .glassContainer(
                             defaultRadiusDp = 22f,
-                            fallbackBg = Color(0xD90E1422),
-                            fallbackBorder = BorderStroke(1.2.dp, Color(0x66FFD700)),
-                            tintColor = Color(0xFF0E1422),
-                            accentColor = Color(0xFFFFD700)
+                            fallbackBg = controlCapsuleBg,
+                            fallbackBorder = BorderStroke(1.2.dp, WatchGoldRich.copy(alpha = 0.55f)),
+                            tintColor = controlCapsuleBg,
+                            accentColor = WatchGoldRich
                         )
                 ) {
                     Column(
@@ -2090,7 +2090,7 @@ fun ExoVideoPlayer(
                         Icon(
                             imageVector = Icons.Default.BrightnessHigh,
                             contentDescription = "Brightness",
-                            tint = Color(0xFFFFD700),
+                            tint = controlAccent,
                             modifier = Modifier.size(20.dp)
                         )
 
@@ -2101,7 +2101,7 @@ fun ExoVideoPlayer(
                                 .width(10.dp)
                                 .padding(vertical = 8.dp)
                                 .clip(RoundedCornerShape(5.dp))
-                                .background(Color(0x33FFFFFF)),
+                                .background(aura.progressTrack),
                             contentAlignment = Alignment.BottomCenter
                         ) {
                             Box(
@@ -2111,7 +2111,7 @@ fun ExoVideoPlayer(
                                     .clip(RoundedCornerShape(5.dp))
                                     .background(
                                         Brush.verticalGradient(
-                                            listOf(Color(0xFFFFD700), Color(0xFFFF9100))
+                                            listOf(WatchGoldBright, WatchGoldRich)
                                         )
                                     )
                             )
@@ -2121,7 +2121,7 @@ fun ExoVideoPlayer(
                             text = "${(uiState.brightness * 100).toInt()}%",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = controlText,
                                 fontSize = 11.sp
                             )
                         )
@@ -2144,10 +2144,10 @@ fun ExoVideoPlayer(
                         .height(200.dp)
                         .glassContainer(
                             defaultRadiusDp = 22f,
-                            fallbackBg = Color(0xD90E1422),
-                            fallbackBorder = BorderStroke(1.2.dp, NeonCyan.copy(alpha = 0.7f)),
-                            tintColor = Color(0xFF0E1422),
-                            accentColor = NeonCyan
+                            fallbackBg = controlCapsuleBg,
+                            fallbackBorder = BorderStroke(1.2.dp, controlAccent.copy(alpha = 0.65f)),
+                            tintColor = controlCapsuleBg,
+                            accentColor = controlAccent
                         )
                 ) {
                     Column(
@@ -2160,7 +2160,7 @@ fun ExoVideoPlayer(
                         Icon(
                             imageVector = Icons.Default.VolumeUp,
                             contentDescription = "Volume",
-                            tint = NeonCyan,
+                            tint = controlAccent,
                             modifier = Modifier.size(20.dp)
                         )
 
@@ -2171,7 +2171,7 @@ fun ExoVideoPlayer(
                                 .width(10.dp)
                                 .padding(vertical = 8.dp)
                                 .clip(RoundedCornerShape(5.dp))
-                                .background(Color(0x33FFFFFF)),
+                                .background(aura.progressTrack),
                             contentAlignment = Alignment.BottomCenter
                         ) {
                             Box(
@@ -2181,7 +2181,7 @@ fun ExoVideoPlayer(
                                     .clip(RoundedCornerShape(5.dp))
                                     .background(
                                         Brush.verticalGradient(
-                                            listOf(NeonCyan, Color(0xFF0088FF))
+                                            listOf(WatchGoldBright, WatchGoldRich)
                                         )
                                     )
                             )
@@ -2191,7 +2191,7 @@ fun ExoVideoPlayer(
                             text = "${(uiState.volume * 100).toInt()}%",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = controlText,
                                 fontSize = 11.sp
                             )
                         )
@@ -2211,10 +2211,10 @@ fun ExoVideoPlayer(
                 Box(
                     modifier = Modifier.glassContainer(
                         defaultRadiusDp = 22f,
-                        fallbackBg = Color(0xE60E1422),
-                        fallbackBorder = BorderStroke(1.2.dp, NeonCyan.copy(alpha = 0.7f)),
-                        tintColor = Color(0xFF0E1422),
-                        accentColor = NeonCyan
+                        fallbackBg = controlCapsuleBg,
+                        fallbackBorder = BorderStroke(1.2.dp, controlAccent.copy(alpha = 0.65f)),
+                        tintColor = controlCapsuleBg,
+                        accentColor = controlAccent
                     )
                 ) {
                     Row(
@@ -2224,7 +2224,7 @@ fun ExoVideoPlayer(
                         Icon(
                             imageVector = if (isSeekingForward) Icons.Default.FastForward else Icons.Default.FastRewind,
                             contentDescription = if (isSeekingForward) "Forward" else "Rewind",
-                            tint = NeonCyan,
+                            tint = controlAccent,
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
@@ -2232,7 +2232,7 @@ fun ExoVideoPlayer(
                             text = seekPreviewText,
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = controlText
                             )
                         )
                     }
@@ -2291,12 +2291,21 @@ fun ExoVideoPlayer(
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xD907090F),
-                                Color(0x3307090F),
-                                Color(0x2207090F),
-                                Color(0xF007090F)
-                            )
+                            colors = if (aura.isDark) {
+                                listOf(
+                                    Color(0xD90E0C0B),
+                                    Color(0x330E0C0B),
+                                    Color(0x220E0C0B),
+                                    Color(0xEB0E0C0B)
+                                )
+                            } else {
+                                listOf(
+                                    Color(0x780E0C0B),
+                                    Color(0x140E0C0B),
+                                    Color(0x100E0C0B),
+                                    Color(0x880E0C0B)
+                                )
+                            }
                         )
                     )
             ) {
@@ -2307,8 +2316,8 @@ fun ExoVideoPlayer(
                         .navigationBarsPadding()
                 ) {
                     // -------------------------------------------------------------
-                    // TOP BAR: Clean Liquid Glass Container
-                    // Contains ONLY: Back Arrow & Video Title on the Right, and Quality Badge on the Left
+                    // TOP BAR: Clean Watch Glass Container
+                    // Contains Back Arrow & Video Title, PiP & Quality Badge
                     // -------------------------------------------------------------
                     Box(
                         modifier = Modifier
@@ -2317,10 +2326,10 @@ fun ExoVideoPlayer(
                             .padding(horizontal = 16.dp, vertical = 8.dp)
                             .glassContainer(
                                 defaultRadiusDp = 22f,
-                                fallbackBg = GlassContainerBg,
-                                fallbackBorder = BorderStroke(1.dp, GlassBorderStroke),
-                                tintColor = Color(0xFF0B111E),
-                                accentColor = NeonCyan
+                                fallbackBg = controlCapsuleBg,
+                                fallbackBorder = BorderStroke(1.dp, controlCapsuleBorder),
+                                tintColor = controlCapsuleBg,
+                                accentColor = controlAccent
                             )
                     ) {
                         val displayTitle = formatDisplayTitle(
@@ -2336,7 +2345,7 @@ fun ExoVideoPlayer(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                // Left Side: Back Button & Video Title (العنوان في الجهة اليسرى)
+                                // Left Side: Back Button & Video Title
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.weight(1f, fill = false)
@@ -2353,7 +2362,7 @@ fun ExoVideoPlayer(
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                             contentDescription = "Back",
-                                            tint = Color.White,
+                                            tint = controlText,
                                             modifier = Modifier.size(22.dp)
                                         )
                                     }
@@ -2365,7 +2374,7 @@ fun ExoVideoPlayer(
                                             text = displayTitle,
                                             style = MaterialTheme.typography.titleMedium.copy(
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color.White,
+                                                color = controlText,
                                                 fontSize = 14.sp
                                             ),
                                             maxLines = 1,
@@ -2395,24 +2404,24 @@ fun ExoVideoPlayer(
                                             Icon(
                                                 imageVector = Icons.Default.PictureInPictureAlt,
                                                 contentDescription = "Picture in Picture",
-                                                tint = Color.White,
+                                                tint = controlText,
                                                 modifier = Modifier.size(19.dp)
                                             )
                                         }
                                     }
 
                                     QualityBadgeChip(
-                                        qualityText = mediaItem.qualityTag.ifBlank { "4K HDR" }
+                                        qualityText = mediaItem.qualityTag.ifBlank { "4K HDR" },
+                                        accentColor = controlAccent,
+                                        bgColor = aura.accentGoldBg
                                     )
                                 }
                             }
                         }
                     }
 
-                    // Center controls removed from vertical flow — anchored directly at exact Box(Alignment.Center) below!
-
                     // -------------------------------------------------------------
-                    // BOTTOM BAR: Compact Unified Frosted Surface with Configurable Seekbar Position
+                    // BOTTOM BAR: Compact Unified Watch Frosted Surface with Default Classic Seekbar
                     // Progress Slider starts from Left and ends at Right
                     // -------------------------------------------------------------
                     Box(
@@ -2422,10 +2431,10 @@ fun ExoVideoPlayer(
                             .padding(horizontal = 16.dp, vertical = 4.dp)
                             .glassContainer(
                                 defaultRadiusDp = 22f,
-                                fallbackBg = GlassContainerBg,
-                                fallbackBorder = BorderStroke(1.dp, GlassBorderStroke),
-                                tintColor = Color(0xFF0B111E),
-                                accentColor = NeonCyan
+                                fallbackBg = controlCapsuleBg,
+                                fallbackBorder = BorderStroke(1.dp, controlCapsuleBorder),
+                                tintColor = controlCapsuleBg,
+                                accentColor = controlAccent
                             )
                     ) {
                         // Standard LTR Layout Direction: progress bar starts from Left and ends at Right
@@ -2444,11 +2453,7 @@ fun ExoVideoPlayer(
                                 val displayedBookmarks = if (persistentConfig.showBookmarkMarkersOnSeekbar) bookmarks else emptyList()
                                 val thicknessScale = persistentConfig.seekbarThickness.scaleFactor
                                 val glowScale = persistentConfig.seekbarGlowIntensity.alphaMultiplier
-                                val seekbarBoxHeight = if (effectiveSeekbarStyle != PlayerSeekbarStyle.CLASSIC) {
-                                    (persistentConfig.seekbarThickness.containerHeightDp - 6).coerceAtLeast(26).dp
-                                } else {
-                                    (20f * thicknessScale).dp.coerceAtLeast(18.dp)
-                                }
+                                val seekbarBoxHeight = (20f * thicknessScale).dp.coerceAtLeast(18.dp)
 
                                 @Composable
                                 fun SeekbarTrackView() {
@@ -2458,24 +2463,12 @@ fun ExoVideoPlayer(
                                             .height(seekbarBoxHeight),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                    when (effectiveSeekbarStyle) {
-                                        PlayerSeekbarStyle.WAVEFORM -> {
-                                            WaveformAudioSeekbar(
-                                                mediaId = mediaItem.id,
-                                                progressRatioProvider = progressRatioProvider,
-                                                durationMs = uiState.durationMs,
-                                                isPlaying = uiState.isPlaying && !uiState.isBuffering,
-                                                isDragging = isDraggingSeekbar,
-                                                isAntiCheatLocked = uiState.isAntiCheatLocked,
-                                                activePrimaryColor = NeonCyan,
-                                                activeSecondaryColor = NeonBlue,
-                                                bookmarks = displayedBookmarks,
-                                                thicknessScale = thicknessScale,
-                                                glowScale = glowScale,
-                                                onLockedAttempt = {
-                                                    triggerStrikeLockAlert("Seeking Anti-Cheat")
-                                                },
-                                                onSeekStart = { ratio ->
+                                        val sliderProgress = progressRatioProvider()
+                                        Slider(
+                                            value = sliderProgress,
+                                            enabled = !uiState.isAntiCheatLocked,
+                                            onValueChange = { ratio ->
+                                                if (!uiState.isAntiCheatLocked) {
                                                     controlInteractionNonce++
                                                     isDraggingSeekbar = true
                                                     val target = (ratio * uiState.durationMs).toLong().coerceIn(0L, uiState.durationMs)
@@ -2484,18 +2477,10 @@ fun ExoVideoPlayer(
                                                     if (persistentConfig.liveSeekPreview) {
                                                         exoPlayer.seekTo(target)
                                                     }
-                                                    uiState = uiState.copy(currentPositionMs = target)
-                                                },
-                                                onSeekUpdate = { ratio ->
-                                                    val target = (ratio * uiState.durationMs).toLong().coerceIn(0L, uiState.durationMs)
-                                                    scrubbedPositionMs = target
-                                                    smoothPositionMs = target
-                                                    if (persistentConfig.liveSeekPreview) {
-                                                        exoPlayer.seekTo(target)
-                                                    }
-                                                    uiState = uiState.copy(currentPositionMs = target)
-                                                },
-                                                onSeekFinish = {
+                                                }
+                                            },
+                                            onValueChangeFinished = {
+                                                if (!uiState.isAntiCheatLocked) {
                                                     controlInteractionNonce++
                                                     exoPlayer.seekTo(scrubbedPositionMs)
                                                     smoothPositionMs = scrubbedPositionMs
@@ -2509,255 +2494,44 @@ fun ExoVideoPlayer(
                                                         positionMs = scrubbedPositionMs,
                                                         thumbnailRes = mediaItem.posterRes
                                                     )
-                                                },
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .fillMaxHeight()
-                                                    .testTag("video_player_progress_slider")
-                                            )
-                                        }
-                                        PlayerSeekbarStyle.SHOOTING_STAR -> {
-                                            ShootingStarSeekbar(
-                                                progressRatioProvider = progressRatioProvider,
-                                                durationMs = uiState.durationMs,
-                                                isPlaying = uiState.isPlaying && !uiState.isBuffering,
-                                                isDragging = isDraggingSeekbar,
-                                                isAntiCheatLocked = uiState.isAntiCheatLocked,
-                                                activePrimaryColor = NeonCyan,
-                                                activeSecondaryColor = NeonBlue,
-                                                bookmarks = displayedBookmarks,
-                                                thicknessScale = thicknessScale,
-                                                glowScale = glowScale,
-                                                onLockedAttempt = {
-                                                    triggerStrikeLockAlert("Seeking Anti-Cheat")
-                                                },
-                                                onSeekStart = { ratio ->
-                                                    controlInteractionNonce++
-                                                    isDraggingSeekbar = true
-                                                    val target = (ratio * uiState.durationMs).toLong().coerceIn(0L, uiState.durationMs)
-                                                    scrubbedPositionMs = target
-                                                    smoothPositionMs = target
-                                                    if (persistentConfig.liveSeekPreview) {
-                                                        exoPlayer.seekTo(target)
-                                                    }
-                                                    uiState = uiState.copy(currentPositionMs = target)
-                                                },
-                                                onSeekUpdate = { ratio ->
-                                                    val target = (ratio * uiState.durationMs).toLong().coerceIn(0L, uiState.durationMs)
-                                                    scrubbedPositionMs = target
-                                                    smoothPositionMs = target
-                                                    if (persistentConfig.liveSeekPreview) {
-                                                        exoPlayer.seekTo(target)
-                                                    }
-                                                    uiState = uiState.copy(currentPositionMs = target)
-                                                },
-                                                onSeekFinish = {
-                                                    controlInteractionNonce++
-                                                    exoPlayer.seekTo(scrubbedPositionMs)
-                                                    smoothPositionMs = scrubbedPositionMs
-                                                    uiState = uiState.copy(currentPositionMs = scrubbedPositionMs)
-                                                    isDraggingSeekbar = false
-                                                    prefsRepo.saveVideoProgress(
-                                                        id = mediaItem.id,
-                                                        uri = mediaItem.uriString,
-                                                        title = mediaItem.title,
-                                                        durationMs = uiState.durationMs,
-                                                        positionMs = scrubbedPositionMs,
-                                                        thumbnailRes = mediaItem.posterRes
-                                                    )
-                                                },
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .fillMaxHeight()
-                                                    .testTag("video_player_progress_slider")
-                                            )
-                                        }
-                                        PlayerSeekbarStyle.ANGRY_SNAKE -> {
-                                            AngrySnakeSeekbar(
-                                                progressRatioProvider = progressRatioProvider,
-                                                durationMs = uiState.durationMs,
-                                                isPlaying = uiState.isPlaying && !uiState.isBuffering,
-                                                isDragging = isDraggingSeekbar,
-                                                isAntiCheatLocked = uiState.isAntiCheatLocked,
-                                                bookmarks = displayedBookmarks,
-                                                thicknessScale = thicknessScale,
-                                                glowScale = glowScale,
-                                                onLockedAttempt = {
-                                                    triggerStrikeLockAlert("Seeking Anti-Cheat")
-                                                },
-                                                onSeekStart = { ratio ->
-                                                    controlInteractionNonce++
-                                                    isDraggingSeekbar = true
-                                                    val target = (ratio * uiState.durationMs).toLong().coerceIn(0L, uiState.durationMs)
-                                                    scrubbedPositionMs = target
-                                                    smoothPositionMs = target
-                                                    if (persistentConfig.liveSeekPreview) {
-                                                        exoPlayer.seekTo(target)
-                                                    }
-                                                    uiState = uiState.copy(currentPositionMs = target)
-                                                },
-                                                onSeekUpdate = { ratio ->
-                                                    val target = (ratio * uiState.durationMs).toLong().coerceIn(0L, uiState.durationMs)
-                                                    scrubbedPositionMs = target
-                                                    smoothPositionMs = target
-                                                    if (persistentConfig.liveSeekPreview) {
-                                                        exoPlayer.seekTo(target)
-                                                    }
-                                                    uiState = uiState.copy(currentPositionMs = target)
-                                                },
-                                                onSeekFinish = {
-                                                    controlInteractionNonce++
-                                                    exoPlayer.seekTo(scrubbedPositionMs)
-                                                    smoothPositionMs = scrubbedPositionMs
-                                                    uiState = uiState.copy(currentPositionMs = scrubbedPositionMs)
-                                                    isDraggingSeekbar = false
-                                                    prefsRepo.saveVideoProgress(
-                                                        id = mediaItem.id,
-                                                        uri = mediaItem.uriString,
-                                                        title = mediaItem.title,
-                                                        durationMs = uiState.durationMs,
-                                                        positionMs = scrubbedPositionMs,
-                                                        thumbnailRes = mediaItem.posterRes
-                                                    )
-                                                },
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .fillMaxHeight()
-                                                    .testTag("video_player_progress_slider")
-                                            )
-                                        }
-                                        PlayerSeekbarStyle.PLASMA_KATANA,
-                                        PlayerSeekbarStyle.QUANTUM_COLLIDER,
-                                        PlayerSeekbarStyle.DOUBLE_HELIX_GENE,
-                                        PlayerSeekbarStyle.EVENT_HORIZON,
-                                        PlayerSeekbarStyle.CYBER_MATRIX_CODE -> {
-                                            LiquidGlassSeekbarDispatcher(
-                                                style = effectiveSeekbarStyle,
-                                                progressRatioProvider = progressRatioProvider,
-                                                durationMs = uiState.durationMs,
-                                                isPlaying = uiState.isPlaying && !uiState.isBuffering,
-                                                isDragging = isDraggingSeekbar,
-                                                isAntiCheatLocked = uiState.isAntiCheatLocked,
-                                                bookmarks = displayedBookmarks,
-                                                thicknessScale = thicknessScale,
-                                                glowScale = glowScale,
-                                                onLockedAttempt = {
-                                                    triggerStrikeLockAlert("Seeking Anti-Cheat")
-                                                },
-                                                onSeekStart = { ratio ->
-                                                    controlInteractionNonce++
-                                                    isDraggingSeekbar = true
-                                                    val target = (ratio * uiState.durationMs).toLong().coerceIn(0L, uiState.durationMs)
-                                                    scrubbedPositionMs = target
-                                                    smoothPositionMs = target
-                                                    if (persistentConfig.liveSeekPreview) {
-                                                        exoPlayer.seekTo(target)
-                                                    }
-                                                    uiState = uiState.copy(currentPositionMs = target)
-                                                },
-                                                onSeekUpdate = { ratio ->
-                                                    val target = (ratio * uiState.durationMs).toLong().coerceIn(0L, uiState.durationMs)
-                                                    scrubbedPositionMs = target
-                                                    smoothPositionMs = target
-                                                    if (persistentConfig.liveSeekPreview) {
-                                                        exoPlayer.seekTo(target)
-                                                    }
-                                                    uiState = uiState.copy(currentPositionMs = target)
-                                                },
-                                                onSeekFinish = {
-                                                    controlInteractionNonce++
-                                                    exoPlayer.seekTo(scrubbedPositionMs)
-                                                    smoothPositionMs = scrubbedPositionMs
-                                                    uiState = uiState.copy(currentPositionMs = scrubbedPositionMs)
-                                                    isDraggingSeekbar = false
-                                                    prefsRepo.saveVideoProgress(
-                                                        id = mediaItem.id,
-                                                        uri = mediaItem.uriString,
-                                                        title = mediaItem.title,
-                                                        durationMs = uiState.durationMs,
-                                                        positionMs = scrubbedPositionMs,
-                                                        thumbnailRes = mediaItem.posterRes
-                                                    )
-                                                },
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .fillMaxHeight()
-                                                    .testTag("video_player_progress_slider")
-                                            )
-                                        }
-                                        PlayerSeekbarStyle.CLASSIC -> {
-                                            val sliderProgress = progressRatioProvider()
-                                            Slider(
-                                                value = sliderProgress,
-                                                enabled = !uiState.isAntiCheatLocked,
-                                                onValueChange = { ratio ->
-                                                    if (!uiState.isAntiCheatLocked) {
-                                                        controlInteractionNonce++
-                                                        isDraggingSeekbar = true
-                                                        val target = (ratio * uiState.durationMs).toLong().coerceIn(0L, uiState.durationMs)
-                                                        scrubbedPositionMs = target
-                                                        smoothPositionMs = target
-                                                        if (persistentConfig.liveSeekPreview) {
-                                                            exoPlayer.seekTo(target)
-                                                        }
-                                                    }
-                                                },
-                                                onValueChangeFinished = {
-                                                    if (!uiState.isAntiCheatLocked) {
-                                                        controlInteractionNonce++
-                                                        exoPlayer.seekTo(scrubbedPositionMs)
-                                                        smoothPositionMs = scrubbedPositionMs
-                                                        uiState = uiState.copy(currentPositionMs = scrubbedPositionMs)
-                                                        isDraggingSeekbar = false
-                                                        prefsRepo.saveVideoProgress(
-                                                            id = mediaItem.id,
-                                                            uri = mediaItem.uriString,
-                                                            title = mediaItem.title,
-                                                            durationMs = uiState.durationMs,
-                                                            positionMs = scrubbedPositionMs,
-                                                            thumbnailRes = mediaItem.posterRes
-                                                        )
-                                                    }
-                                                },
-                                                colors = SliderDefaults.colors(
-                                                    thumbColor = if (uiState.isAntiCheatLocked) Color(0xFF64748B) else NeonCyan,
-                                                    activeTrackColor = if (uiState.isAntiCheatLocked) Color(0xFF64748B) else NeonCyan,
-                                                    inactiveTrackColor = Color(0x33FFFFFF),
-                                                    disabledThumbColor = Color(0xFF64748B),
-                                                    disabledActiveTrackColor = Color(0xFF475569)
-                                                ),
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(seekbarBoxHeight)
-                                                    .testTag("video_player_progress_slider")
-                                            )
+                                                }
+                                            },
+                                            colors = SliderDefaults.colors(
+                                                thumbColor = if (uiState.isAntiCheatLocked) aura.textTertiary else controlAccent,
+                                                activeTrackColor = if (uiState.isAntiCheatLocked) aura.textTertiary else controlAccent,
+                                                inactiveTrackColor = aura.progressTrack,
+                                                disabledThumbColor = aura.textTertiary,
+                                                disabledActiveTrackColor = aura.progressTrack
+                                            ),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(seekbarBoxHeight)
+                                                .testTag("video_player_progress_slider")
+                                        )
 
-                                            // Interactive Neon Dots on seekbar track
-                                            if (uiState.durationMs > 0L && displayedBookmarks.isNotEmpty()) {
-                                                Canvas(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(horizontal = 10.dp)
-                                                        .height(seekbarBoxHeight)
-                                                ) {
-                                                    val trackWidth = size.width
-                                                    val centerY = size.height / 2f
-                                                    displayedBookmarks.forEach { bmMs ->
-                                                        val bmRatio = (bmMs.toFloat() / uiState.durationMs.toFloat()).coerceIn(0f, 1f)
-                                                        val x = bmRatio * trackWidth
-                                                        // Neon outer glow
-                                                        drawCircle(
-                                                            color = Color(0x9900FFCC).copy(alpha = (0.6f * glowScale).coerceIn(0.2f, 1f)),
-                                                            radius = 5.5.dp.toPx() * thicknessScale,
-                                                            center = Offset(x, centerY)
-                                                        )
-                                                        // Inner diamond/dot
-                                                        drawCircle(
-                                                            color = Color(0xFFFFD700),
-                                                            radius = 3.dp.toPx() * thicknessScale,
-                                                            center = Offset(x, centerY)
-                                                        )
-                                                    }
+                                        // Interactive Bookmark Dots along seekbar track
+                                        if (uiState.durationMs > 0L && displayedBookmarks.isNotEmpty()) {
+                                            Canvas(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 10.dp)
+                                                    .height(seekbarBoxHeight)
+                                            ) {
+                                                val trackWidth = size.width
+                                                val centerY = size.height / 2f
+                                                displayedBookmarks.forEach { bmMs ->
+                                                    val bmRatio = (bmMs.toFloat() / uiState.durationMs.toFloat()).coerceIn(0f, 1f)
+                                                    val x = bmRatio * trackWidth
+                                                    drawCircle(
+                                                        color = WatchGoldRich.copy(alpha = (0.55f * glowScale).coerceIn(0.2f, 0.9f)),
+                                                        radius = 5.5.dp.toPx() * thicknessScale,
+                                                        center = Offset(x, centerY)
+                                                    )
+                                                    drawCircle(
+                                                        color = WatchGoldBright,
+                                                        radius = 3.dp.toPx() * thicknessScale,
+                                                        center = Offset(x, centerY)
+                                                    )
                                                 }
                                             }
                                         }
@@ -2770,11 +2544,10 @@ fun ExoVideoPlayer(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    // In RTL: This appears on the Right
                                     Text(
                                         text = formatDuration(displayMs),
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            color = Color.White,
+                                            color = controlText,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 11.5.sp,
                                             fontFeatureSettings = "tnum"
@@ -2795,14 +2568,14 @@ fun ExoVideoPlayer(
                                                 Icon(
                                                     imageVector = Icons.Default.CheckCircle,
                                                     contentDescription = "Goal Achieved",
-                                                    tint = NeonCyan,
+                                                    tint = controlAccent,
                                                     modifier = Modifier.size(13.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(4.dp))
                                                 Text(
                                                     text = "تم تحقيق الهدف اليومي! فك قفل التمرير",
                                                     style = MaterialTheme.typography.labelSmall.copy(
-                                                        color = NeonCyan,
+                                                        color = controlAccent,
                                                         fontSize = 10.sp,
                                                         fontWeight = FontWeight.Bold
                                                     )
@@ -2818,14 +2591,14 @@ fun ExoVideoPlayer(
                                                 Icon(
                                                     imageVector = Icons.Default.Lock,
                                                     contentDescription = null,
-                                                    tint = Color(0xFFFFB74D),
+                                                    tint = WatchGoldWarning,
                                                     modifier = Modifier.size(12.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(4.dp))
                                                 Text(
                                                     text = "Anti-Cheat Active (Seek Locked)",
                                                     style = MaterialTheme.typography.labelSmall.copy(
-                                                        color = Color(0xFFFFB74D),
+                                                        color = WatchGoldWarning,
                                                         fontSize = 10.sp,
                                                         fontWeight = FontWeight.Medium
                                                     )
@@ -2843,22 +2616,20 @@ fun ExoVideoPlayer(
                                                 .weight(1f, fill = false)
                                                 .padding(horizontal = 8.dp),
                                             style = MaterialTheme.typography.labelSmall.copy(
-                                                color = Color(0xFF94A3B8),
+                                                color = controlMutedText,
                                                 fontSize = 10.sp
                                             )
                                         )
                                     }
 
-                                    // In RTL: This appears on the Left
                                     Text(
                                         text = formatDuration(uiState.durationMs),
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            color = Color.White.copy(alpha = 0.75f),
+                                            color = controlMutedText,
                                             fontSize = 11.sp,
                                             fontFeatureSettings = "tnum"
                                         )
                                     )
-                                }
                                 }
 
                                 @Composable
@@ -2889,13 +2660,13 @@ fun ExoVideoPlayer(
                                                     .defaultMinSize(minHeight = 38.dp)
                                                     .glassContainer(
                                                         defaultRadiusDp = pillCorner,
-                                                        fallbackBg = if (showSpeedPopover) NeonCyan.copy(alpha = 0.24f) else Color(0x22FFFFFF),
+                                                        fallbackBg = if (showSpeedPopover) aura.accentGoldBg else controlPillBg,
                                                         fallbackBorder = BorderStroke(
                                                             1.dp,
-                                                            if (showSpeedPopover || uiState.playbackSpeed != 1.0f) NeonCyan else Color(0x33FFFFFF)
+                                                            if (showSpeedPopover || uiState.playbackSpeed != 1.0f) controlAccent else controlPillBorder
                                                         ),
-                                                        tintColor = if (showSpeedPopover) Color(0xFF0A3A3E) else Color(0xFF0B111E),
-                                                        accentColor = if (showSpeedPopover || uiState.playbackSpeed != 1.0f) NeonCyan else null
+                                                        tintColor = if (showSpeedPopover) aura.accentGoldBg else controlPillBg,
+                                                        accentColor = if (showSpeedPopover || uiState.playbackSpeed != 1.0f) controlAccent else null
                                                     )
                                                     .clip(RoundedCornerShape(pillCorner.dp))
                                                     .clickable {
@@ -2914,13 +2685,13 @@ fun ExoVideoPlayer(
                                                     Icon(
                                                         imageVector = Icons.Default.Speed,
                                                         contentDescription = "Playback Speed",
-                                                        tint = NeonCyan,
+                                                        tint = controlAccent,
                                                         modifier = Modifier.size(14.dp)
                                                     )
                                                     Text(
                                                         text = "${uiState.playbackSpeed}x",
                                                         style = MaterialTheme.typography.labelSmall.copy(
-                                                            color = Color.White,
+                                                            color = controlText,
                                                             fontWeight = FontWeight.Bold,
                                                             fontSize = 11.sp,
                                                             fontFeatureSettings = "tnum"
@@ -2935,10 +2706,10 @@ fun ExoVideoPlayer(
                                                         .defaultMinSize(minHeight = 38.dp)
                                                         .glassContainer(
                                                             defaultRadiusDp = pillCorner,
-                                                            fallbackBg = Color(0x22FFFFFF),
-                                                            fallbackBorder = BorderStroke(1.dp, Color(0x33FFFFFF)),
-                                                            tintColor = Color(0xFF0B111E),
-                                                            accentColor = NeonCyan
+                                                            fallbackBg = controlPillBg,
+                                                            fallbackBorder = BorderStroke(1.dp, controlPillBorder),
+                                                            tintColor = controlPillBg,
+                                                            accentColor = controlAccent
                                                         )
                                                         .clip(RoundedCornerShape(pillCorner.dp))
                                                         .clickable {
@@ -2958,13 +2729,13 @@ fun ExoVideoPlayer(
                                                         Icon(
                                                             imageVector = Icons.Default.FolderOpen,
                                                             contentDescription = "Up Next Queue",
-                                                            tint = Color.White,
+                                                            tint = controlText,
                                                             modifier = Modifier.size(14.dp)
                                                         )
                                                         Text(
                                                             text = if (isRtlLayout) "القائمة (${playlist.size})" else "Queue (${playlist.size})",
                                                             style = MaterialTheme.typography.labelSmall.copy(
-                                                                color = Color.White,
+                                                                color = controlText,
                                                                 fontWeight = FontWeight.Bold,
                                                                 fontSize = 10.5.sp,
                                                                 fontFeatureSettings = "tnum"
@@ -2988,7 +2759,7 @@ fun ExoVideoPlayer(
                                                         Icon(
                                                             imageVector = Icons.Default.SkipNext,
                                                             contentDescription = "Next Video",
-                                                            tint = NeonCyan,
+                                                            tint = controlAccent,
                                                             modifier = Modifier.size(20.dp)
                                                         )
                                                     }
@@ -3006,10 +2777,10 @@ fun ExoVideoPlayer(
                                                     .defaultMinSize(minHeight = 38.dp)
                                                     .glassContainer(
                                                         defaultRadiusDp = pillCorner,
-                                                        fallbackBg = Color(0x2600FFCC),
-                                                        fallbackBorder = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f)),
-                                                        tintColor = Color(0xFF082224),
-                                                        accentColor = NeonCyan
+                                                        fallbackBg = aura.accentGoldBg,
+                                                        fallbackBorder = BorderStroke(1.dp, controlAccent.copy(alpha = 0.6f)),
+                                                        tintColor = aura.accentGoldBg,
+                                                        accentColor = controlAccent
                                                     )
                                                     .clip(RoundedCornerShape(pillCorner.dp))
                                                     .clickable {
@@ -3033,14 +2804,14 @@ fun ExoVideoPlayer(
                                                     Icon(
                                                         imageVector = Icons.Default.ScreenRotation,
                                                         contentDescription = if (isLandscape) "Switch to Portrait" else "Switch to Landscape",
-                                                        tint = NeonCyan,
+                                                        tint = controlAccent,
                                                         modifier = Modifier.size(13.dp)
                                                     )
                                                     Spacer(modifier = Modifier.width(3.dp))
                                                     Text(
                                                         text = if (isRtlLayout) "تدوير" else "Rotate",
                                                         style = MaterialTheme.typography.labelSmall.copy(
-                                                            color = NeonCyan,
+                                                            color = controlAccent,
                                                             fontSize = 10.sp,
                                                             fontWeight = FontWeight.Bold
                                                         ),
@@ -3062,7 +2833,7 @@ fun ExoVideoPlayer(
                                                 Icon(
                                                     imageVector = Icons.Default.Subtitles,
                                                     contentDescription = "Audio and Subtitles",
-                                                    tint = NeonCyan,
+                                                    tint = controlAccent,
                                                     modifier = Modifier.size(20.dp)
                                                 )
                                             }
@@ -3081,7 +2852,7 @@ fun ExoVideoPlayer(
                                                     Icon(
                                                         imageVector = Icons.Default.PictureInPicture,
                                                         contentDescription = "Picture in Picture",
-                                                        tint = NeonCyan,
+                                                        tint = controlAccent,
                                                         modifier = Modifier.size(19.dp)
                                                     )
                                                 }
@@ -3114,13 +2885,13 @@ fun ExoVideoPlayer(
                                                 .width(bubbleW)
                                                 .glassContainer(
                                                     defaultRadiusDp = 12f,
-                                                    fallbackBg = Color(0xF50A0F1A),
+                                                    fallbackBg = controlCapsuleBg,
                                                     fallbackBorder = BorderStroke(
                                                         1.2.dp,
-                                                        if (nearBookmark) Color(0xFFFFD700) else NeonCyan.copy(alpha = 0.7f)
+                                                        if (nearBookmark) WatchGoldRich else controlAccent.copy(alpha = 0.7f)
                                                     ),
-                                                    tintColor = Color(0xFF0A0F1A),
-                                                    accentColor = if (nearBookmark) Color(0xFFFFD700) else NeonCyan
+                                                    tintColor = controlCapsuleBg,
+                                                    accentColor = if (nearBookmark) WatchGoldRich else controlAccent
                                                 )
                                                 .clip(RoundedCornerShape(12.dp))
                                                 .testTag("live_frame_scrubber_preview")
@@ -3149,7 +2920,7 @@ fun ExoVideoPlayer(
                                                         Icon(
                                                             imageVector = Icons.Default.PlayArrow,
                                                             contentDescription = null,
-                                                            tint = NeonCyan.copy(alpha = 0.45f),
+                                                            tint = WatchGoldBright.copy(alpha = 0.55f),
                                                             modifier = Modifier.size(24.dp)
                                                         )
                                                     }
@@ -3163,14 +2934,14 @@ fun ExoVideoPlayer(
                                                         Icon(
                                                             imageVector = Icons.Default.BookmarkBorder,
                                                             contentDescription = null,
-                                                            tint = Color(0xFFFFD700),
+                                                            tint = controlAccent,
                                                             modifier = Modifier.size(11.dp)
                                                         )
                                                     }
                                                     Text(
                                                         text = formatDuration(scrubbedPositionMs),
                                                         style = MaterialTheme.typography.labelSmall.copy(
-                                                            color = if (nearBookmark) Color(0xFFFFD700) else Color.White,
+                                                            color = if (nearBookmark) controlAccent else controlText,
                                                             fontWeight = FontWeight.ExtraBold,
                                                             fontSize = 11.sp,
                                                             fontFeatureSettings = "tnum"
@@ -3194,10 +2965,10 @@ fun ExoVideoPlayer(
                                             .padding(bottom = 8.dp)
                                             .glassContainer(
                                                 defaultRadiusDp = 14f,
-                                                fallbackBg = Color(0xF50B111E),
-                                                fallbackBorder = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.45f)),
-                                                tintColor = Color(0xFF0B111E),
-                                                accentColor = NeonCyan
+                                                fallbackBg = controlCapsuleBg,
+                                                fallbackBorder = BorderStroke(1.dp, controlAccent.copy(alpha = 0.45f)),
+                                                tintColor = controlCapsuleBg,
+                                                accentColor = controlAccent
                                             )
                                             .padding(horizontal = 8.dp, vertical = 6.dp),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -3212,13 +2983,13 @@ fun ExoVideoPlayer(
                                                     .defaultMinSize(minHeight = 34.dp)
                                                     .glassContainer(
                                                         defaultRadiusDp = speedCorner,
-                                                        fallbackBg = if (isSelected) NeonCyan else Color(0x1EFFFFFF),
+                                                        fallbackBg = if (isSelected) controlAccent else controlPillBg,
                                                         fallbackBorder = BorderStroke(
                                                             1.dp,
-                                                            if (isSelected) NeonCyan else Color(0x22FFFFFF)
+                                                            if (isSelected) controlAccent else controlPillBorder
                                                         ),
-                                                        tintColor = if (isSelected) Color(0xFF0A4D52) else Color(0xFF0B111E),
-                                                        accentColor = if (isSelected) NeonCyan else null
+                                                        tintColor = if (isSelected) controlAccent else controlPillBg,
+                                                        accentColor = if (isSelected) controlAccent else null
                                                     )
                                                     .clip(RoundedCornerShape(speedCorner.dp))
                                                     .clickable {
@@ -3235,7 +3006,7 @@ fun ExoVideoPlayer(
                                                 Text(
                                                     text = "${speed}x",
                                                     style = MaterialTheme.typography.labelSmall.copy(
-                                                        color = if (isSelected && !glassConfig.enabled) Charcoal950 else Color.White,
+                                                        color = if (isSelected) controlOnAccentInk else controlText,
                                                         fontWeight = FontWeight.Bold,
                                                         fontSize = 10.5.sp,
                                                         fontFeatureSettings = "tnum"
@@ -3291,35 +3062,37 @@ fun ExoVideoPlayer(
                                 },
                                 modifier = Modifier
                                     .size(54.dp)
+                                    .background(controlCapsuleBg, CircleShape)
+                                    .border(1.dp, controlCapsuleBorder, CircleShape)
                                     .testTag("video_player_rewind_10s_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Replay10,
                                     contentDescription = "Rewind 10s (Left)",
-                                    tint = if (uiState.isAntiCheatLocked) Color(0xFF64748B) else Color.White,
-                                    modifier = Modifier.size(36.dp)
+                                    tint = if (uiState.isAntiCheatLocked) aura.textTertiary else controlText,
+                                    modifier = Modifier.size(32.dp)
                                 )
                             }
 
-                            Spacer(modifier = Modifier.width(28.dp))
+                            Spacer(modifier = Modifier.width(24.dp))
 
                             Box(
                                 modifier = Modifier
                                     .size(68.dp)
                                     .glassContainer(
                                         isCircle = true,
-                                        fallbackBg = GlassContainerBg,
+                                        fallbackBg = controlCapsuleBg,
                                         fallbackBorder = BorderStroke(
                                             width = 1.4.dp,
                                             brush = Brush.linearGradient(
                                                 listOf(
-                                                    NeonCyan.copy(alpha = 0.85f),
-                                                    NeonBlue.copy(alpha = 0.70f)
+                                                    controlAccent.copy(alpha = 0.90f),
+                                                    WatchGoldRich.copy(alpha = 0.75f)
                                                 )
                                             )
                                         ),
-                                        tintColor = Color(0xFF0B111E),
-                                        accentColor = NeonCyan
+                                        tintColor = controlCapsuleBg,
+                                        accentColor = controlAccent
                                     )
                                     .clip(CircleShape)
                                     .clickable {
@@ -3333,12 +3106,12 @@ fun ExoVideoPlayer(
                                 Icon(
                                     imageVector = if (uiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                     contentDescription = if (uiState.isPlaying) "Pause" else "Play",
-                                    tint = Color.White,
+                                    tint = controlText,
                                     modifier = Modifier.size(38.dp)
                                 )
                             }
 
-                            Spacer(modifier = Modifier.width(28.dp))
+                            Spacer(modifier = Modifier.width(24.dp))
 
                             IconButton(
                                 onClick = {
@@ -3358,13 +3131,15 @@ fun ExoVideoPlayer(
                                 },
                                 modifier = Modifier
                                     .size(54.dp)
+                                    .background(controlCapsuleBg, CircleShape)
+                                    .border(1.dp, controlCapsuleBorder, CircleShape)
                                     .testTag("video_player_forward_10s_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Forward10,
                                     contentDescription = "Forward 10s (Right)",
-                                    tint = if (uiState.isAntiCheatLocked) Color(0xFF64748B) else Color.White,
-                                    modifier = Modifier.size(36.dp)
+                                    tint = if (uiState.isAntiCheatLocked) aura.textTertiary else controlText,
+                                    modifier = Modifier.size(32.dp)
                                 )
                             }
                         }
@@ -3411,6 +3186,7 @@ fun ExoVideoPlayer(
                         fun ToolbarActionButtons() {
                             // 1. Settings (الاعدادات)
                             SettingsGearButton(
+                                tintColor = controlText,
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     controlInteractionNonce++
@@ -3441,7 +3217,7 @@ fun ExoVideoPlayer(
                                 Icon(
                                     imageVector = Icons.Default.BookmarkBorder,
                                     contentDescription = "Bookmark",
-                                    tint = NeonCyan,
+                                    tint = controlAccent,
                                     modifier = Modifier.size(25.dp)
                                 )
                             }
@@ -3449,6 +3225,7 @@ fun ExoVideoPlayer(
                             // 3. Aspect Ratio / Format (زر تنسيق الفيديو)
                             AspectRatioButton(
                                 resizeMode = uiState.resizeMode,
+                                tintColor = controlAccent,
                                 onToggle = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     controlInteractionNonce++
@@ -3470,6 +3247,8 @@ fun ExoVideoPlayer(
                             // 4. Ambient Video Glow Fill (زر أوضاع التمويه الأسود 5 Black Blur Modes)
                             AmbientGlowToggleChip(
                                 isEnabled = persistentConfig.isAmbientGlowEnabled,
+                                activeTint = controlText,
+                                inactiveTint = controlMutedText,
                                 onToggle = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     controlInteractionNonce++
@@ -3480,6 +3259,8 @@ fun ExoVideoPlayer(
                             // 5. Screen Lock + Pin to Screen (زر قفل وتثبيت شاشة العرض)
                             ScreenLockButton(
                                 isLocked = uiState.isScreenLocked,
+                                activeTint = WatchGoldWarning,
+                                inactiveTint = controlText,
                                 onToggle = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     val newLock = !uiState.isScreenLocked
@@ -3513,14 +3294,14 @@ fun ExoVideoPlayer(
                                 Icon(
                                     imageVector = Icons.Default.CameraAlt,
                                     contentDescription = "Capture Snapshot",
-                                    tint = NeonCyan,
+                                    tint = controlAccent,
                                     modifier = Modifier.size(25.dp)
                                 )
                             }
                         }
 
                         if (isLandscape) {
-                            // Landscape: Frameless toolbar expanding LEFT -> RIGHT
+                            // Landscape: Watch frosted toolbar expanding LEFT -> RIGHT
                             val containerWidth = (340.dp - (280.dp * currentProgress))
                             Surface(
                                 modifier = Modifier
@@ -3574,7 +3355,9 @@ fun ExoVideoPlayer(
                                             }
                                         )
                                     },
-                                color = Color.Transparent,
+                                shape = RoundedCornerShape(24.dp),
+                                color = controlCapsuleBg,
+                                border = BorderStroke(1.dp, controlCapsuleBorder),
                                 shadowElevation = 0.dp
                             ) {
                                 Row(
@@ -3588,12 +3371,12 @@ fun ExoVideoPlayer(
                                 }
                             }
 
-                            // Horizontal Expand/Collapse Arrow Indicator (Frameless)
+                            // Horizontal Expand/Collapse Arrow Indicator
                             Surface(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .stableStatusBarsPadding()
-                                    .padding(start = 16.dp + containerWidth + 2.dp, top = 89.dp)
+                                    .padding(start = 16.dp + containerWidth + 4.dp, top = 89.dp)
                                     .graphicsLayer {
                                         translationX = bounceOffset
                                     }
@@ -3612,7 +3395,8 @@ fun ExoVideoPlayer(
                                     }
                                     .testTag("left_toolbar_finger_indicator"),
                                 shape = CircleShape,
-                                color = Color.Transparent,
+                                color = controlCapsuleBg,
+                                border = BorderStroke(1.dp, controlCapsuleBorder),
                                 shadowElevation = 0.dp
                             ) {
                                 Box(
@@ -3626,13 +3410,13 @@ fun ExoVideoPlayer(
                                             Icons.AutoMirrored.Filled.KeyboardArrowLeft
                                         },
                                         contentDescription = if (isLeftToolbarCollapsed) "Expand settings to right" else "Collapse settings to left",
-                                        tint = NeonCyan.copy(alpha = glowAnim),
+                                        tint = controlAccent.copy(alpha = glowAnim),
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }
                             }
                         } else {
-                            // Portrait: Frameless vertical bar expanding TOP -> BOTTOM on physical LEFT
+                            // Portrait: Watch frosted vertical bar expanding TOP -> BOTTOM on physical LEFT
                             val containerHeight = (340.dp - (280.dp * currentProgress))
                             Surface(
                                 modifier = Modifier
@@ -3686,7 +3470,9 @@ fun ExoVideoPlayer(
                                             }
                                         )
                                     },
-                                color = Color.Transparent,
+                                shape = RoundedCornerShape(24.dp),
+                                color = controlCapsuleBg,
+                                border = BorderStroke(1.dp, controlCapsuleBorder),
                                 shadowElevation = 0.dp
                             ) {
                                 Column(
@@ -3704,7 +3490,7 @@ fun ExoVideoPlayer(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .stableStatusBarsPadding()
-                                    .padding(start = 19.dp, top = 86.dp + containerHeight + 2.dp)
+                                    .padding(start = 19.dp, top = 86.dp + containerHeight + 4.dp)
                                     .graphicsLayer {
                                         translationY = bounceOffset
                                     }
@@ -3723,7 +3509,8 @@ fun ExoVideoPlayer(
                                     }
                                     .testTag("left_toolbar_finger_indicator"),
                                 shape = CircleShape,
-                                color = Color.Transparent,
+                                color = controlCapsuleBg,
+                                border = BorderStroke(1.dp, controlCapsuleBorder),
                                 shadowElevation = 0.dp
                             ) {
                                 Box(
@@ -3733,7 +3520,7 @@ fun ExoVideoPlayer(
                                     Icon(
                                         imageVector = if (isLeftToolbarCollapsed) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
                                         contentDescription = if (isLeftToolbarCollapsed) "Swipe down to expand" else "Swipe up to collapse",
-                                        tint = NeonCyan.copy(alpha = glowAnim),
+                                        tint = controlAccent.copy(alpha = glowAnim),
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }
@@ -3760,15 +3547,15 @@ fun ExoVideoPlayer(
                 modifier = Modifier
                     .glassContainer(
                         isCircle = true,
-                        fallbackBg = Color(0xF20E1424),
+                        fallbackBg = controlCapsuleBg,
                         fallbackBorder = BorderStroke(
                             1.6.dp,
                             Brush.horizontalGradient(
-                                listOf(Color(0xFFFFB74D), NeonCyan, Color(0xFFFFB74D))
+                                listOf(WatchGoldRich, controlAccent, WatchGoldRich)
                             )
                         ),
-                        tintColor = Color(0xFF0E1424),
-                        accentColor = Color(0xFFFFB74D)
+                        tintColor = if (aura.isDark) WatchObsidianInk else Color(0xFFF6F1E9),
+                        accentColor = controlAccent
                     )
                     .clip(RoundedCornerShape(50))
                     .clickable {
@@ -3786,14 +3573,14 @@ fun ExoVideoPlayer(
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = "Unlock",
-                        tint = Color(0xFFFFB74D),
+                        tint = WatchGoldRich,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = if (isRtlLayout) "الشاشة مقفلة ومثبتة • انقر لفك القفل" else "Screen pinned • Tap to unlock",
                         style = MaterialTheme.typography.labelMedium.copy(
-                            color = Color.White,
+                            color = controlText,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp
                         )
@@ -3819,15 +3606,15 @@ fun ExoVideoPlayer(
                     .fillMaxWidth()
                     .glassContainer(
                         defaultRadiusDp = 20f,
-                        fallbackBg = Color(0xEE121826),
+                        fallbackBg = aura.dialogBg,
                         fallbackBorder = BorderStroke(
                             1.4.dp,
                             Brush.horizontalGradient(
-                                listOf(Color(0xFFFFB74D), NeonCyan, Color(0xFFFF5252))
+                                listOf(WatchGoldRich, controlAccent, aura.accentDanger)
                             )
                         ),
-                        tintColor = Color(0xFF121826),
-                        accentColor = Color(0xFFFFB74D)
+                        tintColor = if (aura.isDark) WatchObsidianInk else Color(0xFFF6F1E9),
+                        accentColor = WatchGoldRich
                     )
                     .clickable { showStrikeLockPopup = false }
                     .testTag("strike_lock_alert_popup")
@@ -3840,13 +3627,13 @@ fun ExoVideoPlayer(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(Color(0x33FFB74D)),
+                            .background(aura.accentGoldBg),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Lock,
                             contentDescription = null,
-                            tint = Color(0xFFFFB74D),
+                            tint = WatchGoldRich,
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -3857,7 +3644,7 @@ fun ExoVideoPlayer(
                         Text(
                             text = "نظام حماية السلسلة (مؤقت)",
                             style = MaterialTheme.typography.titleSmall.copy(
-                                color = Color.White,
+                                color = aura.textPrimary,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 13.sp
                             )
@@ -3866,7 +3653,7 @@ fun ExoVideoPlayer(
                         Text(
                             text = strikeLockPopupMessage,
                             style = MaterialTheme.typography.bodySmall.copy(
-                                color = Color(0xFFCBD5E1),
+                                color = aura.textSecondary,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Medium
                             )
@@ -3882,8 +3669,7 @@ fun ExoVideoPlayer(
         if (showSettingsSheet) {
             GlassModalBottomSheet(
                 onDismissRequest = { showSettingsSheet = false },
-                containerColor = Color(0xF20B0F19),
-                accentColor = NeonCyan,
+                accentColor = aura.accentGold,
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             ) {
                 Column(
@@ -3897,7 +3683,7 @@ fun ExoVideoPlayer(
                         text = "Player Settings & Preferences",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = aura.textPrimary
                         )
                     )
                     Spacer(modifier = Modifier.height(16.dp))
@@ -3914,7 +3700,7 @@ fun ExoVideoPlayer(
                             Icon(
                                 imageVector = if (uiState.hideFileExtensions) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                                 contentDescription = null,
-                                tint = NeonCyan,
+                                tint = aura.accentGold,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(12.dp))
@@ -3922,14 +3708,14 @@ fun ExoVideoPlayer(
                                 Text(
                                     text = "Hide File Extensions (إخفاء الامتداد)",
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        color = Color.White,
+                                        color = aura.textPrimary,
                                         fontWeight = FontWeight.Bold
                                     )
                                 )
                                 Text(
                                     text = if (uiState.hideFileExtensions) "Titles display clean without .mp4, .mkv" else "Show full filenames with extensions",
                                     style = MaterialTheme.typography.bodySmall.copy(
-                                        color = Color(0xFF94A3B8),
+                                        color = aura.textSecondary,
                                         fontSize = 11.sp
                                     )
                                 )
@@ -3943,10 +3729,10 @@ fun ExoVideoPlayer(
                                 prefsRepo.saveHideFileExtensions(isChecked)
                             },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = NeonCyan,
-                                uncheckedThumbColor = Color(0xFF64748B),
-                                uncheckedTrackColor = Color(0x33FFFFFF)
+                                checkedThumbColor = controlOnAccentInk,
+                                checkedTrackColor = aura.accentGold,
+                                uncheckedThumbColor = aura.textTertiary,
+                                uncheckedTrackColor = aura.progressTrack
                             ),
                             modifier = Modifier.testTag("hide_file_extensions_switch")
                         )
@@ -3981,7 +3767,7 @@ fun ExoVideoPlayer(
                             Icon(
                                 imageVector = Icons.Default.Crop,
                                 contentDescription = null,
-                                tint = NeonCyan,
+                                tint = aura.accentGold,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(12.dp))
@@ -3989,14 +3775,14 @@ fun ExoVideoPlayer(
                                 Text(
                                     text = "Auto-Crop Black Bars (قص الحواف السوداء)",
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        color = Color.White,
+                                        color = aura.textPrimary,
                                         fontWeight = FontWeight.Bold
                                     )
                                 )
                                 Text(
                                     text = if (isAutoCropBlackBars) "Enabled: Ultra-wide zoom crops borders" else "Disabled: Native aspect ratio",
                                     style = MaterialTheme.typography.bodySmall.copy(
-                                        color = Color(0xFF94A3B8),
+                                        color = aura.textSecondary,
                                         fontSize = 11.sp
                                     )
                                 )
@@ -4011,8 +3797,10 @@ fun ExoVideoPlayer(
                                 playerAmbientViewModel.setAutoCropBlackBars(isChecked)
                             },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = NeonCyan
+                                checkedThumbColor = controlOnAccentInk,
+                                checkedTrackColor = aura.accentGold,
+                                uncheckedThumbColor = aura.textTertiary,
+                                uncheckedTrackColor = aura.progressTrack
                             ),
                             modifier = Modifier.testTag("auto_crop_black_bars_switch")
                         )
@@ -4030,7 +3818,7 @@ fun ExoVideoPlayer(
                             Icon(
                                 imageVector = Icons.Default.SwapVert,
                                 contentDescription = null,
-                                tint = NeonCyan,
+                                tint = aura.accentGold,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(12.dp))
@@ -4038,14 +3826,14 @@ fun ExoVideoPlayer(
                                 Text(
                                     text = if (isRtlLayout) "شريط التقدم أسفل الأزرار" else "Seekbar Below Controls",
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        color = Color.White,
+                                        color = aura.textPrimary,
                                         fontWeight = FontWeight.Bold
                                     )
                                 )
                                 Text(
                                     text = if (isRtlLayout) "نقل شريط التمرير أسفل أزرار التحكم السفلية" else "Display timeline seekbar below bottom control buttons",
                                     style = MaterialTheme.typography.bodySmall.copy(
-                                        color = Color(0xFF94A3B8),
+                                        color = aura.textSecondary,
                                         fontSize = 11.sp
                                     )
                                 )
@@ -4058,10 +3846,10 @@ fun ExoVideoPlayer(
                                 playerAmbientViewModel.setSeekbarBelowControls(isChecked)
                             },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = NeonCyan,
-                                uncheckedThumbColor = Color(0xFF64748B),
-                                uncheckedTrackColor = Color(0x33FFFFFF)
+                                checkedThumbColor = controlOnAccentInk,
+                                checkedTrackColor = aura.accentGold,
+                                uncheckedThumbColor = aura.textTertiary,
+                                uncheckedTrackColor = aura.progressTrack
                             ),
                             modifier = Modifier.testTag("seekbar_below_controls_switch")
                         )
@@ -4161,8 +3949,7 @@ fun ExoVideoPlayer(
         if (showAudioSubtitleSheet) {
             GlassModalBottomSheet(
                 onDismissRequest = { showAudioSubtitleSheet = false },
-                containerColor = Color(0xF20B0F19),
-                accentColor = NeonCyan,
+                accentColor = aura.accentGold,
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             ) {
                 Column(
@@ -4176,7 +3963,7 @@ fun ExoVideoPlayer(
                         text = "Audio & Subtitles",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = aura.textPrimary
                         )
                     )
                     Spacer(modifier = Modifier.height(16.dp))
@@ -4184,7 +3971,7 @@ fun ExoVideoPlayer(
                     Text(
                         text = "AUDIO TRACKS",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = NeonCyan,
+                            color = aura.accentGold,
                             fontWeight = FontWeight.Bold
                         )
                     )
@@ -4208,12 +3995,12 @@ fun ExoVideoPlayer(
                             Text(
                                 text = track,
                                 style = MaterialTheme.typography.bodyMedium.copy(
-                                    color = if (isSelected) NeonCyan else Color.White,
+                                    color = if (isSelected) aura.accentGold else aura.textPrimary,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                 )
                             )
                             if (isSelected) {
-                                Icon(Icons.Default.Check, null, tint = NeonCyan, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Check, null, tint = aura.accentGold, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -4224,7 +4011,7 @@ fun ExoVideoPlayer(
                     Text(
                         text = "AUDIO BOOST (${(audioBoostMultiplier * 100).toInt()}%)",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = NeonCyan,
+                            color = aura.accentGold,
                             fontWeight = FontWeight.Bold
                         )
                     )
@@ -4240,9 +4027,9 @@ fun ExoVideoPlayer(
                             playerAmbientViewModel.setAudioBoostMultiplier(boost)
                         },
                         colors = SliderDefaults.colors(
-                            thumbColor = NeonCyan,
-                            activeTrackColor = NeonCyan,
-                            inactiveTrackColor = Color(0x33FFFFFF)
+                            thumbColor = aura.accentGold,
+                            activeTrackColor = aura.accentGold,
+                            inactiveTrackColor = aura.progressTrack
                         ),
                         modifier = Modifier.fillMaxWidth().testTag("audio_boost_slider")
                     )
@@ -4252,7 +4039,7 @@ fun ExoVideoPlayer(
                     Text(
                         text = "SUBTITLES",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = NeonCyan,
+                            color = aura.accentGold,
                             fontWeight = FontWeight.Bold
                         )
                     )
@@ -4276,12 +4063,12 @@ fun ExoVideoPlayer(
                             Text(
                                 text = sub,
                                 style = MaterialTheme.typography.bodyMedium.copy(
-                                    color = if (isSelected) NeonCyan else Color.White,
+                                    color = if (isSelected) aura.accentGold else aura.textPrimary,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                 )
                             )
                             if (isSelected) {
-                                Icon(Icons.Default.Check, null, tint = NeonCyan, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Check, null, tint = aura.accentGold, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -4300,10 +4087,10 @@ fun ExoVideoPlayer(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .glassContainer(
                                     defaultRadiusDp = 12f,
-                                    fallbackBg = Color(0x2600FFCC),
-                                    fallbackBorder = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.65f)),
-                                    tintColor = Color(0xFF0A2A2E),
-                                    accentColor = NeonCyan
+                                    fallbackBg = aura.accentGoldBg,
+                                    fallbackBorder = BorderStroke(1.dp, aura.accentGold.copy(alpha = 0.65f)),
+                                    tintColor = aura.surfaceSubtle,
+                                    accentColor = aura.accentGold
                                 )
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable {
@@ -4323,7 +4110,7 @@ fun ExoVideoPlayer(
                                 Icon(
                                     imageVector = Icons.Default.FileOpen,
                                     contentDescription = null,
-                                    tint = NeonCyan,
+                                    tint = aura.accentGold,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
@@ -4332,7 +4119,7 @@ fun ExoVideoPlayer(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.labelMedium.copy(
-                                        color = Color.White,
+                                        color = aura.textPrimary,
                                         fontWeight = FontWeight.Bold
                                     )
                                 )
@@ -4354,7 +4141,7 @@ fun ExoVideoPlayer(
                                 Icon(
                                     imageVector = Icons.Default.DeleteOutline,
                                     contentDescription = "Clear External Subtitle",
-                                    tint = Color(0xFFFF6B6B)
+                                    tint = aura.accentDanger
                                 )
                             }
                         }
@@ -4365,7 +4152,7 @@ fun ExoVideoPlayer(
                         Text(
                             text = err,
                             style = MaterialTheme.typography.bodySmall.copy(
-                                color = Color(0xFFFF8A8E),
+                                color = aura.accentDanger,
                                 fontSize = 11.5.sp
                             )
                         )
@@ -4377,7 +4164,7 @@ fun ExoVideoPlayer(
                     Text(
                         text = "SUBTITLE SYNC DELAY (${if (subtitleDelayOffsetMs >= 0) "+" else ""}${subtitleDelayOffsetMs} ms)",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = NeonCyan,
+                            color = aura.accentGold,
                             fontWeight = FontWeight.Bold,
                             fontFeatureSettings = "tnum"
                         )
@@ -4400,10 +4187,10 @@ fun ExoVideoPlayer(
                                     .graphicsLayer { alpha = if (isEnabled) 1f else 0.38f }
                                     .glassContainer(
                                         defaultRadiusDp = 8f,
-                                        fallbackBg = if (delta == 0L) Color(0x3300FFCC) else Color(0x22FFFFFF),
-                                        fallbackBorder = BorderStroke(1.dp, if (delta == 0L) NeonCyan else Color(0x44FFFFFF)),
-                                        tintColor = if (delta == 0L) NeonCyan else Color(0xFF0B111E),
-                                        accentColor = if (delta == 0L) NeonCyan else null
+                                        fallbackBg = if (delta == 0L) aura.accentGoldBg else aura.surfaceSubtle,
+                                        fallbackBorder = BorderStroke(1.dp, if (delta == 0L) aura.accentGold else aura.borderSubtle),
+                                        tintColor = if (delta == 0L) aura.accentGold else aura.surfaceCard,
+                                        accentColor = if (delta == 0L) aura.accentGold else null
                                     )
                                     .clickable(enabled = isEnabled) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -4417,7 +4204,7 @@ fun ExoVideoPlayer(
                                     text = if (delta == 0L) "Reset" else "${if (delta > 0) "+" else ""}${delta}ms",
                                     modifier = Modifier.padding(vertical = 6.dp),
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        color = Color.White,
+                                        color = if (delta == 0L) aura.accentGold else aura.textPrimary,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 10.sp,
                                         textAlign = TextAlign.Center,
@@ -4434,7 +4221,7 @@ fun ExoVideoPlayer(
                     Text(
                         text = if (isRtlLayout) "تخصيص مظهر الترجمة" else "SUBTITLE APPEARANCE",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = NeonCyan,
+                            color = aura.accentGold,
                             fontWeight = FontWeight.Bold
                         )
                     )
@@ -4451,10 +4238,10 @@ fun ExoVideoPlayer(
                                     .defaultMinSize(minHeight = 36.dp)
                                     .glassContainer(
                                         defaultRadiusDp = 8f,
-                                        fallbackBg = if (isSelected) NeonCyan else Color(0x22FFFFFF),
-                                        fallbackBorder = BorderStroke(1.dp, if (isSelected) NeonCyan else Color(0x33FFFFFF)),
-                                        tintColor = if (isSelected) NeonCyan else Color(0xFF0B111E),
-                                        accentColor = if (isSelected) NeonCyan else null
+                                        fallbackBg = if (isSelected) aura.accentGold else aura.surfaceSubtle,
+                                        fallbackBorder = BorderStroke(1.dp, if (isSelected) aura.accentGold else aura.borderSubtle),
+                                        tintColor = if (isSelected) aura.accentGold else aura.surfaceCard,
+                                        accentColor = if (isSelected) aura.accentGold else null
                                     )
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -4465,7 +4252,7 @@ fun ExoVideoPlayer(
                                 Text(
                                     text = "$tag (${sizeSp.toInt()}sp)",
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        color = if (isSelected) Charcoal950 else Color.White,
+                                        color = if (isSelected) controlOnAccentInk else aura.textPrimary,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 10.sp,
                                         fontFeatureSettings = "tnum"
@@ -4486,7 +4273,7 @@ fun ExoVideoPlayer(
                             listOf(
                                 0xFFFFFFFFL to "White",
                                 0xFFFFD54FL to "Gold",
-                                0xFF00FFCCL to "Cyan"
+                                0xFFE7CA98L to "Champagne"
                             ).forEach { (hex, label) ->
                                 val selected = subtitleStyle.textColorHex == hex
                                 Box(
@@ -4507,7 +4294,7 @@ fun ExoVideoPlayer(
                                             .background(Color(hex))
                                             .border(
                                                 width = if (selected) 2.5.dp else 1.dp,
-                                                color = if (selected) NeonCyan else Color.White.copy(alpha = 0.3f),
+                                                color = if (selected) aura.accentGold else aura.borderSubtle,
                                                 shape = CircleShape
                                             )
                                     )
@@ -4521,7 +4308,7 @@ fun ExoVideoPlayer(
                         ) {
                             Text(
                                 text = if (isRtlLayout) "خلفية الترجمة" else "Box BG",
-                                style = MaterialTheme.typography.bodySmall.copy(color = Color.White)
+                                style = MaterialTheme.typography.bodySmall.copy(color = aura.textPrimary)
                             )
                             Switch(
                                 checked = subtitleStyle.bgEnabled,
@@ -4530,8 +4317,10 @@ fun ExoVideoPlayer(
                                     playerAmbientViewModel.setSubtitleBgEnabled(enabled)
                                 },
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = NeonCyan
+                                    checkedThumbColor = controlOnAccentInk,
+                                    checkedTrackColor = aura.accentGold,
+                                    uncheckedThumbColor = aura.textTertiary,
+                                    uncheckedTrackColor = aura.progressTrack
                                 )
                             )
                         }
@@ -4553,7 +4342,7 @@ fun ExoVideoPlayer(
                                     if (subtitleStyle.bgEnabled) {
                                         Modifier
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(Color(0xC8050811))
+                                            .background(Color(0xC814110E))
                                             .padding(horizontal = 12.dp, vertical = 4.dp)
                                     } else Modifier
                                 )
@@ -4581,8 +4370,7 @@ fun ExoVideoPlayer(
         if (showPlaylistDrawer) {
             GlassModalBottomSheet(
                 onDismissRequest = { showPlaylistDrawer = false },
-                containerColor = Color(0xF50B0F19),
-                accentColor = NeonCyan,
+                accentColor = aura.accentGold,
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             ) {
                 Column(
@@ -4600,12 +4388,12 @@ fun ExoVideoPlayer(
                             text = if (isRtlLayout) "قائمة التشغيل (${playlist.size})" else "Up Next Queue (${playlist.size})",
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = aura.textPrimary,
                                 fontFeatureSettings = "tnum"
                             )
                         )
                         IconButton(onClick = { showPlaylistDrawer = false }) {
-                            Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                            Icon(Icons.Default.Close, contentDescription = "Close", tint = aura.textPrimary)
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -4626,13 +4414,13 @@ fun ExoVideoPlayer(
                                     .fillMaxWidth()
                                     .glassContainer(
                                         defaultRadiusDp = 12f,
-                                        fallbackBg = if (isCurrent) Color(0x3300FFCC) else Color(0x18FFFFFF),
+                                        fallbackBg = if (isCurrent) aura.accentGoldBg else aura.surfaceSubtle,
                                         fallbackBorder = BorderStroke(
                                             1.dp,
-                                            if (isCurrent) NeonCyan else Color(0x22FFFFFF)
+                                            if (isCurrent) aura.accentGold else aura.borderSubtle
                                         ),
-                                        tintColor = if (isCurrent) Color(0xFF0A3A3E) else Color(0xFF0B111E),
-                                        accentColor = if (isCurrent) NeonCyan else null
+                                        tintColor = if (isCurrent) aura.accentGoldBg else aura.surfaceCard,
+                                        accentColor = if (isCurrent) aura.accentGold else null
                                     )
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable {
@@ -4651,7 +4439,7 @@ fun ExoVideoPlayer(
                                     Text(
                                         text = (index + 1).toString().padStart(2, '0'),
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            color = if (isCurrent) NeonCyan else Color(0xFF94A3B8),
+                                            color = if (isCurrent) aura.accentGold else aura.textSecondary,
                                             fontWeight = FontWeight.Bold,
                                             fontFeatureSettings = "tnum"
                                         )
@@ -4663,14 +4451,14 @@ fun ExoVideoPlayer(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             style = MaterialTheme.typography.bodyMedium.copy(
-                                                color = if (isCurrent) NeonCyan else Color.White,
+                                                color = if (isCurrent) aura.accentGold else aura.textPrimary,
                                                 fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium
                                             )
                                         )
                                         Text(
                                             text = item.seasonsOrDuration,
                                             style = MaterialTheme.typography.labelSmall.copy(
-                                                color = Color(0xFF94A3B8),
+                                                color = aura.textSecondary,
                                                 fontFeatureSettings = "tnum"
                                             )
                                         )
@@ -4680,14 +4468,14 @@ fun ExoVideoPlayer(
                                     Icon(
                                         imageVector = Icons.Default.Check,
                                         contentDescription = "Playing",
-                                        tint = NeonCyan,
+                                        tint = aura.accentGold,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 } else {
                                     Icon(
                                         imageVector = Icons.Default.PlayArrow,
                                         contentDescription = "Play",
-                                        tint = Color.White.copy(alpha = 0.7f),
+                                        tint = aura.textSecondary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -4706,13 +4494,12 @@ fun ExoVideoPlayer(
         if (showPremiumUnlockDialog) {
             GlassAlertDialog(
                 onDismissRequest = { showPremiumUnlockDialog = false },
-                containerColor = Color(0xF5121826),
-                accentColor = Color(0xFFFFD700),
+                accentColor = aura.accentGold,
                 icon = {
                     Icon(
                         imageVector = Icons.Default.AutoAwesome,
                         contentDescription = null,
-                        tint = Color(0xFFFFD700),
+                        tint = aura.accentGold,
                         modifier = Modifier.size(34.dp)
                     )
                 },
@@ -4721,7 +4508,7 @@ fun ExoVideoPlayer(
                         text = "Aura Pulse Premium",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFFFFD700)
+                            color = aura.accentGold
                         ),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
@@ -4739,7 +4526,7 @@ fun ExoVideoPlayer(
                                 "أدخل رمز التفعيل الخاص بـ Aura Pulse Premium لفتح المزايا المتقدمة في مشغل الفيديو."
                             },
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                color = Color.White,
+                                color = aura.textPrimary,
                                 textAlign = TextAlign.Center,
                                 lineHeight = 20.sp
                             ),
@@ -4752,18 +4539,18 @@ fun ExoVideoPlayer(
                                 playerPremiumCodeError = null
                             },
                             singleLine = true,
-                            placeholder = { Text("أدخل كود التفعيل...", color = Color(0xFF94A3B8)) },
+                            placeholder = { Text("أدخل كود التفعيل...", color = aura.textSecondary) },
                             isError = playerPremiumCodeError != null,
                             supportingText = {
                                 playerPremiumCodeError?.let { err ->
-                                    Text(err, color = Color(0xFFFF5252))
+                                    Text(err, color = aura.accentDanger)
                                 }
                             },
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = Color(0xFFFFD700),
-                                unfocusedBorderColor = Color(0x44FFFFFF),
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
+                                focusedBorderColor = aura.accentGold,
+                                unfocusedBorderColor = aura.borderSubtle,
+                                focusedTextColor = aura.textPrimary,
+                                unfocusedTextColor = aura.textPrimary
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -4789,7 +4576,7 @@ fun ExoVideoPlayer(
                     ) {
                         Text(
                             text = "تفعيل الكود 👑",
-                            color = Color(0xFFFFD700),
+                            color = aura.accentGold,
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
@@ -4798,7 +4585,7 @@ fun ExoVideoPlayer(
                     TextButton(onClick = { showPremiumUnlockDialog = false }) {
                         Text(
                             text = "إغلاق",
-                            color = NeonCyan,
+                            color = aura.textSecondary,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -4874,8 +4661,8 @@ private fun MiniPipControlsOverlay(
                                 .size(28.dp)
                                 .glassContainer(
                                     isCircle = true,
-                                    fallbackBg = Color.Black.copy(alpha = 0.62f),
-                                    tintColor = Color(0xFF070A12),
+                                    fallbackBg = WatchObsidianGlass,
+                                    tintColor = WatchObsidianInk,
                                     useBackdropCapture = false
                                 )
                                 .clip(CircleShape)
@@ -4886,7 +4673,7 @@ private fun MiniPipControlsOverlay(
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = if (isRtl) "إغلاق" else "Close PiP",
-                                tint = Color.White,
+                                tint = WatchIvoryText,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -4901,9 +4688,9 @@ private fun MiniPipControlsOverlay(
                                         .size(28.dp)
                                         .glassContainer(
                                             isCircle = true,
-                                            fallbackBg = Color.Black.copy(alpha = 0.62f),
-                                            tintColor = Color(0xFF070A12),
-                                            accentColor = NeonCyan,
+                                            fallbackBg = WatchObsidianGlass,
+                                            tintColor = WatchObsidianInk,
+                                            accentColor = WatchGoldBright,
                                             useBackdropCapture = false
                                         )
                                         .clip(CircleShape)
@@ -4914,7 +4701,7 @@ private fun MiniPipControlsOverlay(
                                     Icon(
                                         imageVector = Icons.Default.PictureInPictureAlt,
                                         contentDescription = if (isRtl) "نافذة النظام العائمة" else "System PiP",
-                                        tint = NeonCyan,
+                                        tint = WatchGoldBright,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -4925,8 +4712,8 @@ private fun MiniPipControlsOverlay(
                                     .size(28.dp)
                                     .glassContainer(
                                         isCircle = true,
-                                        fallbackBg = Color.Black.copy(alpha = 0.62f),
-                                        tintColor = Color(0xFF070A12),
+                                        fallbackBg = WatchObsidianGlass,
+                                        tintColor = WatchObsidianInk,
                                         useBackdropCapture = false
                                     )
                                     .clip(CircleShape)
@@ -4937,7 +4724,7 @@ private fun MiniPipControlsOverlay(
                                 Icon(
                                     imageVector = Icons.Default.OpenInFull,
                                     contentDescription = if (isRtl) "تكبير المشغل" else "Expand player",
-                                    tint = Color.White,
+                                    tint = WatchIvoryText,
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
@@ -4951,10 +4738,10 @@ private fun MiniPipControlsOverlay(
                         .size(40.dp)
                         .glassContainer(
                             isCircle = true,
-                            fallbackBg = Color.Black.copy(alpha = 0.68f),
-                            fallbackBorder = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
-                            tintColor = Color(0xFF070A12),
-                            accentColor = NeonCyan,
+                            fallbackBg = WatchObsidianGlass,
+                            fallbackBorder = BorderStroke(1.dp, WatchGoldBright.copy(alpha = 0.45f)),
+                            tintColor = WatchObsidianInk,
+                            accentColor = WatchGoldBright,
                             useBackdropCapture = false
                         )
                         .clip(CircleShape)
@@ -4965,7 +4752,7 @@ private fun MiniPipControlsOverlay(
                     Icon(
                         imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = if (isPlaying) "Pause" else "Play",
-                        tint = Color.White,
+                        tint = WatchIvoryText,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -4979,7 +4766,7 @@ private fun MiniPipControlsOverlay(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(3.dp)
-                    .background(Color.White.copy(alpha = 0.22f))
+                    .background(WatchIvoryText.copy(alpha = 0.22f))
             ) {
                 Box(
                     modifier = Modifier
@@ -4987,7 +4774,7 @@ private fun MiniPipControlsOverlay(
                         .fillMaxWidth(progress)
                         .background(
                             Brush.horizontalGradient(
-                                listOf(NeonCyan, NeonBlue)
+                                listOf(WatchGoldRich, WatchGoldBright)
                             )
                         )
                 )
@@ -5001,21 +4788,25 @@ private fun MiniPipControlsOverlay(
 // -----------------------------------------------------------------------------
 
 @Composable
-private fun QualityBadgeChip(qualityText: String = "4K HDR") {
+private fun QualityBadgeChip(
+    qualityText: String = "4K HDR",
+    accentColor: Color = MaterialTheme.aura.accentGold,
+    bgColor: Color = MaterialTheme.aura.accentGoldBg
+) {
     Box(
         modifier = Modifier.glassContainer(
             defaultRadiusDp = 8f,
-            fallbackBg = Color(0x2200FFCC),
-            fallbackBorder = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.8f)),
-            tintColor = Color(0xFF082224),
-            accentColor = NeonCyan
+            fallbackBg = bgColor,
+            fallbackBorder = BorderStroke(1.dp, accentColor.copy(alpha = 0.8f)),
+            tintColor = bgColor,
+            accentColor = accentColor
         )
     ) {
         Text(
             text = qualityText,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             style = MaterialTheme.typography.labelSmall.copy(
-                color = NeonCyan,
+                color = accentColor,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 10.sp,
                 letterSpacing = 0.5.sp
@@ -5027,6 +4818,8 @@ private fun QualityBadgeChip(qualityText: String = "4K HDR") {
 @Composable
 private fun AmbientGlowToggleChip(
     isEnabled: Boolean,
+    activeTint: Color = MaterialTheme.aura.textPrimary,
+    inactiveTint: Color = MaterialTheme.aura.textTertiary,
     onToggle: () -> Unit
 ) {
     IconButton(
@@ -5038,7 +4831,7 @@ private fun AmbientGlowToggleChip(
         Icon(
             imageVector = Icons.Default.Lightbulb,
             contentDescription = "Ambient Video Glow Fill Modes",
-            tint = if (isEnabled) Color(0xFFE2E8F0) else Color(0xFF64748B),
+            tint = if (isEnabled) activeTint else inactiveTint,
             modifier = Modifier.size(25.dp)
         )
     }
@@ -5047,6 +4840,7 @@ private fun AmbientGlowToggleChip(
 @Composable
 private fun AspectRatioButton(
     resizeMode: VideoResizeMode,
+    tintColor: Color = MaterialTheme.aura.accentGold,
     onToggle: () -> Unit
 ) {
     IconButton(
@@ -5062,7 +4856,7 @@ private fun AspectRatioButton(
                 VideoResizeMode.STRETCH -> Icons.Default.AspectRatio
             },
             contentDescription = "Aspect Ratio: ${resizeMode.title}",
-            tint = NeonCyan,
+            tint = tintColor,
             modifier = Modifier.size(25.dp)
         )
     }
@@ -5071,6 +4865,8 @@ private fun AspectRatioButton(
 @Composable
 private fun ScreenLockButton(
     isLocked: Boolean,
+    activeTint: Color = WatchGoldWarning,
+    inactiveTint: Color = MaterialTheme.aura.textPrimary,
     onToggle: () -> Unit
 ) {
     IconButton(
@@ -5082,7 +4878,7 @@ private fun ScreenLockButton(
         Icon(
             imageVector = if (isLocked) Icons.Default.Lock else Icons.Default.LockOpen,
             contentDescription = if (isLocked) "Unlock Screen" else "Lock Screen",
-            tint = if (isLocked) Color(0xFFFFB74D) else Color.White,
+            tint = if (isLocked) activeTint else inactiveTint,
             modifier = Modifier.size(25.dp)
         )
     }
@@ -5090,6 +4886,7 @@ private fun ScreenLockButton(
 
 @Composable
 private fun SettingsGearButton(
+    tintColor: Color = MaterialTheme.aura.textPrimary,
     onClick: () -> Unit
 ) {
     IconButton(
@@ -5101,7 +4898,7 @@ private fun SettingsGearButton(
         Icon(
             imageVector = Icons.Default.Settings,
             contentDescription = "Settings",
-            tint = Color.White,
+            tint = tintColor,
             modifier = Modifier.size(25.dp)
         )
     }
@@ -5117,7 +4914,9 @@ private fun PlayerSettingItem(
     onLockedClick: (() -> Unit)? = null,
     onUnlockedClick: (() -> Unit)? = null
 ) {
+    val aura = MaterialTheme.aura
     val clickAction = if (isLocked) onLockedClick else onUnlockedClick
+    val badgeAccent = if (isLocked) WatchGoldWarning else aura.accentGold
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -5134,14 +4933,14 @@ private fun PlayerSettingItem(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (isLocked) Color(0xFF64748B) else NeonCyan,
+                    tint = if (isLocked) aura.textTertiary else aura.accentGold,
                     modifier = Modifier.size(20.dp)
                 )
                 if (isLocked) {
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = "Locked",
-                        tint = Color(0xFFFFB74D),
+                        tint = WatchGoldWarning,
                         modifier = Modifier
                             .size(10.dp)
                             .align(Alignment.BottomEnd)
@@ -5153,14 +4952,14 @@ private fun PlayerSettingItem(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        color = if (isLocked) Color(0xFF94A3B8) else Color.White,
+                        color = if (isLocked) aura.textSecondary else aura.textPrimary,
                         fontWeight = FontWeight.Bold
                     )
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall.copy(
-                        color = if (isLocked) Color(0xFFFFB74D) else Color(0xFF94A3B8),
+                        color = if (isLocked) WatchGoldWarning else aura.textSecondary,
                         fontSize = 11.sp
                     )
                 )
@@ -5169,10 +4968,10 @@ private fun PlayerSettingItem(
         Box(
             modifier = Modifier.glassContainer(
                 defaultRadiusDp = 8f,
-                fallbackBg = if (isLocked) Color(0x33FFB74D) else Color(0x3300FFCC),
-                fallbackBorder = BorderStroke(1.dp, if (isLocked) Color(0xFFFFB74D) else NeonCyan.copy(alpha = 0.6f)),
-                tintColor = if (isLocked) Color(0xFFFFB74D) else NeonCyan,
-                accentColor = if (isLocked) Color(0xFFFFB74D) else NeonCyan
+                fallbackBg = aura.accentGoldBg,
+                fallbackBorder = BorderStroke(1.dp, badgeAccent.copy(alpha = 0.65f)),
+                tintColor = badgeAccent,
+                accentColor = badgeAccent
             )
         ) {
             Row(
@@ -5183,7 +4982,7 @@ private fun PlayerSettingItem(
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = null,
-                        tint = Color(0xFFFFB74D),
+                        tint = badgeAccent,
                         modifier = Modifier.size(10.dp)
                     )
                     Spacer(modifier = Modifier.width(3.dp))
@@ -5191,7 +4990,7 @@ private fun PlayerSettingItem(
                 Text(
                     text = badge,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        color = if (isLocked) Color(0xFFFFB74D) else NeonCyan,
+                        color = badgeAccent,
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.sp
                     )
@@ -5203,1100 +5002,6 @@ private fun PlayerSettingItem(
 
 private fun formatDuration(millis: Long): String = LocalMediaScanner.formatDuration(millis)
 
-/**
- * Store-unlocked Waveform Audio Seekbar:
- * - Renders 60 animated vertical bars via Compose Canvas & rememberInfiniteTransition
- * - Zero phase-seam harmonic multipliers (integer 1x/2x) + smooth play/pause transition
- * - Reads 10ms progressRatioProvider inside DrawScope for butter-smooth 60-120 FPS glide
- */
-@Composable
-private fun WaveformAudioSeekbar(
-    mediaId: String,
-    progressRatioProvider: () -> Float,
-    durationMs: Long,
-    isPlaying: Boolean,
-    isDragging: Boolean,
-    isAntiCheatLocked: Boolean,
-    activePrimaryColor: Color,
-    activeSecondaryColor: Color,
-    bookmarks: List<Long>,
-    thicknessScale: Float = 1.0f,
-    glowScale: Float = 1.0f,
-    onLockedAttempt: () -> Unit,
-    onSeekStart: (Float) -> Unit,
-    onSeekUpdate: (Float) -> Unit,
-    onSeekFinish: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val barCount = 60
-    val baseProfile = remember(mediaId) {
-        val seed = (mediaId.hashCode() and 0xFFFF) / 65535f
-        FloatArray(barCount) { index ->
-            val norm = index / (barCount - 1f)
-            val envelope = 0.34f + 0.66f * sin(norm * PI).toFloat()
-            val harmonic = 0.52f + 0.48f * abs(sin(index * 0.43f + seed * 6.28f))
-            (0.24f + 0.76f * envelope * harmonic).coerceIn(0.22f, 1.0f)
-        }
-    }
-
-    val powerSave = LocalAuraPowerSave.current
-    val shouldTickLoop = powerSave.isAppInForeground &&
-        !isAntiCheatLocked &&
-        (isDragging || (isPlaying && !powerSave.isUltraBatterySaverActive))
-
-    var wavePhase by remember { mutableFloatStateOf(0f) }
-    var glowClock by remember { mutableFloatStateOf(0f) }
-    var motionWeight by remember { mutableFloatStateOf(if (shouldTickLoop) 1f else 0f) }
-    var smoothedRatio by remember { mutableFloatStateOf(progressRatioProvider().coerceIn(0f, 1f)) }
-
-    val latestIsPlaying by androidx.compose.runtime.rememberUpdatedState(isPlaying)
-    val latestIsDragging by androidx.compose.runtime.rememberUpdatedState(isDragging)
-    val latestLocked by androidx.compose.runtime.rememberUpdatedState(isAntiCheatLocked)
-    val latestProgressProvider by androidx.compose.runtime.rememberUpdatedState(progressRatioProvider)
-
-    LaunchedEffect(shouldTickLoop) {
-        if (!shouldTickLoop) {
-            motionWeight = 0f
-            smoothedRatio = latestProgressProvider().coerceIn(0f, 1f)
-            return@LaunchedEffect
-        }
-        var lastNanos = 0L
-        val twoPi = (2.0 * PI).toFloat()
-        smoothedRatio = latestProgressProvider().coerceIn(0f, 1f)
-        while (shouldTickLoop) {
-            withFrameNanos { now ->
-                if (lastNanos == 0L) {
-                    lastNanos = now
-                    return@withFrameNanos
-                }
-                val dt = ((now - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
-                lastNanos = now
-
-                val active = (latestIsPlaying || latestIsDragging) && !latestLocked
-                val targetMotion = if (active) 1f else 0f
-                motionWeight += (targetMotion - motionWeight) * (1f - exp(-dt * (if (active) 7.5f else 4.5f)))
-
-                val targetRatio = latestProgressProvider().coerceIn(0f, 1f)
-                if (latestIsDragging) {
-                    smoothedRatio = targetRatio
-                } else {
-                    val diff = targetRatio - smoothedRatio
-                    smoothedRatio = if (abs(diff) > 0.08f) {
-                        targetRatio
-                    } else {
-                        smoothedRatio + diff * (1f - exp(-dt * 28f))
-                    }
-                }
-
-                val speedFactor = if (latestIsDragging) 1.45f else 1f
-                if (motionWeight > 0.002f) {
-                    wavePhase = (wavePhase + dt * (twoPi / 1.6f) * speedFactor * motionWeight) % twoPi
-                    glowClock = (glowClock + dt * (twoPi / 2.2f) * motionWeight) % twoPi
-                }
-            }
-        }
-    }
-
-    val lockedColor = Color(0xFF64748B)
-    val activeBarBrush = remember(activePrimaryColor, activeSecondaryColor, isAntiCheatLocked) {
-        if (isAntiCheatLocked) {
-            Brush.horizontalGradient(listOf(lockedColor, lockedColor))
-        } else {
-            Brush.horizontalGradient(
-                listOf(
-                    activePrimaryColor,
-                    activeSecondaryColor.copy(alpha = 0.95f),
-                    Color.White.copy(alpha = 0.92f)
-                )
-            )
-        }
-    }
-    val inactiveBarColor = Color(0x3DFFFFFF)
-    val inactiveTrackColor = Color(0x2EFFFFFF)
-    val thumbRingColor = if (isAntiCheatLocked) lockedColor else activePrimaryColor
-
-    Canvas(
-        modifier = modifier
-            .graphicsLayer {
-                compositingStrategy = CompositingStrategy.Offscreen
-            }
-            .pointerInput(durationMs, isAntiCheatLocked) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    down.consume()
-                    if (isAntiCheatLocked) {
-                        onLockedAttempt()
-                        return@awaitEachGesture
-                    }
-                    val padPx = 9.dp.toPx()
-                    val usableW = (size.width - padPx * 2f).coerceAtLeast(1f)
-                    val initialRatio = ((down.position.x - padPx) / usableW).coerceIn(0f, 1f)
-                    onSeekStart(initialRatio)
-
-                    var pointerId = down.id
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == pointerId }
-                            ?: event.changes.firstOrNull()
-                            ?: break
-                        pointerId = change.id
-                        if (!change.pressed) {
-                            change.consume()
-                            break
-                        }
-                        change.consume()
-                        val dragRatio = ((change.position.x - padPx) / usableW).coerceIn(0f, 1f)
-                        onSeekUpdate(dragRatio)
-                    }
-                    onSeekFinish()
-                }
-            }
-    ) {
-        val progressRatio = (if (shouldTickLoop) smoothedRatio else progressRatioProvider()).coerceIn(0f, 1f)
-        val glowPulse = 0.89f + 0.11f * sin(glowClock)
-        val thumbHaloAlpha = if (isAntiCheatLocked) 0.3f else ((0.14f + 0.26f * glowPulse * motionWeight) * glowScale).coerceIn(0.05f, 0.75f)
-        val thumbHaloColor = if (isAntiCheatLocked) lockedColor.copy(alpha = 0.3f) else activePrimaryColor.copy(alpha = thumbHaloAlpha)
-        val padPx = 9.dp.toPx()
-        val trackWidth = (size.width - padPx * 2f).coerceAtLeast(1f)
-        val centerY = size.height / 2f
-        val thumbX = padPx + trackWidth * progressRatio
-        val slotWidth = trackWidth / barCount
-        val barWidth = (slotWidth * 0.56f * thicknessScale).coerceIn(1.4.dp.toPx(), 4.8.dp.toPx())
-        val barCorner = barWidth / 2f
-        val maxBarHeight = size.height * 0.80f
-        val minBarHeight = 3.5.dp.toPx() * thicknessScale
-        val swellZonePx = 24.dp.toPx()
-
-        // Smooth baseline track beneath the pulsing bars
-        drawLine(
-            color = inactiveTrackColor,
-            start = Offset(padPx, centerY),
-            end = Offset(padPx + trackWidth, centerY),
-            strokeWidth = 2.5.dp.toPx() * thicknessScale,
-            cap = StrokeCap.Round
-        )
-        if (thumbX > padPx) {
-            drawLine(
-                brush = activeBarBrush,
-                start = Offset(padPx, centerY),
-                end = Offset(thumbX, centerY),
-                strokeWidth = 3.dp.toPx() * thicknessScale,
-                cap = StrokeCap.Round
-            )
-        }
-
-        // 60 animated vertical sine-wave bars (settle to calm baseline when paused, resume full wave on play)
-        for (i in 0 until barCount) {
-            val barCenterX = padPx + (i + 0.5f) * slotWidth
-            val distToThumb = abs(barCenterX - thumbX)
-            val crestBoost = if (distToThumb < swellZonePx) {
-                val proximity = 1f - (distToThumb / swellZonePx)
-                1f + (if (isDragging) 0.44f else 0.24f) * proximity * motionWeight
-            } else {
-                1f
-            }
-
-            val calmBaseline = 0.30f
-            val dynamicWave = if (motionWeight > 0.005f) {
-                val primarySine = sin(wavePhase + i * 0.34f)
-                val secondarySine = sin(wavePhase * 2f - i * 0.22f)
-                0.56f + 0.44f * ((primarySine * 0.72f + secondarySine * 0.28f + 1f) * 0.5f)
-            } else {
-                calmBaseline
-            }
-            val waveNorm = calmBaseline + (dynamicWave - calmBaseline) * motionWeight
-
-            val barHeight = (maxBarHeight * baseProfile[i] * waveNorm * crestBoost)
-                .coerceIn(minBarHeight, size.height * 0.94f)
-            val topY = centerY - barHeight / 2f
-            val leftX = barCenterX - barWidth / 2f
-
-            if (barCenterX <= thumbX) {
-                drawRoundRect(
-                    brush = activeBarBrush,
-                    topLeft = Offset(leftX, topY),
-                    size = Size(barWidth, barHeight),
-                    cornerRadius = CornerRadius(barCorner, barCorner)
-                )
-            } else {
-                drawRoundRect(
-                    color = inactiveBarColor,
-                    topLeft = Offset(leftX, topY),
-                    size = Size(barWidth, barHeight),
-                    cornerRadius = CornerRadius(barCorner, barCorner)
-                )
-            }
-        }
-
-        // Preserve Interactive Neon Bookmark Dots along seekbar
-        if (durationMs > 0L && bookmarks.isNotEmpty()) {
-            bookmarks.forEach { bmMs ->
-                val bmRatio = (bmMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-                val bx = padPx + bmRatio * trackWidth
-                drawCircle(
-                    color = Color(0x9900FFCC),
-                    radius = 5.dp.toPx(),
-                    center = Offset(bx, centerY)
-                )
-                drawCircle(
-                    color = Color(0xFFFFD700),
-                    radius = 2.6.dp.toPx(),
-                    center = Offset(bx, centerY)
-                )
-            }
-        }
-
-        // Luminous circular scrubber thumb (ring + bright core + ambient halo)
-        val haloRadius = if (isDragging) 14.dp.toPx() else 11.dp.toPx()
-        val ringRadius = if (isDragging) 8.5.dp.toPx() else 6.8.dp.toPx()
-        val coreRadius = if (isDragging) 4.6.dp.toPx() else 3.6.dp.toPx()
-
-        drawCircle(
-            color = thumbHaloColor,
-            radius = haloRadius,
-            center = Offset(thumbX, centerY)
-        )
-        drawCircle(
-            color = thumbRingColor,
-            radius = ringRadius,
-            center = Offset(thumbX, centerY)
-        )
-        drawCircle(
-            color = Color.White,
-            radius = coreRadius,
-            center = Offset(thumbX, centerY)
-        )
-    }
-}
-
-/**
- * Store-unlocked Shooting Star Seekbar:
- * - Laser bolts & diagonal cosmic shooting stars continuously launch and collide with the current video position
- * - Triggers expanding plasma shockwaves, 8 radial impact sparks, and a 4-point star flare at thumbX
- * - Reads 10ms progressRatioProvider inside DrawScope for butter-smooth 60-120 FPS tracking
- */
-@Composable
-private fun ShootingStarSeekbar(
-    progressRatioProvider: () -> Float,
-    durationMs: Long,
-    isPlaying: Boolean,
-    isDragging: Boolean,
-    isAntiCheatLocked: Boolean,
-    activePrimaryColor: Color,
-    activeSecondaryColor: Color,
-    bookmarks: List<Long>,
-    thicknessScale: Float = 1.0f,
-    glowScale: Float = 1.0f,
-    onLockedAttempt: () -> Unit,
-    onSeekStart: (Float) -> Unit,
-    onSeekUpdate: (Float) -> Unit,
-    onSeekFinish: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val powerSave = LocalAuraPowerSave.current
-    val shouldTickLoop = powerSave.isAppInForeground &&
-        !isAntiCheatLocked &&
-        (isDragging || (isPlaying && !powerSave.isUltraBatterySaverActive))
-
-    var boltPhase by remember { mutableFloatStateOf(0f) }
-    var diagPhase by remember { mutableFloatStateOf(0f) }
-    var twinkleClock by remember { mutableFloatStateOf(0f) }
-    var sparkRotation by remember { mutableFloatStateOf(0f) }
-    var motionWeight by remember { mutableFloatStateOf(if (shouldTickLoop) 1f else 0f) }
-    var smoothedRatio by remember { mutableFloatStateOf(progressRatioProvider().coerceIn(0f, 1f)) }
-
-    val latestIsPlaying by androidx.compose.runtime.rememberUpdatedState(isPlaying)
-    val latestIsDragging by androidx.compose.runtime.rememberUpdatedState(isDragging)
-    val latestLocked by androidx.compose.runtime.rememberUpdatedState(isAntiCheatLocked)
-    val latestProgressProvider by androidx.compose.runtime.rememberUpdatedState(progressRatioProvider)
-
-    LaunchedEffect(shouldTickLoop) {
-        if (!shouldTickLoop) {
-            motionWeight = 0f
-            smoothedRatio = latestProgressProvider().coerceIn(0f, 1f)
-            return@LaunchedEffect
-        }
-        var lastNanos = 0L
-        val twoPi = (2.0 * PI).toFloat()
-        smoothedRatio = latestProgressProvider().coerceIn(0f, 1f)
-        while (shouldTickLoop) {
-            withFrameNanos { now ->
-                if (lastNanos == 0L) {
-                    lastNanos = now
-                    return@withFrameNanos
-                }
-                val dt = ((now - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
-                lastNanos = now
-
-                val active = (latestIsPlaying || latestIsDragging) && !latestLocked
-                val targetMotion = if (active) 1f else 0f
-                motionWeight += (targetMotion - motionWeight) * (1f - exp(-dt * (if (active) 7.5f else 4.5f)))
-
-                val targetRatio = latestProgressProvider().coerceIn(0f, 1f)
-                if (latestIsDragging) {
-                    smoothedRatio = targetRatio
-                } else {
-                    val diff = targetRatio - smoothedRatio
-                    smoothedRatio = if (abs(diff) > 0.08f) {
-                        targetRatio
-                    } else {
-                        smoothedRatio + diff * (1f - exp(-dt * 28f))
-                    }
-                }
-
-                val dragBoost = if (latestIsDragging) 1.55f else 1f
-                if (motionWeight > 0.002f) {
-                    boltPhase = (boltPhase + dt * 0.67f * dragBoost * motionWeight) % 1f
-                    diagPhase = (diagPhase + dt * 1.0f * dragBoost * motionWeight) % 1f
-                    twinkleClock = (twinkleClock + dt * (twoPi / 1.5f) * motionWeight) % twoPi
-                    sparkRotation = (sparkRotation + dt * 0.72f * dragBoost * motionWeight) % twoPi
-                }
-            }
-        }
-    }
-
-    val lockedColor = Color(0xFF64748B)
-    val laserCyan = if (isAntiCheatLocked) lockedColor else Color(0xFF00F0FF)
-    val laserMagenta = if (isAntiCheatLocked) lockedColor else Color(0xFFFF4FD8)
-    val starGold = if (isAntiCheatLocked) lockedColor else Color(0xFFFFD700)
-
-    val beamBrush = remember(activePrimaryColor, activeSecondaryColor, isAntiCheatLocked) {
-        if (isAntiCheatLocked) {
-            Brush.horizontalGradient(listOf(lockedColor, lockedColor))
-        } else {
-            Brush.horizontalGradient(
-                listOf(
-                    Color(0xFF00F0FF),
-                    activePrimaryColor,
-                    Color(0xFFFF4FD8)
-                )
-            )
-        }
-    }
-
-    Canvas(
-        modifier = modifier
-            .graphicsLayer {
-                compositingStrategy = CompositingStrategy.Offscreen
-            }
-            .pointerInput(durationMs, isAntiCheatLocked) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    down.consume()
-                    if (isAntiCheatLocked) {
-                        onLockedAttempt()
-                        return@awaitEachGesture
-                    }
-                    val padPx = 10.dp.toPx()
-                    val usableW = (size.width - padPx * 2f).coerceAtLeast(1f)
-                    val initialRatio = ((down.position.x - padPx) / usableW).coerceIn(0f, 1f)
-                    onSeekStart(initialRatio)
-
-                    var pointerId = down.id
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == pointerId }
-                            ?: event.changes.firstOrNull()
-                            ?: break
-                        pointerId = change.id
-                        if (!change.pressed) {
-                            change.consume()
-                            break
-                        }
-                        change.consume()
-                        val dragRatio = ((change.position.x - padPx) / usableW).coerceIn(0f, 1f)
-                        onSeekUpdate(dragRatio)
-                    }
-                    onSeekFinish()
-                }
-            }
-    ) {
-        val progressRatio = (if (shouldTickLoop) smoothedRatio else progressRatioProvider()).coerceIn(0f, 1f)
-        val twinkleCycle = 0.5f + 0.5f * sin(twinkleClock)
-        val padPx = 10.dp.toPx()
-        val trackWidth = (size.width - padPx * 2f).coerceAtLeast(1f)
-        val centerY = size.height / 2f
-        val thumbX = padPx + trackWidth * progressRatio
-
-        // 1. Cosmic stars along the unplayed rail (twinkle during playback, calm static starlight when paused)
-        for (s in 0 until 12) {
-            val sx = padPx + ((s * 0.193f) % 1f) * trackWidth
-            if (sx > thumbX + 6.dp.toPx()) {
-                val sy = centerY + (if (s % 2 == 0) -1f else 1f) * (5.dp.toPx() + (s % 3) * 3.dp.toPx())
-                val twinkle = if (motionWeight > 0.01f) {
-                    0.50f * abs(sin(twinkleClock + s * 0.9f)) * motionWeight
-                } else {
-                    0f
-                }
-                val alpha = 0.14f + twinkle
-                drawCircle(
-                    color = Color.White.copy(alpha = alpha),
-                    radius = if (s % 3 == 0) 1.5.dp.toPx() else 1.dp.toPx(),
-                    center = Offset(sx, sy)
-                )
-            }
-        }
-
-        // 2. Unplayed dark cosmic rail
-        drawLine(
-            color = Color(0x2BFFFFFF),
-            start = Offset(padPx, centerY),
-            end = Offset(padPx + trackWidth, centerY),
-            strokeWidth = 2.8.dp.toPx() * thicknessScale,
-            cap = StrokeCap.Round
-        )
-
-        // 3. Charged laser progress beam (outer plasma bloom calms down on pause)
-        if (thumbX > padPx) {
-            drawLine(
-                color = laserCyan.copy(alpha = ((0.10f + 0.16f * motionWeight) * glowScale).coerceIn(0.04f, 0.55f)),
-                start = Offset(padPx, centerY),
-                end = Offset(thumbX, centerY),
-                strokeWidth = (6.dp.toPx() + 3.5.dp.toPx() * motionWeight) * thicknessScale,
-                cap = StrokeCap.Round
-            )
-            drawLine(
-                brush = beamBrush,
-                start = Offset(padPx, centerY),
-                end = Offset(thumbX, centerY),
-                strokeWidth = (3.6.dp.toPx() + 0.4.dp.toPx() * motionWeight) * thicknessScale,
-                cap = StrokeCap.Round
-            )
-            drawLine(
-                color = Color.White.copy(alpha = 0.65f + 0.23f * motionWeight),
-                start = Offset(padPx, centerY),
-                end = Offset(thumbX, centerY),
-                strokeWidth = 1.4.dp.toPx() * thicknessScale,
-                cap = StrokeCap.Round
-            )
-        }
-
-        // 4. Laser Emitter Nozzle on the left origin (dims & stops pulsing when paused)
-        if (!isAntiCheatLocked) {
-            drawCircle(
-                color = laserCyan.copy(alpha = 0.14f + (0.21f + 0.25f * twinkleCycle) * motionWeight),
-                radius = 4.dp.toPx() + 1.5.dp.toPx() * motionWeight,
-                center = Offset(padPx, centerY)
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.55f + 0.45f * motionWeight),
-                radius = 2.2.dp.toPx(),
-                center = Offset(padPx, centerY)
-            )
-        }
-
-        // 5. Launching Laser Projectiles + Converging Cosmic Lasers colliding at thumbX (active only when playing/dragging)
-        var peakImpact = if (isDragging) 0.55f * motionWeight else 0f
-        if (!isAntiCheatLocked && motionWeight > 0.01f) {
-            val span = (thumbX - padPx).coerceAtLeast(0f)
-            if (span > 10.dp.toPx()) {
-                val boltCount = 4
-                for (b in 0 until boltCount) {
-                    val t = (boltPhase + b * (1f / boltCount)) % 1f
-                    val eased = t * (0.35f + 0.65f * t)
-                    val headX = padPx + span * eased
-                    val tailLen = (span * 0.26f).coerceIn(12.dp.toPx(), 42.dp.toPx())
-                    val tailX = (headX - tailLen).coerceAtLeast(padPx)
-                    val boltColor = if (b % 2 == 0) laserCyan else laserMagenta
-
-                    drawLine(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(Color.Transparent, boltColor.copy(alpha = 0.9f * motionWeight), Color.White),
-                            startX = tailX,
-                            endX = headX
-                        ),
-                        start = Offset(tailX, centerY),
-                        end = Offset(headX, centerY),
-                        strokeWidth = 5.2.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                    drawCircle(
-                        color = Color.White.copy(alpha = motionWeight),
-                        radius = 2.5.dp.toPx(),
-                        center = Offset(headX, centerY)
-                    )
-
-                    if (t > 0.84f) {
-                        val imp = ((t - 0.84f) / 0.16f).coerceIn(0f, 1f) * motionWeight
-                        if (imp > peakImpact) peakImpact = imp
-                    }
-                }
-            }
-
-            // Diagonal converging cosmic lasers slamming into (thumbX, centerY)
-            for (d in 0 until 2) {
-                val dt = (diagPhase + d * 0.5f) % 1f
-                val signY = if (d == 0) -1f else 1f
-                val originX = (thumbX - 46.dp.toPx()).coerceAtLeast(padPx)
-                val originY = centerY + signY * (size.height * 0.42f)
-                val curX = originX + (thumbX - originX) * dt
-                val curY = originY + (centerY - originY) * dt
-                val tailT = (dt - 0.30f).coerceAtLeast(0f)
-                val tailX = originX + (thumbX - originX) * tailT
-                val tailY = originY + (centerY - originY) * tailT
-                val streakColor = if (d == 0) starGold else laserMagenta
-
-                drawLine(
-                    color = streakColor.copy(alpha = 0.85f * motionWeight),
-                    start = Offset(tailX, tailY),
-                    end = Offset(curX, curY),
-                    strokeWidth = 2.2.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawCircle(
-                    color = Color.White.copy(alpha = motionWeight),
-                    radius = 2.dp.toPx(),
-                    center = Offset(curX, curY)
-                )
-                if (dt > 0.85f) {
-                    val imp = ((dt - 0.85f) / 0.15f).coerceIn(0f, 1f) * motionWeight
-                    if (imp > peakImpact) peakImpact = imp
-                }
-            }
-        }
-
-        // 6. Bookmark Gold Markers
-        if (durationMs > 0L && bookmarks.isNotEmpty()) {
-            bookmarks.forEach { bmMs ->
-                val bmRatio = (bmMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-                val bx = padPx + bmRatio * trackWidth
-                drawCircle(
-                    color = Color(0x9900FFCC),
-                    radius = 5.dp.toPx(),
-                    center = Offset(bx, centerY)
-                )
-                drawCircle(
-                    color = Color(0xFFFFD700),
-                    radius = 2.6.dp.toPx(),
-                    center = Offset(bx, centerY)
-                )
-            }
-        }
-
-        // 7. Collision Shockwave + Radial Sparks + Star Burst at Current Video Position (stops completely on pause)
-        if (!isAntiCheatLocked && motionWeight > 0.01f && peakImpact > 0.02f) {
-            val shockRadius = (6.dp.toPx() + 15.dp.toPx() * peakImpact) * (if (isDragging) 1.25f else 1f)
-            val shockAlpha = ((1f - peakImpact * 0.85f).coerceIn(0f, 1f)) * motionWeight
-            drawCircle(
-                color = laserCyan.copy(alpha = shockAlpha * 0.85f),
-                radius = shockRadius,
-                center = Offset(thumbX, centerY),
-                style = Stroke(width = 1.9.dp.toPx())
-            )
-            for (sp in 0 until 8) {
-                val angle = (sp * (PI / 4.0) + sparkRotation).toFloat()
-                val innerR = 4.dp.toPx() + 5.dp.toPx() * peakImpact
-                val outerR = innerR + (8.dp.toPx() + (if (isDragging) 4.dp.toPx() else 0f)) * (1f - peakImpact * 0.3f)
-                drawLine(
-                    color = (if (sp % 2 == 0) starGold else laserMagenta).copy(alpha = shockAlpha),
-                    start = Offset(thumbX + cos(angle) * innerR, centerY + sin(angle) * innerR),
-                    end = Offset(thumbX + cos(angle) * outerR, centerY + sin(angle) * outerR),
-                    strokeWidth = 1.7.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-        }
-
-        // 8. Luminous Shooting-Star Collision Core Thumb (calms into clean cursor when paused)
-        val haloRadius = (if (isDragging) 14.dp.toPx() else 9.5.dp.toPx() + 2.5.dp.toPx() * motionWeight) + 3.dp.toPx() * peakImpact
-        val flareLen = ((if (isDragging) 12.dp.toPx() else 9.dp.toPx()) + 4.dp.toPx() * peakImpact) * motionWeight
-        drawCircle(
-            color = laserMagenta.copy(
-                alpha = if (isAntiCheatLocked) 0.25f else (0.14f + (0.20f + 0.30f * peakImpact) * motionWeight)
-            ),
-            radius = haloRadius,
-            center = Offset(thumbX, centerY)
-        )
-        if (!isAntiCheatLocked && motionWeight > 0.02f) {
-            drawLine(
-                color = Color.White.copy(alpha = 0.88f * motionWeight),
-                start = Offset(thumbX - flareLen, centerY),
-                end = Offset(thumbX + flareLen, centerY),
-                strokeWidth = 1.6.dp.toPx(),
-                cap = StrokeCap.Round
-            )
-            drawLine(
-                color = Color.White.copy(alpha = 0.88f * motionWeight),
-                start = Offset(thumbX, centerY - flareLen),
-                end = Offset(thumbX, centerY + flareLen),
-                strokeWidth = 1.6.dp.toPx(),
-                cap = StrokeCap.Round
-            )
-        }
-        drawCircle(
-            color = laserCyan,
-            radius = if (isDragging) 8.2.dp.toPx() else 6.8.dp.toPx(),
-            center = Offset(thumbX, centerY)
-        )
-        drawCircle(
-            color = Color.White,
-            radius = if (isDragging) 4.5.dp.toPx() else 3.6.dp.toPx(),
-            center = Offset(thumbX, centerY)
-        )
-    }
-}
-
-/**
- * Store-unlocked Angry Snake Seekbar (Ultra-Smooth Edition):
- * - VSync-locked `withFrameNanos` velocity integration: zero phase snaps on pause, resume, or drag
- * - Zero-allocation continuous Quadratic Bezier spine (`Path.quadraticTo`) for liquid serpentine motion at 60-120 FPS
- * - Unified single-pass `awaitEachGesture` touch & horizontal drag seeking with instant drag-velocity rage response
- * - Smoothly calms down into a resting serpent when playback is paused
- */
-@Composable
-private fun AngrySnakeSeekbar(
-    progressRatioProvider: () -> Float,
-    durationMs: Long,
-    isPlaying: Boolean,
-    isDragging: Boolean,
-    isAntiCheatLocked: Boolean,
-    bookmarks: List<Long>,
-    thicknessScale: Float = 1.0f,
-    glowScale: Float = 1.0f,
-    onLockedAttempt: () -> Unit,
-    onSeekStart: (Float) -> Unit,
-    onSeekUpdate: (Float) -> Unit,
-    onSeekFinish: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val powerSave = LocalAuraPowerSave.current
-    val shouldTickLoop = powerSave.isAppInForeground &&
-        !isAntiCheatLocked &&
-        (isDragging || (isPlaying && !powerSave.isUltraBatterySaverActive))
-
-    // Continuous VSync frame state (never wraps discontinuously!)
-    var slitherAngle by remember { mutableFloatStateOf(0f) }
-    var tongueAngle by remember { mutableFloatStateOf(0f) }
-    var strikeClock by remember { mutableFloatStateOf(0f) }
-    var smoothedMotion by remember { mutableFloatStateOf(if (shouldTickLoop) 1f else 0f) }
-    var smoothedRage by remember { mutableFloatStateOf(0f) }
-    var dragVelocityBoost by remember { mutableFloatStateOf(0f) }
-    var smoothedRatio by remember { mutableFloatStateOf(progressRatioProvider().coerceIn(0f, 1f)) }
-
-    val latestIsPlaying by androidx.compose.runtime.rememberUpdatedState(isPlaying)
-    val latestIsDragging by androidx.compose.runtime.rememberUpdatedState(isDragging)
-    val latestLocked by androidx.compose.runtime.rememberUpdatedState(isAntiCheatLocked)
-    val latestProgressProvider by androidx.compose.runtime.rememberUpdatedState(progressRatioProvider)
-
-    LaunchedEffect(shouldTickLoop) {
-        if (!shouldTickLoop) {
-            smoothedMotion = 0f
-            smoothedRage = 0f
-            dragVelocityBoost = 0f
-            smoothedRatio = latestProgressProvider().coerceIn(0f, 1f)
-            return@LaunchedEffect
-        }
-        var lastNanos = 0L
-        var lastRatio = latestProgressProvider().coerceIn(0f, 1f)
-        smoothedRatio = lastRatio
-
-        while (shouldTickLoop) {
-            withFrameNanos { now ->
-                if (lastNanos == 0L) {
-                    lastNanos = now
-                    return@withFrameNanos
-                }
-                val dt = ((now - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
-                lastNanos = now
-
-                val active = (latestIsPlaying || latestIsDragging) && !latestLocked
-                val targetMotion = if (active) 1f else 0f
-                val motionAlpha = 1f - exp(-dt * (if (active) 8.5f else 5.0f))
-                smoothedMotion += (targetMotion - smoothedMotion) * motionAlpha
-
-                // Smoothly track playback ratio at 60-120Hz (zero-latency when dragging)
-                val targetRatio = latestProgressProvider().coerceIn(0f, 1f)
-                if (latestIsDragging) {
-                    val deltaRatio = abs(targetRatio - lastRatio) / dt
-                    val impulse = (deltaRatio * 0.75f).coerceIn(0f, 1f)
-                    dragVelocityBoost = max(dragVelocityBoost * exp(-dt * 6.5f), impulse)
-                    smoothedRatio = targetRatio
-                } else {
-                    dragVelocityBoost *= exp(-dt * 5.5f)
-                    val ratioDiff = targetRatio - smoothedRatio
-                    smoothedRatio = if (abs(ratioDiff) > 0.08f) {
-                        targetRatio
-                    } else {
-                        smoothedRatio + ratioDiff * (1f - exp(-dt * 28f))
-                    }
-                }
-                lastRatio = targetRatio
-
-                val targetRage = if (latestLocked) {
-                    0f
-                } else if (latestIsDragging) {
-                    (0.55f + 0.45f * dragVelocityBoost).coerceIn(0f, 1f)
-                } else {
-                    0f
-                }
-                smoothedRage += (targetRage - smoothedRage) * (1f - exp(-dt * 7.5f))
-
-                // Continuous velocity integration: zero phase jumps when toggling drag/play/pause!
-                val slitherSpeed = (4.6f + 6.8f * smoothedRage) * smoothedMotion
-                slitherAngle += dt * slitherSpeed
-                tongueAngle += dt * (9.5f + 5.0f * smoothedRage) * smoothedMotion
-                strikeClock += dt * (2.2f + 1.8f * smoothedRage) * smoothedMotion
-            }
-        }
-    }
-
-    val lockedColor = Color(0xFF64748B)
-    val venomGreen = if (isAntiCheatLocked) lockedColor else Color(0xFF22C55E)
-    val acidLime = if (isAntiCheatLocked) lockedColor else Color(0xFFA3E635)
-    val rageCrimson = if (isAntiCheatLocked) lockedColor else Color(0xFFFF2E4C)
-    val rageEmber = if (isAntiCheatLocked) lockedColor else Color(0xFFFF8A00)
-    val darkScale = if (isAntiCheatLocked) Color(0xFF334155) else Color(0xFF0A2113)
-
-    val preyPositions = remember { floatArrayOf(0.14f, 0.27f, 0.40f, 0.53f, 0.66f, 0.79f, 0.91f) }
-    val segCount = 32
-    val spineX = remember { FloatArray(segCount + 1) }
-    val spineY = remember { FloatArray(segCount + 1) }
-    val bodyPath = remember { Path() }
-    val viperHeadPath = remember { Path() }
-    val tonguePath = remember { Path() }
-
-    Canvas(
-        modifier = modifier
-            .graphicsLayer {
-                compositingStrategy = CompositingStrategy.Offscreen
-            }
-            .pointerInput(durationMs, isAntiCheatLocked) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    down.consume()
-                    if (isAntiCheatLocked) {
-                        onLockedAttempt()
-                        return@awaitEachGesture
-                    }
-                    val padPx = 14.dp.toPx()
-                    val usableW = (size.width - padPx * 2f).coerceAtLeast(1f)
-                    val initialRatio = ((down.position.x - padPx) / usableW).coerceIn(0f, 1f)
-                    onSeekStart(initialRatio)
-
-                    var pointerId = down.id
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == pointerId }
-                            ?: event.changes.firstOrNull()
-                            ?: break
-                        pointerId = change.id
-                        if (!change.pressed) {
-                            change.consume()
-                            break
-                        }
-                        change.consume()
-                        val dragRatio = ((change.position.x - padPx) / usableW).coerceIn(0f, 1f)
-                        onSeekUpdate(dragRatio)
-                    }
-                    onSeekFinish()
-                }
-            }
-    ) {
-        val motion = smoothedMotion.coerceIn(0f, 1f)
-        val progressRatio = (if (shouldTickLoop) smoothedRatio else progressRatioProvider()).coerceIn(0f, 1f)
-        val padPx = 14.dp.toPx()
-        val trackWidth = (size.width - padPx * 2f).coerceAtLeast(1f)
-        val centerY = size.height / 2f
-        val thumbX = padPx + trackWidth * progressRatio
-
-        // Compute organic rage intensity from drag, prey proximity, bite flare & periodic hiss
-        var nearPreyBoost = 0f
-        var recentBiteFlare = 0f
-        for (i in preyPositions.indices) {
-            val px = padPx + trackWidth * preyPositions[i]
-            val dist = px - thumbX
-            if (dist > 0f && dist < 26.dp.toPx()) {
-                nearPreyBoost = max(nearPreyBoost, 1f - dist / 26.dp.toPx())
-            } else if (dist <= 0f && dist > -18.dp.toPx()) {
-                recentBiteFlare = max(recentBiteFlare, 1f - abs(dist) / 18.dp.toPx())
-            }
-        }
-        val periodicHiss = if (motion > 0.01f) {
-            max(0f, sin(strikeClock)).let { it * it } * 0.36f * motion
-        } else 0f
-        val rageLevel = (0.14f + smoothedRage * 0.86f + nearPreyBoost * 0.55f + recentBiteFlare * 0.7f + periodicHiss)
-            .coerceIn(0f, 1f) * (if (isAntiCheatLocked) 0f else (0.12f + 0.88f * motion))
-
-        // 1. Unplayed dark venom rail
-        drawLine(
-            color = if (isAntiCheatLocked) Color(0x2864748B) else Color(0x3022C55E),
-            start = Offset(padPx, centerY),
-            end = Offset(padPx + trackWidth, centerY),
-            strokeWidth = 3.dp.toPx(),
-            cap = StrokeCap.Round
-        )
-
-        // 2. Prey energy orbs along unplayed track (smoothly tremble as snake nears)
-        if (!isAntiCheatLocked) {
-            for (i in preyPositions.indices) {
-                val orbX = padPx + trackWidth * preyPositions[i]
-                if (orbX > thumbX + 3.dp.toPx()) {
-                    val dist = orbX - thumbX
-                    val danger = if (dist < 28.dp.toPx()) (1f - dist / 28.dp.toPx()) * motion else 0f
-                    val jitterX = if (danger > 0.04f) sin(slitherAngle * 2.6f + i) * 1.2.dp.toPx() * danger else 0f
-                    val jitterY = if (danger > 0.04f) cos(slitherAngle * 3.1f + i) * 1.2.dp.toPx() * danger else 0f
-                    val pulse = 0.85f + 0.18f * sin(strikeClock * 2.1f + i) * motion
-                    val orbCenter = Offset(orbX + jitterX, centerY + jitterY)
-
-                    drawCircle(
-                        color = rageCrimson.copy(alpha = 0.20f + 0.30f * danger),
-                        radius = (5.2.dp.toPx() + 2.dp.toPx() * danger) * pulse,
-                        center = orbCenter
-                    )
-                    drawCircle(
-                        color = lerp(rageEmber, rageCrimson, danger),
-                        radius = 2.6.dp.toPx() * pulse,
-                        center = orbCenter
-                    )
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.85f),
-                        radius = 1.0.dp.toPx(),
-                        center = orbCenter
-                    )
-                }
-            }
-        }
-
-        // 3. Spatial traveling serpentine spine (anchored to world coordinates near head for genuine gliding motion)
-        val span = (thumbX - padPx).coerceAtLeast(0f)
-        val wavelengthPx = 42.dp.toPx()
-        val maxAmp = (4.4.dp.toPx() + 3.2.dp.toPx() * rageLevel) * motion
-
-        for (idx in 0..segCount) {
-            val t = idx.toFloat() / segCount.toFloat()
-            val x = padPx + span * t
-            val env = sin(t * PI.toFloat()).let { it * 0.72f + 0.28f * t } * (0.30f + 0.70f * t)
-            // World-anchored spatial wave so waves glide seamlessly backward as the snake moves forward
-            val spatialPhase = ((thumbX - x) / wavelengthPx) * (2f * PI.toFloat())
-            val y = centerY + sin(slitherAngle - spatialPhase) * maxAmp * env
-            spineX[idx] = x
-            spineY[idx] = y
-        }
-
-        val headPos = Offset(spineX[segCount], spineY[segCount])
-        val neckPos = Offset(spineX[segCount - 2], spineY[segCount - 2])
-        val headAngleRad = if (span > 6.dp.toPx()) {
-            atan2((headPos.y - neckPos.y).toDouble(), (headPos.x - neckPos.x).toDouble()).toFloat()
-        } else 0f
-        val headAngleDeg = (headAngleRad * 180f / PI.toFloat()).coerceIn(-30f, 30f)
-
-        // Rattlesnake tail tip vibration when angry
-        if (span > 12.dp.toPx() && !isAntiCheatLocked && motion > 0.05f && rageLevel > 0.25f) {
-            val rattleVib = sin(slitherAngle * 5.2f) * 1.8.dp.toPx() * rageLevel
-            for (r in 0 until 3) {
-                val rx = (padPx - r * 2.1.dp.toPx()).coerceAtLeast(3.dp.toPx())
-                val ry = spineY[0] + rattleVib * (if (r % 2 == 0) 1f else -1f)
-                drawCircle(
-                    color = lerp(Color(0xFFD97706), rageEmber, rageLevel).copy(alpha = 0.85f * motion),
-                    radius = (2.0f - r * 0.35f).dp.toPx(),
-                    center = Offset(rx, ry)
-                )
-            }
-        }
-
-        // Build smooth quadratic Bezier Path along spine points (zero polygonal corners)
-        if (span > 2.dp.toPx()) {
-            bodyPath.reset()
-            bodyPath.moveTo(spineX[0], spineY[0])
-            for (i in 1 until segCount) {
-                val midX = (spineX[i] + spineX[i + 1]) * 0.5f
-                val midY = (spineY[i] + spineY[i + 1]) * 0.5f
-                bodyPath.quadraticTo(spineX[i], spineY[i], midX, midY)
-            }
-            bodyPath.lineTo(headPos.x, headPos.y)
-
-            val tailColor = lerp(venomGreen, rageEmber, rageLevel * 0.45f)
-            val midColor = lerp(venomGreen, rageCrimson, rageLevel * 0.72f)
-            val neckColor = lerp(acidLime, rageCrimson, (rageLevel * 1.05f).coerceIn(0f, 1f))
-            val bodyBrush = Brush.horizontalGradient(
-                colors = listOf(tailColor, midColor, neckColor),
-                startX = padPx,
-                endX = max(padPx + 4.dp.toPx(), headPos.x)
-            )
-            val bodyWidth = (if (isDragging) 6.2.dp.toPx() else 5.4.dp.toPx()) * thicknessScale
-
-            // Outer venom / rage glow
-            if (!isAntiCheatLocked) {
-                drawPath(
-                    path = bodyPath,
-                    color = neckColor.copy(alpha = ((0.14f + 0.24f * rageLevel) * glowScale).coerceIn(0.05f, 0.72f)),
-                    style = Stroke(width = bodyWidth + 6.dp.toPx() * thicknessScale, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                )
-            }
-            // Dark armored scale outline
-            drawPath(
-                path = bodyPath,
-                color = darkScale,
-                style = Stroke(width = bodyWidth + 1.8.dp.toPx() * thicknessScale, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-            // Main silky gradient body
-            drawPath(
-                path = bodyPath,
-                brush = bodyBrush,
-                style = Stroke(width = bodyWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-
-            // Smooth dorsal viper markings along the Bezier spine
-            val scaleColor = lerp(acidLime, rageEmber, rageLevel).copy(alpha = 0.78f)
-            for (i in 3 until segCount step 2) {
-                val t = i.toFloat() / segCount.toFloat()
-                drawCircle(
-                    color = scaleColor,
-                    radius = (1.1.dp.toPx() + 0.75.dp.toPx() * sin(t * PI.toFloat())),
-                    center = Offset(spineX[i], spineY[i])
-                )
-            }
-        }
-
-        // 4. Bookmark Markers
-        if (durationMs > 0L && bookmarks.isNotEmpty()) {
-            bookmarks.forEach { bmMs ->
-                val bmRatio = (bmMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-                val bx = padPx + bmRatio * trackWidth
-                drawCircle(
-                    color = Color(0x99FF8A00),
-                    radius = 4.6.dp.toPx(),
-                    center = Offset(bx, centerY)
-                )
-                drawCircle(
-                    color = Color(0xFFFFD700),
-                    radius = 2.4.dp.toPx(),
-                    center = Offset(bx, centerY)
-                )
-            }
-        }
-
-        // 5. Bite Shockwave + Venom Droplet Sparks when raging or biting a prey orb
-        val burstIntensity = max(recentBiteFlare, if (isDragging) 0.72f else 0f) * motion
-        if (!isAntiCheatLocked && burstIntensity > 0.08f) {
-            drawCircle(
-                color = rageCrimson.copy(alpha = 0.42f * burstIntensity),
-                radius = 10.dp.toPx() + 9.dp.toPx() * burstIntensity,
-                center = headPos,
-                style = Stroke(width = 1.8.dp.toPx())
-            )
-            for (v in 0 until 6) {
-                val angle = (v * (PI / 3.0) + slitherAngle * 0.55).toFloat()
-                val progressFrac = ((strikeClock * 0.65f + v * 0.17f) % 1f)
-                val dist = 9.dp.toPx() + 10.dp.toPx() * progressFrac * burstIntensity
-                val vx = headPos.x + cos(angle) * dist
-                val vy = headPos.y + sin(angle) * dist
-                drawCircle(
-                    color = (if (v % 2 == 0) acidLime else rageCrimson).copy(alpha = (1f - progressFrac * 0.5f) * 0.85f * burstIntensity),
-                    radius = 1.8.dp.toPx(),
-                    center = Offset(vx, vy)
-                )
-            }
-        }
-
-        // 6. Expressive Angry Viper Head at headPos
-        val headScale = if (isDragging) 1.18f else (1f + 0.08f * nearPreyBoost)
-        rotate(degrees = headAngleDeg, pivot = headPos) {
-            val hLen = 10.5.dp.toPx() * headScale
-            val hBack = 7.5.dp.toPx() * headScale
-            val hWidth = 6.8.dp.toPx() * headScale
-
-            if (!isAntiCheatLocked) {
-                drawCircle(
-                    color = lerp(venomGreen, rageCrimson, rageLevel).copy(alpha = 0.20f + 0.35f * rageLevel),
-                    radius = 12.dp.toPx() * headScale,
-                    center = headPos
-                )
-            }
-
-            // Flickering forked crimson tongue (continuous smooth sine extension)
-            if (!isAntiCheatLocked && motion > 0.05f) {
-                val flick = 0.5f + 0.5f * sin(tongueAngle)
-                val tongueExtend = (4.dp.toPx() + 6.5.dp.toPx() * flick + 3.dp.toPx() * rageLevel) * motion
-                val startX = headPos.x + hLen * 0.78f
-                val forkStart = startX + tongueExtend * 0.65f
-                val tipX = startX + tongueExtend
-                val forkSpread = 2.6.dp.toPx() * motion
-                tonguePath.reset()
-                tonguePath.moveTo(startX, headPos.y)
-                tonguePath.lineTo(forkStart, headPos.y)
-                tonguePath.moveTo(forkStart, headPos.y)
-                tonguePath.lineTo(tipX, headPos.y - forkSpread)
-                tonguePath.moveTo(forkStart, headPos.y)
-                tonguePath.lineTo(tipX, headPos.y + forkSpread)
-                drawPath(
-                    path = tonguePath,
-                    color = rageCrimson.copy(alpha = 0.95f * motion),
-                    style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                )
-            }
-
-            // Triangular Viper Head Skull Path
-            viperHeadPath.reset()
-            viperHeadPath.moveTo(headPos.x + hLen, headPos.y)
-            viperHeadPath.lineTo(headPos.x + hLen * 0.15f, headPos.y - hWidth * 0.88f)
-            viperHeadPath.lineTo(headPos.x - hBack, headPos.y - hWidth)
-            viperHeadPath.lineTo(headPos.x - hBack * 0.55f, headPos.y)
-            viperHeadPath.lineTo(headPos.x - hBack, headPos.y + hWidth)
-            viperHeadPath.lineTo(headPos.x + hLen * 0.15f, headPos.y + hWidth * 0.88f)
-            viperHeadPath.close()
-
-            val headFill = lerp(venomGreen, rageCrimson, (rageLevel * 0.78f).coerceIn(0f, 1f))
-            drawPath(
-                path = viperHeadPath,
-                color = headFill
-            )
-            drawPath(
-                path = viperHeadPath,
-                color = darkScale,
-                style = Stroke(width = 1.5.dp.toPx(), join = StrokeJoin.Round)
-            )
-
-            // Venom Fangs
-            if (!isAntiCheatLocked && (rageLevel > 0.35f || nearPreyBoost > 0.25f || isDragging)) {
-                val fangLen = 2.5.dp.toPx() * headScale
-                drawLine(
-                    color = Color.White,
-                    start = Offset(headPos.x + hLen * 0.65f, headPos.y - 2.3.dp.toPx()),
-                    end = Offset(headPos.x + hLen * 0.92f + fangLen * 0.35f, headPos.y - 1.2.dp.toPx()),
-                    strokeWidth = 1.6.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawLine(
-                    color = Color.White,
-                    start = Offset(headPos.x + hLen * 0.65f, headPos.y + 2.3.dp.toPx()),
-                    end = Offset(headPos.x + hLen * 0.92f + fangLen * 0.35f, headPos.y + 1.2.dp.toPx()),
-                    strokeWidth = 1.6.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-
-            // Glowing Fierce Eyes + Angled Angry Brows
-            val eyeX = headPos.x + hLen * 0.08f
-            val eyeOffsetY = hWidth * 0.44f
-            val eyeRadius = 1.9.dp.toPx() * headScale
-            val eyeColor = if (isAntiCheatLocked) Color(0xFF94A3B8) else lerp(Color(0xFFFACC15), Color(0xFFFF1744), rageLevel)
-
-            for (side in listOf(-1f, 1f)) {
-                val ey = headPos.y + side * eyeOffsetY
-                drawCircle(
-                    color = eyeColor,
-                    radius = eyeRadius,
-                    center = Offset(eyeX, ey)
-                )
-                drawLine(
-                    color = Color.Black,
-                    start = Offset(eyeX - eyeRadius * 0.45f, ey),
-                    end = Offset(eyeX + eyeRadius * 0.45f, ey),
-                    strokeWidth = 1.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawLine(
-                    color = darkScale,
-                    start = Offset(eyeX - 2.4.dp.toPx(), ey + side * 2.2.dp.toPx()),
-                    end = Offset(eyeX + 2.2.dp.toPx(), ey + side * 0.6.dp.toPx()),
-                    strokeWidth = 1.6.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-        }
-    }
-}
 
 internal val HOLD_SPEED_TIERS: List<Float> = listOf(2.0f, 2.5f, 3.0f, 3.5f, 4.0f)
 
@@ -6380,9 +5085,9 @@ private fun HoldSpeedEdgeAura(
     )
 
     val accent = when {
-        speed >= 3.5f -> Color(0xFFFF9100)
-        speed >= 3.0f -> Color(0xFFFFD700)
-        else -> NeonCyan
+        speed >= 3.5f -> WatchGoldWarning
+        speed >= 3.0f -> WatchGoldRich
+        else -> WatchGoldBright
     }
 
     Canvas(modifier = modifier) {
@@ -6426,11 +5131,12 @@ private fun HoldSpeedHudOverlay(
     isArabic: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val aura = MaterialTheme.aura
     val activeAccent = when {
-        speed >= 3.5f -> Color(0xFFFF8A00)
-        speed >= 3.0f -> Color(0xFFFFD700)
-        speed >= 2.5f -> Color(0xFF38BDF8)
-        else -> NeonCyan
+        speed >= 3.5f -> WatchGoldWarning
+        speed >= 3.0f -> WatchGoldRich
+        speed >= 2.5f -> aura.accentGold
+        else -> WatchGoldBright
     }
     val infiniteTransition = rememberInfiniteTransition(label = "hold_speed_chevrons")
     val chevronPhase by infiniteTransition.animateFloat(
@@ -6457,18 +5163,18 @@ private fun HoldSpeedHudOverlay(
                 .widthIn(min = 240.dp, max = 316.dp)
                 .glassContainer(
                     defaultRadiusDp = 16f,
-                    fallbackBg = Color(0xEB0A101D),
+                    fallbackBg = if (aura.isDark) WatchObsidianGlass else aura.dialogBg,
                     fallbackBorder = BorderStroke(
                         width = 1.1.dp,
                         brush = Brush.horizontalGradient(
                             listOf(
-                                NeonCyan.copy(alpha = 0.72f),
+                                WatchGoldBright.copy(alpha = 0.72f),
                                 activeAccent,
-                                Color(0xFF0088FF).copy(alpha = 0.72f)
+                                WatchGoldRich.copy(alpha = 0.72f)
                             )
                         )
                     ),
-                    tintColor = Color(0xFF0A101D),
+                    tintColor = if (aura.isDark) WatchObsidianInk else aura.surfaceCard,
                     accentColor = activeAccent
                 )
                 .testTag("video_player_hold_speed_hud")
@@ -6508,7 +5214,7 @@ private fun HoldSpeedHudOverlay(
                     Text(
                         text = formattedSpeed,
                         style = MaterialTheme.typography.titleMedium.copy(
-                            color = Color.White,
+                            color = if (aura.isDark) WatchIvoryText else aura.textPrimary,
                             fontWeight = FontWeight.Black,
                             fontSize = 16.sp,
                             letterSpacing = 0.4.sp
@@ -6534,8 +5240,8 @@ private fun HoldSpeedHudOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0x660F172A))
-                        .border(0.7.dp, Color(0x24FFFFFF), RoundedCornerShape(10.dp))
+                        .background(if (aura.isDark) Color(0x6614110E) else aura.surfaceSubtle)
+                        .border(0.7.dp, aura.borderSubtle, RoundedCornerShape(10.dp))
                         .padding(2.dp)
                 ) {
                     // Continuous glowing track behind the discrete tier labels
@@ -6552,7 +5258,7 @@ private fun HoldSpeedHudOverlay(
                                     .background(
                                         Brush.horizontalGradient(
                                             listOf(
-                                                NeonCyan.copy(alpha = 0.22f),
+                                                WatchGoldBright.copy(alpha = 0.22f),
                                                 activeAccent.copy(alpha = 0.34f)
                                             )
                                         )
@@ -6586,7 +5292,7 @@ private fun HoldSpeedHudOverlay(
                                 Text(
                                     text = tierLabel,
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        color = if (isSelected) Charcoal950 else Color(0xFFB8C4D9),
+                                        color = if (isSelected) WatchObsidianInk else if (aura.isDark) Color(0xFFD6CEC2) else aura.textSecondary,
                                         fontWeight = if (isSelected) FontWeight.Black else FontWeight.SemiBold,
                                         fontSize = 10.5.sp
                                     ),

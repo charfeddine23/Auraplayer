@@ -225,11 +225,11 @@ fun SerpentineRoadmapView(
 
     val ambientParticles = remember {
         val colors = listOf(
-            Color(0xFF00F2FE),
-            Color(0xFFFFD700),
+            Color(0xFFE7CA98),
+            Color(0xFFD99F4B),
             Color(0xFF34D399),
-            Color(0xFFA78BFA),
-            Color(0xFFFF6D00)
+            Color(0xFFB57722),
+            Color(0xFFFF8F00)
         )
         List(32) { idx ->
             AmbientParticle(
@@ -772,11 +772,11 @@ private fun SerpentineLevelNodeRow(
 
     val tierAccent = when {
         item.level >= 201 -> aura.accentGold
-        item.level >= 101 -> aura.accentViolet
-        item.level >= 31 -> if (aura.isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
-        else -> aura.accentCyan
+        item.level >= 101 -> aura.accentFlame
+        item.level >= 31 -> if (aura.isDark) Color(0xFFE7CA98) else Color(0xFFB57722)
+        else -> aura.accentGold
     }
-    val lockedTrackColor = if (aura.isDark) Color(0xFF283548) else aura.borderSubtle
+    val lockedTrackColor = if (aura.isDark) Color(0xFF342E28) else aura.borderSubtle
 
     val nodeIcon = when (item.iconType) {
         "trophy", "legend" -> Icons.Default.EmojiEvents
@@ -889,14 +889,14 @@ private fun SerpentineLevelNodeRow(
                     .clip(CircleShape)
                     .background(
                         when {
-                            isCurrent -> Brush.radialGradient(listOf(Color(0xFFFFD700), Color(0xFFFF6D00)))
+                            isCurrent -> Brush.radialGradient(listOf(Color(0xFFE7CA98), Color(0xFFD99F4B)))
                             isClaimed -> Brush.radialGradient(listOf(Color(0xFF34D399), Color(0xFF059669)))
-                            isUnlocked && item.isMajor -> Brush.radialGradient(listOf(Color(0xFFFFD700), Color(0xFF00F2FE)))
-                            isUnlocked -> Brush.radialGradient(listOf(Color(0xFF00F2FE), Color(0xFF0284C7)))
-                            !aura.isDark && item.isMajor -> Brush.radialGradient(listOf(Color(0xFFE2E8F0), Color(0xFFCBD5E1)))
-                            !aura.isDark -> Brush.radialGradient(listOf(Color(0xFFF1F5F9), Color(0xFFE2E8F0)))
-                            item.isMajor -> Brush.radialGradient(listOf(Color(0xFF334155), Color(0xFF1E293B)))
-                            else -> Brush.radialGradient(listOf(Color(0xFF1E293B), Color(0xFF0F172A)))
+                            isUnlocked && item.isMajor -> Brush.radialGradient(listOf(Color(0xFFFFD700), Color(0xFFD99F4B)))
+                            isUnlocked -> Brush.radialGradient(listOf(Color(0xFFE7CA98), Color(0xFFB57722)))
+                            !aura.isDark && item.isMajor -> Brush.radialGradient(listOf(Color(0xFFEBE4D8), Color(0xFFD9CEBE)))
+                            !aura.isDark -> Brush.radialGradient(listOf(Color(0xFFF6F1EA), Color(0xFFE9E0D3)))
+                            item.isMajor -> Brush.radialGradient(listOf(Color(0xFF2F2821), Color(0xFF1F1A15)))
+                            else -> Brush.radialGradient(listOf(Color(0xFF241F1A), Color(0xFF161310)))
                         }
                     )
                     .border(
@@ -914,7 +914,7 @@ private fun SerpentineLevelNodeRow(
                     .testTag("snake_node_orb_${item.level}"),
                 contentAlignment = Alignment.Center
             ) {
-                val unlockedOrbContent = Color(0xFF07090D)
+                val unlockedOrbContent = Color(0xFF14110E)
                 val lockedOrbContent = if (aura.isDark) Color(0xFFCBD5E1) else aura.textPrimary
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     if (!isUnlocked) {
@@ -971,7 +971,7 @@ private fun SerpentineLevelNodeRow(
                         },
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = Color(0xFF07090D),
+                            color = Color(0xFF14110E),
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 9.5.sp
                         )
@@ -1222,8 +1222,8 @@ private fun DrawScope.drawSnakeHalfCurve(
     }
 
     if (isUnlocked || isFrontier) {
-        val primaryColor = if (isFrontier) Color(0xFFFFD700) else accentColor
-        val secondaryColor = if (isUnlocked) Color(0xFF10B981) else Color(0xFF00F2FE)
+        val primaryColor = if (isFrontier) Color(0xFFE7CA98) else accentColor
+        val secondaryColor = if (isUnlocked) Color(0xFF10B981) else Color(0xFFD99F4B)
 
         // 1. Wide outer ambient plasma bloom
         drawPath(

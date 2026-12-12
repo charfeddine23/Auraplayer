@@ -106,7 +106,6 @@ import com.example.data.preferences.UserAudioPlaylist
 import com.example.data.util.LocalMediaScanner
 import com.example.data.util.OnlineFolderCoverFetcher
 import com.example.ui.components.LocalFloatingBottomBarPadding
-import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LiquidGlassBackdropHolder
 import com.example.ui.theme.LocalAuraPowerSave

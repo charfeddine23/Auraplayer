@@ -77,13 +77,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.data.model.StoreAvatarItem
 import com.example.ui.components.CyberAvatarPortraitCanvas
-import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.LocalMinGlassOpacity
-import com.example.ui.theme.PulseCyan
-import com.example.ui.theme.PulseViolet
 import com.example.ui.theme.TextDark
+import com.example.ui.theme.WatchGold
+import com.example.ui.theme.WatchGoldDeep
 import com.example.ui.theme.aura
 import com.example.ui.theme.glassContainer
 import com.example.ui.theme.resolvedCornerDp
@@ -106,10 +105,10 @@ data class AvatarPreset(
 val defaultAvatarPresets = listOf(
     AvatarPreset(
         id = 0,
-        nameEn = "Neon Pulse",
-        nameAr = "نبض النيون",
+        nameEn = "Watch Gold",
+        nameAr = "الذهبي الكلاسيكي",
         icon = Icons.Default.Person,
-        gradient = listOf(PulseCyan, PulseViolet)
+        gradient = listOf(WatchGold, WatchGoldDeep)
     ),
     AvatarPreset(
         id = 1,
@@ -130,7 +129,7 @@ val defaultAvatarPresets = listOf(
         nameEn = "Shield Guardian",
         nameAr = "حارس الدرع",
         icon = Icons.Default.Security,
-        gradient = listOf(Color(0xFF00E5FF), Color(0xFF10B981))
+        gradient = listOf(Color(0xFFD99F4B), Color(0xFF10B981))
     ),
     AvatarPreset(
         id = 4,
@@ -233,8 +232,6 @@ fun EditProfileScreen(
             .background(aura.background)
             .testTag("edit_profile_screen")
     ) {
-        AuraAtmosphericLayer()
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -401,7 +398,7 @@ fun EditProfileScreen(
                                         .fillMaxWidth()
                                         .glassContainer(
                                             defaultRadiusDp = 12f,
-                                            fallbackBg = Color(0xFF070A12),
+                                            fallbackBg = Color(0xFF14110E),
                                             fallbackBorder = BorderStroke(1.dp, avatarAccent.copy(alpha = 0.55f)),
                                             accentColor = avatarAccent
                                         )

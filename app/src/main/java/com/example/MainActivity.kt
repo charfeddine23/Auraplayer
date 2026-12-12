@@ -140,12 +140,12 @@ import com.example.ui.components.ExoVideoPlayer
 
 import com.example.ui.components.BottomEdgeFadeInGlass
 import com.example.ui.components.LocalFloatingBottomBarPadding
+import com.example.ui.components.LocalPrivacyPolicyModal
 import com.example.ui.components.NavDestination
 import com.example.ui.components.VideoPulseBottomBar
 import com.example.ui.components.VideoPulseNavigationRail
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MilestoneRoadmapScreen
-import com.example.ui.screens.MimicSanctuaryScreen
 import com.example.ui.screens.MySpaceScreen
 import com.example.ui.screens.ListenScreen
 import com.example.ui.screens.ShieldFarmingScreen
@@ -155,7 +155,6 @@ import com.example.ui.screens.SystemSettingsScreen
 import com.example.ui.screens.VaultScreen
 import com.example.ui.screens.WatchScreen
 import com.example.ui.theme.AppLanguage
-import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.AuraPowerSaveState
 import com.example.ui.theme.LiquidGlassBackdropHolder
 import com.example.ui.theme.LocalAuraPowerSave
@@ -163,7 +162,6 @@ import com.example.ui.theme.LocalLiquidGlassBackdrop
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.LocalStableStatusBarTop
 import com.example.ui.theme.MyApplicationTheme
-import com.example.ui.theme.StoreTheme
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
 import com.example.ui.theme.glassContainer
@@ -302,14 +300,10 @@ class MainActivity : ComponentActivity() {
             val prefsRepo = remember { com.example.data.preferences.StreakPreferencesRepository.getInstance(applicationContext) }
             val streakViewModel: StreakViewModel = viewModel()
             var currentThemeMode by remember { mutableStateOf(prefsRepo.loadThemeMode()) }
-            val activeStoreTheme by streakViewModel.activeStoreTheme.collectAsState()
-            val liquidGlassConfig by streakViewModel.liquidGlassConfig.collectAsState()
             var currentLanguage by remember { mutableStateOf(prefsRepo.loadLanguage()) }
 
             MyApplicationTheme(
                 themeMode = currentThemeMode,
-                storeTheme = activeStoreTheme,
-                liquidGlassConfig = liquidGlassConfig,
                 isArabic = currentLanguage == AppLanguage.ARABIC
             ) {
                 CompositionLocalProvider(
@@ -320,10 +314,6 @@ class MainActivity : ComponentActivity() {
                         onThemeModeChange = {
                             currentThemeMode = it
                             prefsRepo.saveThemeMode(it)
-                        },
-                        currentStoreTheme = activeStoreTheme,
-                        onStoreThemeChange = {
-                            streakViewModel.equipOwnedStoreTheme(it, currentLanguage == AppLanguage.ARABIC)
                         },
                         currentLanguage = currentLanguage,
                         onLanguageChange = {
@@ -473,8 +463,6 @@ class MainActivity : ComponentActivity() {
 fun VideoPulseApp(
     currentThemeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
-    currentStoreTheme: StoreTheme,
-    onStoreThemeChange: (StoreTheme) -> Unit,
     currentLanguage: AppLanguage,
     onLanguageChange: (AppLanguage) -> Unit,
     openListenPlayerTrigger: Int = 0,
@@ -493,7 +481,7 @@ fun VideoPulseApp(
     val streakState by streakViewModel.uiState.collectAsState()
     val isFullScreenMode by streakViewModel.isFullScreenMode.collectAsState()
     val autoUltraBatterySaver by streakViewModel.autoUltraBatterySaver.collectAsState()
-    val activeThemeTrial by streakViewModel.activeThemeTrial.collectAsState()
+    val privacyPolicyAcceptedAtMs by streakViewModel.privacyPolicyAcceptedAtMs.collectAsStateWithLifecycle()
     val view = LocalView.current
 
     val tabBackStack = remember { mutableStateListOf(NavDestination.HOME) }
@@ -617,7 +605,6 @@ fun VideoPulseApp(
     var isStatisticsOpen by remember { mutableStateOf(false) }
     var isSystemSettingsOpen by remember { mutableStateOf(false) }
     var isVaultOpen by remember { mutableStateOf(false) }
-    var isMimicSanctuaryOpen by remember { mutableStateOf(false) }
     var isRoadmapOpen by remember { mutableStateOf(false) }
     var isFlameShieldLabsOpen by remember { mutableStateOf(false) }
     var isKeyWorkshopsOpen by remember { mutableStateOf(false) }
@@ -773,7 +760,6 @@ fun VideoPulseApp(
         currentDestination == NavDestination.SHORT &&
         !isFullScreenVideoActive &&
         !isInSystemPipMode &&
-        !isMimicSanctuaryOpen &&
         !isRoadmapOpen &&
         !isVaultOpen &&
         !isSystemSettingsOpen &&
@@ -793,7 +779,6 @@ fun VideoPulseApp(
         isFullScreenVideoActive,
         isInSystemPipMode,
         currentDestination,
-        isMimicSanctuaryOpen,
         isRoadmapOpen,
         isPlayerScreenLocked,
         windowFocusTrigger
@@ -819,7 +804,7 @@ fun VideoPulseApp(
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
 
         val controller = WindowCompat.getInsetsController(window, view)
-        val useLightSystemBars = !aura.isDark && !isFullScreenVideoActive && !isInSystemPipMode && (currentDestination != NavDestination.SHORT || isRoadmapOpen || isMimicSanctuaryOpen)
+        val useLightSystemBars = !aura.isDark && !isFullScreenVideoActive && !isInSystemPipMode && (currentDestination != NavDestination.SHORT || isRoadmapOpen)
         controller.isAppearanceLightStatusBars = useLightSystemBars
         controller.isAppearanceLightNavigationBars = useLightSystemBars
         controller.systemBarsBehavior =
@@ -852,19 +837,17 @@ fun VideoPulseApp(
         }
     }
 
-    // Active foreground app usage tracker + 1-minute free store theme trial countdown:
+    // Active foreground app usage tracker:
     // Core Rules: Background usage does NOT count. Awards 10 shields per 1 full hour.
     // Batches SharedPreferences writes every 10 seconds and flushes cleanly when leaving foreground.
     LaunchedEffect(isAppInForeground, isArabic) {
         if (isAppInForeground) {
-            streakViewModel.tickThemeTrialTimer(isArabic = isArabic)
             var pendingSeconds = 0
             try {
                 while (isActive) {
                     delay(1000L)
                     if (!isAppInForeground) break
                     pendingSeconds++
-                    streakViewModel.tickThemeTrialTimer(isArabic = isArabic)
                     if (pendingSeconds >= 10) {
                         streakViewModel.tickActiveForegroundUsage(pendingSeconds)
                         pendingSeconds = 0
@@ -883,7 +866,7 @@ fun VideoPulseApp(
     // Android System Back Navigation Handling (always 1 step back across overlays and tab history;
     // when Mini-PiP is active, Back navigates the rest of the app naturally while video keeps playing)
     BackHandler(
-        enabled = !isPlayerScreenLocked && (showUpdateDialog || isFullScreenVideoActive || isFlameShieldLabsOpen || isKeyWorkshopsOpen || isRoadmapOpen || isMimicSanctuaryOpen || isVaultOpen || isSystemSettingsOpen || isStatisticsOpen || isShieldFarmingOpen || isEditingProfile || tabBackStack.size > 1)
+        enabled = !isPlayerScreenLocked && (showUpdateDialog || isFullScreenVideoActive || isFlameShieldLabsOpen || isKeyWorkshopsOpen || isRoadmapOpen || isVaultOpen || isSystemSettingsOpen || isStatisticsOpen || isShieldFarmingOpen || isEditingProfile || tabBackStack.size > 1)
     ) {
         if (isPlayerScreenLocked) return@BackHandler
         when {
@@ -892,7 +875,6 @@ fun VideoPulseApp(
             isFlameShieldLabsOpen -> isFlameShieldLabsOpen = false
             isKeyWorkshopsOpen -> isKeyWorkshopsOpen = false
             isRoadmapOpen -> isRoadmapOpen = false
-            isMimicSanctuaryOpen -> isMimicSanctuaryOpen = false
             isVaultOpen -> isVaultOpen = false
             isEditingProfile -> isEditingProfile = false
             isStatisticsOpen -> isStatisticsOpen = false
@@ -956,7 +938,6 @@ fun VideoPulseApp(
             isShieldFarmingOpen ||
             isStatisticsOpen ||
             isVaultOpen ||
-            isMimicSanctuaryOpen ||
             isRoadmapOpen ||
             isFlameShieldLabsOpen ||
             isKeyWorkshopsOpen
@@ -997,9 +978,6 @@ fun VideoPulseApp(
             .fillMaxSize()
             .background(aura.background)
     ) {
-        if (glassConfig.enabled && !isUltraBatterySaverActive) {
-            AuraAtmosphericLayer()
-        }
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -1108,9 +1086,6 @@ fun VideoPulseApp(
                             NavDestination.HOME -> {
                                 HomeScreen(
                                     streakViewModel = streakViewModel,
-                                    onOpenMimicSanctuary = {
-                                        isMimicSanctuaryOpen = true
-                                    },
                                     onOpenRoadmap = {
                                         isRoadmapOpen = true
                                     },
@@ -1183,7 +1158,6 @@ fun VideoPulseApp(
                                 val isShortActive = currentDestination == NavDestination.SHORT &&
                                     !isFullScreenVideoActive &&
                                     !isInSystemPipMode &&
-                                    !isMimicSanctuaryOpen &&
                                     !isRoadmapOpen &&
                                     !isVaultOpen &&
                                     !isSystemSettingsOpen &&
@@ -1441,28 +1415,7 @@ fun VideoPulseApp(
             )
         }
 
-        // Mimic Sanctuary Screen Overlay (opened by tapping the Flame pill on Home)
-        AnimatedVisibility(
-            visible = isMimicSanctuaryOpen,
-            enter = overlayEnterSpec,
-            exit = overlayExitSpec
-        ) {
-            MimicSanctuaryScreen(
-                streakViewModel = streakViewModel,
-                onBack = {
-                    isMimicSanctuaryOpen = false
-                },
-                onOpenRoadmap = {
-                    isRoadmapOpen = true
-                },
-                onOpenFlameShieldLabs = {
-                    isFlameShieldLabsOpen = true
-                },
-                isArabic = isArabic
-            )
-        }
-
-        // Milestone Roadmap Screen Overlay (opened exclusively from bottom CTA inside Mimic Sanctuary)
+        // Milestone Roadmap Screen Overlay
         AnimatedVisibility(
             visible = isRoadmapOpen,
             enter = overlayEnterSpec,
@@ -1475,8 +1428,6 @@ fun VideoPulseApp(
                 maxShields = streakState.maxShields,
                 currentThemeMode = currentThemeMode,
                 onThemeModeChange = onThemeModeChange,
-                currentStoreTheme = currentStoreTheme,
-                onStoreThemeChange = onStoreThemeChange,
                 currentLanguage = currentLanguage,
                 onLanguageChange = onLanguageChange,
                 onBack = {
@@ -1586,7 +1537,7 @@ fun VideoPulseApp(
         }
 
         // Compact floating App Update Modal (downloads GitHub release APK in-app or uses Play Core)
-        if (showUpdateDialog && availableUpdate != null && !isInSystemPipMode) {
+        if (privacyPolicyAcceptedAtMs > 0L && showUpdateDialog && availableUpdate != null && !isInSystemPipMode) {
             AppUpdateDialog(
                 updateInfo = availableUpdate!!,
                 isArabic = isArabic,
@@ -1617,7 +1568,7 @@ fun VideoPulseApp(
                 playUpdateState.isInstalling ||
                 !playUpdateState.lastErrorMessage.isNullOrBlank()
 
-        if (!isFullScreenVideoActive && !isInSystemPipMode && (hasGithubBannerState || hasPlayBannerState)) {
+        if (privacyPolicyAcceptedAtMs > 0L && !isFullScreenVideoActive && !isInSystemPipMode && (hasGithubBannerState || hasPlayBannerState)) {
             val isGithubBanner = hasGithubBannerState
             val bannerDownloading = if (isGithubBanner) githubDownloadState.isDownloading else playUpdateState.isDownloading
             val bannerReady = if (isGithubBanner) githubDownloadState.isDownloadedReady else playUpdateState.isDownloadedReadyToInstall
@@ -1637,7 +1588,6 @@ fun VideoPulseApp(
                 isStatisticsOpen ||
                 isEditingProfile ||
                 isShieldFarmingOpen ||
-                isMimicSanctuaryOpen ||
                 isRoadmapOpen ||
                 isVaultOpen ||
                 isFlameShieldLabsOpen ||
@@ -1676,7 +1626,7 @@ fun VideoPulseApp(
                         color = when {
                             bannerReady -> aura.accentEmerald.copy(alpha = 0.75f)
                             !bannerError.isNullOrBlank() -> aura.accentDanger.copy(alpha = 0.7f)
-                            else -> aura.accentCyan.copy(alpha = 0.65f)
+                            else -> aura.accentGold.copy(alpha = 0.65f)
                         }
                     )
                 },
@@ -1702,7 +1652,7 @@ fun VideoPulseApp(
                             tint = when {
                                 bannerReady -> aura.accentEmerald
                                 !bannerError.isNullOrBlank() -> aura.accentDanger
-                                else -> aura.accentCyan
+                                else -> aura.accentGold
                             },
                             modifier = Modifier.size(20.dp)
                         )
@@ -1791,7 +1741,7 @@ fun VideoPulseApp(
                         if (bannerTotalBytes > 0L) {
                             LinearProgressIndicator(
                                 progress = { bannerProgress },
-                                color = aura.accentCyan,
+                                color = aura.accentGold,
                                 trackColor = aura.surfaceSubtle,
                                 strokeCap = StrokeCap.Round,
                                 modifier = Modifier
@@ -1801,7 +1751,7 @@ fun VideoPulseApp(
                             )
                         } else {
                             LinearProgressIndicator(
-                                color = aura.accentCyan,
+                                color = aura.accentGold,
                                 trackColor = aura.surfaceSubtle,
                                 strokeCap = StrokeCap.Round,
                                 modifier = Modifier
@@ -1822,68 +1772,6 @@ fun VideoPulseApp(
                                 .clip(RoundedCornerShape(50))
                         )
                     }
-                }
-            }
-        }
-
-
-
-        // Compact live indicator when a free 1-minute theme trial is running across the app
-        val runningTrial = activeThemeTrial
-        if (runningTrial != null && !isFullScreenVideoActive && !isInSystemPipMode) {
-            val secText = runningTrial.remainingSeconds.toString().padStart(2, '0')
-            val hasOverlayOpen = isSystemSettingsOpen ||
-                isStatisticsOpen ||
-                isEditingProfile ||
-                isShieldFarmingOpen ||
-                isMimicSanctuaryOpen ||
-                isRoadmapOpen ||
-                isVaultOpen ||
-                isFlameShieldLabsOpen ||
-                isKeyWorkshopsOpen
-            val trialBottomPadding = if (effectiveBottomBarHideProgress < 0.99f && !hasOverlayOpen) {
-                bottomBarHeightDp + 10.dp
-            } else {
-                14.dp
-            }
-            val trialHorizontalPadding = if (currentDestination == NavDestination.LISTEN && !isListenFullPlayerOpen && !hasOverlayOpen) {
-                88.dp
-            } else {
-                24.dp
-            }
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = trialBottomPadding, start = trialHorizontalPadding, end = trialHorizontalPadding)
-                    .widthIn(max = 248.dp)
-                    .liquidGlassSurface(
-                        config = liquidGlassConfig,
-                        isCircle = true,
-                        minOpacity = 0.95f
-                    ),
-                shape = RoundedCornerShape(50),
-                color = if (liquidGlassConfig.enabled) Color.Transparent else aura.surfaceElevated.copy(alpha = maxOf(aura.surfaceElevated.alpha, 0.95f)),
-                border = if (liquidGlassConfig.enabled) null else BorderStroke(1.dp, aura.accentCyan.copy(alpha = 0.55f)),
-                shadowElevation = if (liquidGlassConfig.enabled) 0.dp else 6.dp
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (isArabic) {
-                            "⏱️ تجربة مجانية: ${runningTrial.theme.displayName} • 00:$secText"
-                        } else {
-                            "⏱️ Free Trial: ${runningTrial.theme.displayName} • 00:$secText"
-                        },
-                        color = aura.textPrimary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
         }
@@ -1922,7 +1810,7 @@ fun VideoPulseApp(
                         .glassContainer(
                             defaultRadiusDp = radiusDp,
                             fallbackBg = aura.dialogBg.copy(alpha = maxOf(aura.dialogBg.alpha, 0.95f)),
-                            accentColor = aura.accentCyan,
+                            accentColor = aura.accentGold,
                             useBackdropCapture = true,
                             minOpacity = 0.95f
                         )
@@ -1943,7 +1831,7 @@ fun VideoPulseApp(
                             TextButton(onClick = { data.performAction() }) {
                                 Text(
                                     text = actionLabel,
-                                    color = aura.accentCyan,
+                                    color = aura.accentGold,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -1953,6 +1841,15 @@ fun VideoPulseApp(
             } else {
                 Snackbar(snackbarData = data)
             }
+        }
+
+        // Mandatory Local Privacy Policy Gate (must be read and accepted before using the app)
+        if (privacyPolicyAcceptedAtMs == 0L) {
+            LocalPrivacyPolicyModal(
+                isMandatoryGate = true,
+                acceptedAtMs = 0L,
+                onAccept = { streakViewModel.acceptPrivacyPolicy() }
+            )
         }
     }
     }

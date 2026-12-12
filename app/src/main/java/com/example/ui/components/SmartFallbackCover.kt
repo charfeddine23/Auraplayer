@@ -34,7 +34,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.PulseCyan
+import com.example.ui.theme.WatchGold
+import com.example.ui.theme.WatchGoldBright
 
 @Composable
 fun SmartFallbackCover(
@@ -48,14 +49,14 @@ fun SmartFallbackCover(
     showText: Boolean = true
 ) {
     val gradientBrushes = listOf(
-        // Variant 0: Cyan & Deep Violet
-        listOf(Color(0xFF0F172A), Color(0xFF1E1B4B), Color(0xFF0B0F19)),
-        // Variant 1: Electric Teal & Obsidian
-        listOf(Color(0xFF064E3B), Color(0xFF0F2937), Color(0xFF080C14)),
-        // Variant 2: Amber Glow & Dark Smoke
-        listOf(Color(0xFF451A03), Color(0xFF1C1917), Color(0xFF0B0F19)),
-        // Variant 3: Deep Cosmic Magenta & Night
-        listOf(Color(0xFF4A044E), Color(0xFF1E1B4B), Color(0xFF090D16))
+        // Variant 0: Obsidian & Champagne Gold
+        listOf(Color(0xFF1F1A15), Color(0xFF171411), Color(0xFF0E0C0B)),
+        // Variant 1: Espresso & Bronze
+        listOf(Color(0xFF281E14), Color(0xFF1A1612), Color(0xFF0E0C0B)),
+        // Variant 2: Warm Amber Glow & Charcoal
+        listOf(Color(0xFF342210), Color(0xFF1C1917), Color(0xFF0E0C0B)),
+        // Variant 3: Deep Smoked Umber & Onyx
+        listOf(Color(0xFF231D1A), Color(0xFF161311), Color(0xFF0D0B0A))
     )
 
     val safeVariantIndex = ((gradientVariant.toLong() and 0x7FFFFFFFL) % gradientBrushes.size).toInt()
@@ -70,30 +71,27 @@ fun SmartFallbackCover(
                 width = 1.dp,
                 brush = Brush.linearGradient(
                     listOf(
-                        Color(0x4000F2FE),
-                        Color(0x15FFFFFF),
-                        Color(0x307928CA)
+                        Color(0x45D99F4B),
+                        Color(0x18FFFFFF),
+                        Color(0x30B57722)
                     )
                 ),
                 shape = RoundedCornerShape(16.dp)
             )
     ) {
-        // Frosted crystal geometric lines on canvas for Liquid Glass M5 depth
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
 
-            // Diagonal light refraction sheen
             drawLine(
                 brush = Brush.linearGradient(
-                    listOf(Color.Transparent, Color(0x3300F2FE), Color.Transparent)
+                    listOf(Color.Transparent, Color(0x33D99F4B), Color.Transparent)
                 ),
                 start = Offset(0f, h * 0.7f),
                 end = Offset(w * 0.8f, 0f),
                 strokeWidth = 2.dp.toPx()
             )
 
-            // Curved ambient glass dome
             val path = Path().apply {
                 moveTo(0f, h)
                 cubicTo(w * 0.3f, h * 0.6f, w * 0.7f, h * 0.4f, w, h * 0.2f)
@@ -103,24 +101,23 @@ fun SmartFallbackCover(
             drawPath(
                 path = path,
                 brush = Brush.verticalGradient(
-                    listOf(Color(0x1400F2FE), Color(0x280B0F19))
+                    listOf(Color(0x14D99F4B), Color(0x280E0C0B))
                 )
             )
         }
 
-        // Top Corner Badge (e.g. "4K HDR" or "12 VIDEOS")
         if (badgeText != null) {
             Surface(
                 shape = RoundedCornerShape(bottomStart = 10.dp, topEnd = 16.dp),
-                color = Color(0xCC0B0F19),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x4400F2FE)),
+                color = Color(0xCC14110E),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x44D99F4B)),
                 modifier = Modifier.align(Alignment.TopEnd)
             ) {
                 Text(
                     text = badgeText,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     style = MaterialTheme.typography.labelSmall.copy(
-                        color = PulseCyan,
+                        color = WatchGoldBright,
                         fontWeight = FontWeight.Bold,
                         fontSize = 9.sp,
                         letterSpacing = 0.5.sp
@@ -129,7 +126,6 @@ fun SmartFallbackCover(
             }
         }
 
-        // Center Frosted Glass Icon Pod
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
@@ -141,14 +137,14 @@ fun SmartFallbackCover(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(Color(0x4D121826))
-                    .border(1.dp, Color(0x5500F2FE), CircleShape),
+                    .background(Color(0x4D1E1A16))
+                    .border(1.dp, Color(0x55D99F4B), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = PulseCyan,
+                    tint = WatchGold,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -160,7 +156,7 @@ fun SmartFallbackCover(
                     text = title,
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = Color(0xFFF4F0EA),
                         fontSize = 12.sp
                     ),
                     maxLines = 1,
@@ -171,7 +167,7 @@ fun SmartFallbackCover(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall.copy(
-                            color = Color(0xFF94A3B8),
+                            color = Color(0xFFA79C8F),
                             fontSize = 10.sp
                         ),
                         maxLines = 1,

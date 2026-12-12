@@ -11,16 +11,11 @@ val Charcoal700 = Color(0xFF3E372F) // Bronze border / active pill top
 val Charcoal600 = Color(0xFF6E6152) // Warm bronze hairline / outline
 
 // Brand Champagne Gold, Warm Amber & Espresso Accents
-val EmeraldPrimary = Color(0xFFB57722)
-val EmeraldVibrant = Color(0xFFD99F4B)
-val EmeraldForest = Color(0xFF3E372F)
-val MintAccent = Color(0xFFC88A36)
-val MintGlow = Color(0xFFE7CA98)
-
-// Legacy token aliases updated to cohesive Watch Obsidian & Gold identity
-val PulseCyan = Color(0xFFD99F4B)
-val PulseViolet = Color(0xFF9B7440)
-val PulseAmber = Color(0xFFE7CA98)
+val WatchGold = Color(0xFFD99F4B)
+val WatchGoldDeep = Color(0xFFB57722)
+val WatchGoldBright = Color(0xFFE7CA98)
+val WatchAmber = Color(0xFFC88A36)
+val WatchBronze = Color(0xFF9B7440)
 val PulseRed = Color(0xFFEF4444)
 
 // Glassmorphism and Translucent Backdrops

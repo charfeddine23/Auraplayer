@@ -85,7 +85,6 @@ import com.example.data.util.EpisodeParser
 import com.example.data.util.LocalMediaScanner
 import com.example.ui.theme.LocalAuraPowerSave
 import com.example.ui.theme.LocalLiquidGlassConfig
-import com.example.ui.theme.PulseCyan
 import com.example.ui.theme.aura
 import com.example.ui.theme.glassContainer
 import com.example.ui.theme.liquidGlassSurface
@@ -542,8 +541,8 @@ fun ContinueWatchingSection(
                                 .width(120.dp)
                                 .height(74.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFF141C2E))
-                                .border(BorderStroke(1.dp, PulseCyan.copy(alpha = 0.35f)), RoundedCornerShape(14.dp))
+                                .background(aura.surfaceSubtle)
+                                .border(BorderStroke(1.dp, aura.accentGold.copy(alpha = 0.35f)), RoundedCornerShape(14.dp))
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     onPlayMedia(item.mediaItem)

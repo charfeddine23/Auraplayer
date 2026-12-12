@@ -54,7 +54,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.aura
@@ -89,8 +88,6 @@ fun ShieldFarmingScreen(
             .background(aura.background)
             .testTag("shield_farming_screen")
     ) {
-        AuraAtmosphericLayer()
-
         Column(
             modifier = Modifier
                 .fillMaxSize()

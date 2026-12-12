@@ -194,9 +194,9 @@ fun HomeSnowfallLayer(
         }
     }
 
-    val coreColor = if (aura.isDark) Color(0xFFFFFFFF) else Color(0xFF0284C7)
-    val iceTintColor = if (aura.isDark) Color(0xFFBAE6FD) else Color(0xFF38BDF8)
-    val crystalTintColor = if (aura.isDark) Color(0xFFE0F7FA) else Color(0xFF0369A1)
+    val coreColor = if (aura.isDark) Color(0xFFFDF8EF) else Color(0xFFB57722)
+    val iceTintColor = if (aura.isDark) Color(0xFFE7CA98) else Color(0xFFD99F4B)
+    val crystalTintColor = if (aura.isDark) Color(0xFFF4F0EA) else Color(0xFF936829)
 
     Canvas(modifier = modifier.fillMaxSize()) {
         // Read frameClockSec inside DrawScope so only the Canvas redraws at 60-120 FPS

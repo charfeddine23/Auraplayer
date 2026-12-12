@@ -59,7 +59,6 @@ import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pending
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.PlayCircleOutline
@@ -74,7 +73,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -110,16 +108,10 @@ import com.example.data.util.SecurityUtils
 import com.example.media.ListenPlaybackManager
 import com.example.ui.components.rememberAuraUnifiedHeaderPalette
 import com.example.ui.theme.AppLanguage
-import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.CairoFontFamily
-import com.example.ui.theme.LiquidGlassBackdropSurface
-import com.example.ui.theme.LocalAuraPowerSave
-import com.example.ui.theme.LocalLiquidGlassConfig
-import com.example.ui.theme.LocalMinGlassOpacity
 import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.aura
-import com.example.ui.theme.liquidGlassSurface
 import com.example.ui.theme.stableStatusBarsPadding
 import com.example.ui.viewmodel.StreakViewModel
 import kotlinx.coroutines.Dispatchers
@@ -160,25 +152,18 @@ fun SystemSettingsScreen(
     val listenManager = remember(context) { ListenPlaybackManager.getInstance(context) }
 
     val isPremiumActivated by streakViewModel.isPremiumActivated.collectAsState()
-    val activeStoreTheme by streakViewModel.activeStoreTheme.collectAsState()
     val isFullScreenMode by streakViewModel.isFullScreenMode.collectAsState()
-    val glassConfig = LocalLiquidGlassConfig.current
     val headerPalette = rememberAuraUnifiedHeaderPalette()
     val bodyFont = if (isArabic) CairoFontFamily else PlusJakartaSansFontFamily
     val emeraldAccent = headerPalette.accentAmber
 
-    var isMultiThemeEngineOpen by remember { mutableStateOf(false) }
-    var isLiquidGlassLabOpen by remember { mutableStateOf(false) }
     var activeSheet by remember { mutableStateOf<ActiveSettingsSheet?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     val settingsListState = rememberLazyListState()
 
     // Persisted Preferences States
-    var currentRgbAccent by remember { mutableStateOf(streakViewModel.getRgbAccentColor()) }
-    var isOledBlackMode by remember { mutableStateOf(streakViewModel.isOledBlackEnabled()) }
     var isAutoResumeEnabled by remember { mutableStateOf(streakViewModel.getAutoResume()) }
     var defaultPlaybackSpeed by remember { mutableStateOf(streakViewModel.getDefaultSpeed()) }
-    var selectedCustomThemeIndex by remember { mutableStateOf(streakViewModel.getSelectedThemePresetIndex()) }
     var eyeProtectionEnabled by remember { mutableStateOf(streakViewModel.isEyeProtectionEnabled()) }
     var backgroundPlayEnabled by remember { mutableStateOf(streakViewModel.isBackgroundPlayEnabled()) }
     var pipModeEnabled by remember { mutableStateOf(streakViewModel.isPipModeEnabled()) }
@@ -256,11 +241,8 @@ fun SystemSettingsScreen(
                     }.getOrDefault(false)
                 }
                 if (restored) {
-                    currentRgbAccent = streakViewModel.getRgbAccentColor()
-                    isOledBlackMode = streakViewModel.isOledBlackEnabled()
                     isAutoResumeEnabled = streakViewModel.getAutoResume()
                     defaultPlaybackSpeed = streakViewModel.getDefaultSpeed()
-                    selectedCustomThemeIndex = streakViewModel.getSelectedThemePresetIndex()
                     eyeProtectionEnabled = streakViewModel.isEyeProtectionEnabled()
                     backgroundPlayEnabled = streakViewModel.isBackgroundPlayEnabled()
                     pipModeEnabled = streakViewModel.isPipModeEnabled()
@@ -277,12 +259,10 @@ fun SystemSettingsScreen(
 
     BackHandler {
         when {
-            isLiquidGlassLabOpen -> isLiquidGlassLabOpen = false
             showChangeVaultPinDialog -> showChangeVaultPinDialog = false
             showVaultAuthDialog -> showVaultAuthDialog = false
             showPremiumDialog -> showPremiumDialog = false
             activeSheet != null -> activeSheet = null
-            isMultiThemeEngineOpen -> isMultiThemeEngineOpen = false
             searchQuery.isNotEmpty() -> searchQuery = ""
             else -> onBack()
         }
@@ -326,7 +306,7 @@ fun SystemSettingsScreen(
                 icon = Icons.Rounded.Lock,
                 titleEn = "Secret Vault & Privacy",
                 titleAr = "الخزنة السرية والخصوصية",
-                keywords = "vault privacy pin lock content الخزنة القفل الخصوصية",
+                keywords = "vault privacy pin lock policy الخزنة القفل الخصوصية السياسة",
                 sheet = ActiveSettingsSheet.VAULT
             ),
             SettingsListItemSpec(
@@ -334,7 +314,7 @@ fun SystemSettingsScreen(
                 icon = Icons.Rounded.Brush,
                 titleEn = "Appearance",
                 titleAr = "المظهر",
-                keywords = "appearance theme dark light oled color mini bar liquid glass agsl optics refraction dispersion المظهر الثيم ليلي نهاري المصغر الزجاج السائل انكسار",
+                keywords = "appearance dark light mode الوضع الليلي النهاري المظهر",
                 sheet = ActiveSettingsSheet.APPEARANCE
             ),
             SettingsListItemSpec(
@@ -397,10 +377,9 @@ fun SystemSettingsScreen(
         }
     }
 
-    val showThemeEngineCard = matches("Multi-Theme Engine", "themes", "محرك الثيمات", activeStoreTheme.displayName)
     val anyMatches = showEqRow ||
         showAutoResumeRow || showSpeedRow || showDefaultPlayerRow || showBgPlayRow ||
-        filteredMainItems.isNotEmpty() || showThemeEngineCard
+        filteredMainItems.isNotEmpty()
 
     Box(
         modifier = modifier
@@ -427,10 +406,6 @@ fun SystemSettingsScreen(
             )
             .testTag("system_settings_screen")
     ) {
-        val powerSave = LocalAuraPowerSave.current
-        if ((aura.hasGridBackdrop || glassConfig.enabled) && !powerSave.isUltraBatterySaverActive) {
-            AuraAtmosphericLayer()
-        }
         val settingsDir = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
         AnimatedContent(
             targetState = activeSheet,
@@ -458,7 +433,6 @@ fun SystemSettingsScreen(
         ) { currentPage ->
             if (currentPage == null) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
                     LazyColumn(
                         state = settingsListState,
                         modifier = Modifier
@@ -490,19 +464,13 @@ fun SystemSettingsScreen(
                                     modifier = Modifier.padding(horizontal = 2.dp)
                                 )
 
-                                val searchShapeRadius = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(10f, 22f) else 12f
                                 Surface(
-                                    shape = RoundedCornerShape(searchShapeRadius.dp),
-                                    color = if (glassConfig.enabled) Color.Transparent else searchFieldBg,
-                                    border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, dividerColor),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = searchFieldBg,
+                                    border = BorderStroke(0.8.dp, dividerColor),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(50.dp)
-                                        .liquidGlassSurface(
-                                            config = glassConfig,
-                                            cornerRadiusDp = searchShapeRadius,
-                                            useBackdropCapture = false
-                                        )
                                         .testTag("settings_search_bar")
                                 ) {
                         Row(
@@ -834,29 +802,6 @@ fun SystemSettingsScreen(
                 }
             }
 
-            // 5. Standalone Bottom Card (Multi-Theme Engine — matches standalone card in Screenshot 2)
-            if (showThemeEngineCard) {
-                item(key = "settings_theme_engine_card") {
-                    SettingsGroupedCard(containerColor = cardSurface, borderColor = cardBorder) {
-                        SettingsNavigationRow(
-                            icon = Icons.Rounded.Palette,
-                            title = if (isArabic) "محرك الثيمات" else "Multi-Theme Engine",
-                            trailingText = activeStoreTheme.displayName,
-                            iconTint = iconTint,
-                            titleColor = aura.textPrimary,
-                            subtitleColor = mutedText,
-                            chevronTint = chevronTint,
-                            bodyFont = bodyFont,
-                            modifier = Modifier.testTag("multi_theme_engine_entry"),
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                isMultiThemeEngineOpen = true
-                            }
-                        )
-                    }
-                }
-            }
-
             if (!anyMatches) {
                 item(key = "settings_search_empty") {
                     SettingsGroupedCard(containerColor = cardSurface, borderColor = cardBorder) {
@@ -901,13 +846,13 @@ fun SystemSettingsScreen(
                             } else {
                                 if (isArabic) "التحديثات" else "Updates"
                             },
-                            color = if (isCheckingForUpdates) aura.accentCyan else aura.textPrimary.copy(alpha = 0.85f),
+                            color = if (isCheckingForUpdates) aura.accentGold else aura.textPrimary.copy(alpha = 0.85f),
                             onClick = onCheckForUpdates
                         )
                         FooterLink(
-                            label = if (isArabic) "الثيمات" else "Themes",
+                            label = if (isArabic) "الخصوصية" else "Privacy",
                             color = aura.textPrimary.copy(alpha = 0.85f),
-                            onClick = { isMultiThemeEngineOpen = true }
+                            onClick = { activeSheet = ActiveSettingsSheet.VAULT }
                         )
                         FooterLink(
                             label = if (isArabic) "النسخ الاحتياطي" else "Backup",
@@ -927,7 +872,6 @@ fun SystemSettingsScreen(
                 }
                     }
                     }
-                    }
 
                     // Pinned Floating Circular Back Button for Main Settings Page
                     Box(
@@ -944,18 +888,8 @@ fun SystemSettingsScreen(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
-                                .liquidGlassSurface(
-                                    config = glassConfig,
-                                    isCircle = true,
-                                    useBackdropCapture = false
-                                )
-                                .then(
-                                    if (!glassConfig.enabled) {
-                                        Modifier
-                                            .background(backButtonBg)
-                                            .border(1.dp, cardBorder, CircleShape)
-                                    } else Modifier
-                                )
+                                .background(backButtonBg)
+                                .border(1.dp, cardBorder, CircleShape)
                                 .testTag("system_settings_back_button")
                         ) {
                             Icon(
@@ -980,16 +914,6 @@ fun SystemSettingsScreen(
                     currentLanguage = currentLanguage,
                     onLanguageChange = onLanguageChange,
                     isPremiumActivated = isPremiumActivated,
-                    currentRgbAccent = currentRgbAccent,
-                    onRgbAccentChange = {
-                        currentRgbAccent = it
-                        streakViewModel.saveRgbAccentColor(it)
-                    },
-                    isOledBlackMode = isOledBlackMode,
-                    onOledBlackChange = {
-                        isOledBlackMode = it
-                        streakViewModel.saveOledBlackEnabled(it)
-                    },
                     isFullScreenMode = isFullScreenMode,
                     isAutoResumeEnabled = isAutoResumeEnabled,
                     onAutoResumeChange = {
@@ -1000,11 +924,6 @@ fun SystemSettingsScreen(
                     onDefaultSpeedChange = {
                         defaultPlaybackSpeed = it
                         streakViewModel.saveDefaultSpeed(it)
-                    },
-                    selectedCustomThemeIndex = selectedCustomThemeIndex,
-                    onSelectedCustomThemeIndexChange = {
-                        selectedCustomThemeIndex = it
-                        streakViewModel.saveSelectedThemePresetIndex(it)
                     },
                     eyeProtectionEnabled = eyeProtectionEnabled,
                     onEyeProtectionChange = {
@@ -1042,13 +961,11 @@ fun SystemSettingsScreen(
                         premiumCodeError = null
                         showPremiumDialog = true
                     },
-                    onOpenMultiThemeEngine = { isMultiThemeEngineOpen = true },
                     onExportBackup = { exportBackupLauncher.launch("aura_pulse_backup.json") },
                     onRestoreBackup = { restoreBackupLauncher.launch(arrayOf("application/json", "text/plain")) },
                     onCheckForUpdates = onCheckForUpdates,
                     isCheckingForUpdates = isCheckingForUpdates,
                     onNavigateToListen = onNavigateToListen,
-                    onOpenLiquidGlassLab = { isLiquidGlassLabOpen = true },
                     onFeedback = { feedbackMessage = it }
                 )
             }
@@ -1151,70 +1068,23 @@ fun SystemSettingsScreen(
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(bottom = 24.dp)
         ) {
-            val pillRadius = if (glassConfig.enabled) glassConfig.cornerRadiusDp.coerceIn(12f, 24f) else 16f
-            CompositionLocalProvider(LocalMinGlassOpacity provides 0.95f) {
-                Surface(
-                    shape = RoundedCornerShape(pillRadius.dp),
-                    color = if (glassConfig.enabled) Color.Transparent else if (aura.isDark) Color(0xFF1C1C20) else aura.dialogBg.copy(alpha = maxOf(aura.dialogBg.alpha, 0.95f)),
-                    border = if (glassConfig.enabled) null else BorderStroke(0.8.dp, cardBorder),
-                    shadowElevation = if (glassConfig.enabled) 0.dp else 10.dp,
-                    modifier = Modifier.liquidGlassSurface(
-                        config = glassConfig,
-                        cornerRadiusDp = pillRadius,
-                        useBackdropCapture = false,
-                        minOpacity = 0.95f
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = aura.dialogBg.copy(alpha = 0.96f),
+                border = BorderStroke(0.8.dp, cardBorder),
+                shadowElevation = 10.dp
+            ) {
+                Text(
+                    text = feedbackMessage ?: "",
+                    modifier = Modifier
+                        .clickable { feedbackMessage = null }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        color = aura.textPrimary,
+                        fontWeight = FontWeight.SemiBold
                     )
-                ) {
-                    Text(
-                        text = feedbackMessage ?: "",
-                        modifier = Modifier
-                            .clickable { feedbackMessage = null }
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = aura.textPrimary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    )
-                }
+                )
             }
-        }
-
-        // Multi-Theme Engine Sub-Screen
-        AnimatedVisibility(
-            visible = isMultiThemeEngineOpen,
-            enter = slideInHorizontally(
-                animationSpec = tween(290, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
-                initialOffsetX = { it * settingsDir }
-            ),
-            exit = slideOutHorizontally(
-                animationSpec = tween(240, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)),
-                targetOffsetX = { it * settingsDir }
-            )
-        ) {
-            MultiThemeEngineScreen(
-                streakViewModel = streakViewModel,
-                isArabic = isArabic,
-                onBack = { isMultiThemeEngineOpen = false }
-            )
-        }
-
-        // Liquid Glass Lab (AGSL) Sub-Screen
-        AnimatedVisibility(
-            visible = isLiquidGlassLabOpen,
-            enter = slideInHorizontally(
-                animationSpec = tween(290, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
-                initialOffsetX = { it * settingsDir }
-            ),
-            exit = slideOutHorizontally(
-                animationSpec = tween(240, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)),
-                targetOffsetX = { it * settingsDir }
-            )
-        ) {
-            LiquidGlassLabScreen(
-                streakViewModel = streakViewModel,
-                isArabic = isArabic,
-                onBack = { isLiquidGlassLabOpen = false }
-            )
         }
     }
 }
@@ -1225,27 +1095,14 @@ private fun SettingsGroupedCard(
     borderColor: Color,
     content: @Composable () -> Unit
 ) {
-    val glassConfig = LocalLiquidGlassConfig.current
-    if (glassConfig.enabled) {
-        LiquidGlassBackdropSurface(
-            config = glassConfig,
-            cornerRadiusDp = glassConfig.cornerRadiusDp.coerceIn(10f, 24f),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                content()
-            }
-        }
-    } else {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = containerColor,
-            border = BorderStroke(0.8.dp, borderColor),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                content()
-            }
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
+        border = BorderStroke(0.8.dp, borderColor),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            content()
         }
     }
 }
@@ -1278,7 +1135,7 @@ private fun SettingsNavigationRow(
     titleColor: Color,
     subtitleColor: Color,
     chevronTint: Color,
-    badgeBg: Color = Color(0xFF2C2C2E),
+    badgeBg: Color = MaterialTheme.aura.surfaceSubtle,
     bodyFont: FontFamily = FontFamily.Default,
     modifier: Modifier = Modifier,
     onClick: () -> Unit

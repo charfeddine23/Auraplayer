@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -62,9 +61,7 @@ import com.example.ui.components.LocalFloatingBottomBarPadding
 import com.example.ui.components.WatchEditorialSectionHeader
 import com.example.ui.components.formatCleanTitle
 import com.example.ui.components.rememberAuraUnifiedHeaderPalette
-import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.CairoFontFamily
-import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.PlusJakartaSansFontFamily
 import com.example.ui.theme.aura
 import com.example.ui.theme.stableStatusBarsPadding
@@ -74,7 +71,6 @@ import java.util.Locale
 @Composable
 fun HomeScreen(
     streakViewModel: StreakViewModel,
-    onOpenMimicSanctuary: () -> Unit = {},
     onOpenRoadmap: () -> Unit = {},
     onPlayMedia: (MediaItem) -> Unit = {},
     onNavigateToWatch: () -> Unit = {},
@@ -86,7 +82,6 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val aura = MaterialTheme.aura
-    val glassConfig = LocalLiquidGlassConfig.current
     val haptic = LocalHapticFeedback.current
 
     val uiState by streakViewModel.uiState.collectAsState()
@@ -367,10 +362,6 @@ fun HomeScreen(
             }
             .testTag("home_screen_minimal")
     ) {
-        if (aura.hasGridBackdrop || glassConfig.enabled) {
-            AuraAtmosphericLayer()
-        }
-
         HomeSnowfallLayer(
             isActive = uiState.streakDays == 0,
             isForegroundBokeh = false
@@ -394,7 +385,7 @@ fun HomeScreen(
                     flameShieldsCount = forgeState.flameShieldsCount,
                     isArabic = isArabic,
                     bodyFont = bodyFont,
-                    onFlameShieldClick = onOpenMimicSanctuary,
+                    onFlameShieldClick = onOpenFlameShieldLabs,
                     onSearchClick = { showSearchSheet = true }
                 )
             }
@@ -478,44 +469,6 @@ fun HomeScreen(
                                     ),
                                     maxLines = 1
                                 )
-                            }
-                        }
-
-                        item(key = "page_mimic") {
-                            Box(
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .border(0.8.dp, headerPalette.cardBorder, RoundedCornerShape(50))
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onOpenMimicSanctuary()
-                                    }
-                                    .padding(horizontal = 13.dp, vertical = 7.dp)
-                                    .testTag("home_daily_pulse_mimic_tab"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = headerPalette.accentAmber,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = "Mimic",
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontFamily = PlusJakartaSansFontFamily,
-                                            color = headerPalette.textPrimary,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 12.sp
-                                        ),
-                                        maxLines = 1
-                                    )
-                                }
                             }
                         }
 

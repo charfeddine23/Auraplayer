@@ -12,20 +12,18 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlayerAmbientSettingsEntity::class,
         VideoBookmarkEntity::class,
         WatchSettingsEntity::class,
-        HomeMimicEntity::class,
         CyberAvatarStateEntity::class,
         FolderCoverCacheEntity::class,
         TrackedSeriesEntity::class,
         TrackedEpisodeEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun playerAmbientSettingsDao(): PlayerAmbientSettingsDao
     abstract fun videoBookmarkDao(): VideoBookmarkDao
     abstract fun watchSettingsDao(): WatchSettingsDao
-    abstract fun homeMimicDao(): HomeMimicDao
     abstract fun cyberAvatarDao(): CyberAvatarDao
     abstract fun folderCoverCacheDao(): FolderCoverCacheDao
     abstract fun seriesTrackerDao(): SeriesTrackerDao
@@ -163,6 +161,12 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS home_mimic_state")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -177,7 +181,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_5_6,
                         MIGRATION_6_7,
                         MIGRATION_7_8,
-                        MIGRATION_8_9
+                        MIGRATION_8_9,
+                        MIGRATION_9_10
                     )
                     .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                     .build()

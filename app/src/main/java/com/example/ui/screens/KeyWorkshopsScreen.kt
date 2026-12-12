@@ -69,7 +69,6 @@ import com.example.data.model.ForgeUiState
 import com.example.ui.components.ForgeHammerExplanationDialog
 import com.example.ui.components.ForgeRecipeCard
 import com.example.ui.components.formatForgeCountdown
-import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.LocalMinGlassOpacity
@@ -141,8 +140,6 @@ fun KeyWorkshopsScreen(
             .background(aura.background)
             .testTag("key_workshops_screen")
     ) {
-        AuraAtmosphericLayer()
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -495,7 +492,7 @@ private fun KeyWorkshopsTelemetryHeader(
                 WorkshopMaterialChip(
                     label = if (isArabic) "ألماس" else "Diamond",
                     count = forgeState.diamondKeys,
-                    accent = if (aura.isDark) Color(0xFF38BDF8) else Color(0xFF0284C7),
+                    accent = if (aura.isDark) Color(0xFFE7CA98) else Color(0xFFB57722),
                     icon = Icons.Default.Diamond,
                     modifier = Modifier.weight(1f)
                 )
@@ -519,7 +516,7 @@ private fun WorkshopMiniTelemetryBadge(
         ForgeKeyTier.BRONZE -> if (aura.isDark) Color(0xFFE59A54) else Color(0xFFB45309)
         ForgeKeyTier.SILVER -> if (aura.isDark) Color(0xFFE2E8F0) else Color(0xFF475569)
         ForgeKeyTier.GOLD -> if (aura.isDark) Color(0xFFFFD700) else Color(0xFFA16207)
-        ForgeKeyTier.DIAMOND -> if (aura.isDark) Color(0xFF00F2FE) else Color(0xFF0284C7)
+        ForgeKeyTier.DIAMOND -> if (aura.isDark) Color(0xFFE7CA98) else Color(0xFFB57722)
     }
     val accent = when {
         isReady -> aura.accentEmerald

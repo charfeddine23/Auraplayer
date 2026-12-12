@@ -1,6 +1,5 @@
 package com.example.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -11,9 +10,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 enum class ThemeMode(val labelEn: String, val labelAr: String) {
-    DARK("Dark", "الوضع الليلي"),
-    LIGHT("Light", "الوضع النهاري"),
-    SYSTEM("System", "حسب النظام")
+    DARK("Dark Mode", "الوضع الليلي"),
+    LIGHT("Light Mode", "الوضع النهاري")
 }
 
 enum class AppLanguage(val labelEn: String, val labelAr: String, val isRtl: Boolean) {
@@ -51,16 +49,7 @@ data class AuraPalette(
     val accentDanger: Color,
     val primaryCtaBg: Color,
     val primaryCtaContent: Color,
-    val unselectedChipBg: Color,
-    val storeTheme: StoreTheme = StoreTheme.DEFAULT,
-    val ambientPrimary: Color = accentCyan,
-    val ambientSecondary: Color = accentViolet,
-    val ambientTertiary: Color = accentFlame,
-    val isGlassStyle: Boolean = false,
-    val isNeumorphic: Boolean = false,
-    val hasGridBackdrop: Boolean = false,
-    val borderBrushStart: Color = borderSubtle,
-    val borderBrushEnd: Color = borderMuted
+    val unselectedChipBg: Color
 )
 
 val DarkAuraPalette = AuraPalette(
@@ -117,8 +106,8 @@ val LightAuraPalette = AuraPalette(
     accentViolet = Color(0xFF8A6230),
     accentEmerald = Color(0xFFB57722),
     accentEmeraldSoft = Color(0x1AB57722),
-    accentGold = Color(0xFFD1A463),
-    accentGoldBg = Color(0x1FD1A463),
+    accentGold = Color(0xFFB57722),
+    accentGoldBg = Color(0x1FB57722),
     accentFlame = Color(0xFFC2591C),
     accentFlameSoft = Color(0x1AC86A22),
     accentDanger = Color(0xFFDC2626),
@@ -188,47 +177,16 @@ private val LightPulseColorScheme = lightColorScheme(
 @Composable
 fun MyApplicationTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
-    storeTheme: StoreTheme = StoreTheme.DEFAULT,
-    liquidGlassConfig: LiquidGlassConfig = LiquidGlassConfig(),
     isArabic: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val systemInDark = isSystemInDarkTheme()
-    val isDark = when (themeMode) {
-        ThemeMode.DARK -> true
-        ThemeMode.LIGHT -> false
-        ThemeMode.SYSTEM -> systemInDark
-    }
-
-    val rawAuraPalette = auraPaletteFor(storeTheme, isDark)
-    val baseAuraPalette = rawAuraPalette.copy(
-        dialogBg = if (rawAuraPalette.dialogBg.alpha < 0.95f) rawAuraPalette.dialogBg.copy(alpha = 0.95f) else rawAuraPalette.dialogBg
-    )
-    val auraPalette = applyLiquidGlassToPalette(baseAuraPalette, liquidGlassConfig)
-    val baseScheme = if (storeTheme == StoreTheme.DEFAULT) {
-        if (isDark) VideoPulseColorScheme else LightPulseColorScheme
-    } else {
-        materialColorSchemeFor(storeTheme, isDark, auraPalette)
-    }
-    val colorScheme = if (liquidGlassConfig.enabled) {
-        baseScheme.copy(
-            surface = auraPalette.surfaceCard,
-            surfaceVariant = auraPalette.surfaceElevated,
-            surfaceContainerLowest = auraPalette.surfaceSubtle,
-            surfaceContainerLow = auraPalette.surfaceSubtle,
-            surfaceContainer = auraPalette.surfaceCard,
-            surfaceContainerHigh = auraPalette.dialogBg,
-            surfaceContainerHighest = auraPalette.surfaceElevated,
-            outline = auraPalette.borderSubtle,
-            outlineVariant = auraPalette.borderMuted
-        )
-    } else {
-        baseScheme
-    }
+    val isDark = themeMode == ThemeMode.DARK
+    val auraPalette = if (isDark) DarkAuraPalette else LightAuraPalette
+    val colorScheme = if (isDark) VideoPulseColorScheme else LightPulseColorScheme
 
     CompositionLocalProvider(
         LocalAuraPalette provides auraPalette,
-        LocalLiquidGlassConfig provides liquidGlassConfig
+        LocalLiquidGlassConfig provides LiquidGlassConfig()
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

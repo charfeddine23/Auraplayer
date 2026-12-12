@@ -134,10 +134,8 @@ import com.example.data.local.WatchSettingsConfig
 import com.example.data.local.WatchSortBy
 import com.example.data.local.WatchSortDirection
 import com.example.data.model.LocalDeviceVideo
-import com.example.data.model.PlayerSeekbarStyle
 import com.example.ui.screens.WatchCategory
 import com.example.ui.screens.WatchFileDisplayMode
-import com.example.ui.theme.AuraAtmosphericLayer
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalLiquidGlassConfig
 import com.example.ui.theme.LocalMinGlassOpacity
@@ -182,8 +180,6 @@ fun WatchSettingsOverlay(
     autoResumePlayback: Boolean,
     backgroundPlayEnabled: Boolean,
     isPremiumActivated: Boolean,
-    activeSeekbarStyle: PlayerSeekbarStyle,
-    unlockedSeekbarStyles: Set<PlayerSeekbarStyle>,
     unlockedAmbientModes: Set<AmbientBlackBlurMode> = AmbientBlackBlurMode.entries.toSet(),
     bookmarkGroups: List<VideoBookmarkGroup>,
     localVideos: List<LocalDeviceVideo>,
@@ -217,7 +213,6 @@ fun WatchSettingsOverlay(
     onToggleAutoResumePlayback: (Boolean) -> Unit,
     onToggleBackgroundPlay: (Boolean) -> Unit,
     // Seekbar Callbacks
-    onSelectSeekbarStyle: (PlayerSeekbarStyle) -> Unit,
     onSelectSeekbarThickness: (SeekbarThickness) -> Unit,
     onSelectSeekbarGlowIntensity: (SeekbarGlowIntensity) -> Unit,
     onToggleShowBookmarkMarkersOnSeekbar: (Boolean) -> Unit,
@@ -296,8 +291,6 @@ fun WatchSettingsOverlay(
                 )
                 .testTag("watch_settings_overlay")
         ) {
-            AuraAtmosphericLayer()
-
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -500,8 +493,6 @@ fun WatchSettingsOverlay(
                                 autoResumePlayback = autoResumePlayback,
                                 backgroundPlayEnabled = backgroundPlayEnabled,
                                 isPremiumActivated = isPremiumActivated,
-                                activeSeekbarStyle = activeSeekbarStyle,
-                                unlockedSeekbarStyles = unlockedSeekbarStyles,
                                 bookmarkGroups = bookmarkGroups,
                                 onOpenBookmarks = {
                                     currentPage = WatchSettingsPage.BOOKMARKED_VIDEOS
@@ -543,7 +534,6 @@ fun WatchSettingsOverlay(
                                 onSelectAudioBoost = onSelectAudioBoost,
                                 onToggleAutoResumePlayback = onToggleAutoResumePlayback,
                                 onToggleBackgroundPlay = onToggleBackgroundPlay,
-                                onSelectSeekbarStyle = onSelectSeekbarStyle,
                                 onSelectSeekbarThickness = onSelectSeekbarThickness,
                                 onSelectSeekbarGlowIntensity = onSelectSeekbarGlowIntensity,
                                 onToggleShowBookmarkMarkersOnSeekbar = onToggleShowBookmarkMarkersOnSeekbar,
@@ -660,8 +650,6 @@ private fun WatchSettingsMainContent(
     autoResumePlayback: Boolean,
     backgroundPlayEnabled: Boolean,
     isPremiumActivated: Boolean,
-    activeSeekbarStyle: PlayerSeekbarStyle,
-    unlockedSeekbarStyles: Set<PlayerSeekbarStyle>,
     bookmarkGroups: List<VideoBookmarkGroup>,
     onOpenBookmarks: () -> Unit,
     onOpenAmbientGlowModes: () -> Unit,
@@ -690,7 +678,6 @@ private fun WatchSettingsMainContent(
     onSelectAudioBoost: (Float) -> Unit,
     onToggleAutoResumePlayback: (Boolean) -> Unit,
     onToggleBackgroundPlay: (Boolean) -> Unit,
-    onSelectSeekbarStyle: (PlayerSeekbarStyle) -> Unit,
     onSelectSeekbarThickness: (SeekbarThickness) -> Unit,
     onSelectSeekbarGlowIntensity: (SeekbarGlowIntensity) -> Unit,
     onToggleShowBookmarkMarkersOnSeekbar: (Boolean) -> Unit,
@@ -700,15 +687,6 @@ private fun WatchSettingsMainContent(
     val aura = MaterialTheme.aura
     val haptic = LocalHapticFeedback.current
     val totalBookmarksCount = remember(bookmarkGroups) { bookmarkGroups.sumOf { it.bookmarks.size } }
-    var seekbarLockNotice by remember { mutableStateOf<String?>(null) }
-    var isSeekbarSkinExpanded by remember { mutableStateOf(false) }
-
-    LaunchedEffect(seekbarLockNotice) {
-        if (seekbarLockNotice != null) {
-            kotlinx.coroutines.delay(2600L)
-            seekbarLockNotice = null
-        }
-    }
 
     val showLibrarySections = activeFilterTab == WatchSettingsFilterTab.ALL ||
         activeFilterTab == WatchSettingsFilterTab.WATCH_LIBRARY
@@ -1453,203 +1431,12 @@ private fun WatchSettingsMainContent(
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SectionEyebrowHeader(
                             title = if (isArabic) "إعدادات شريط التمرير (Seekbar)" else "SEEKBAR STUDIO",
-                            subtitle = if (isArabic) "النمط، السُمك، التوهج، ومعاينة السحب" else "Style switcher, thickness, glow & scrubbing",
+                            subtitle = if (isArabic) "السُمك، التوهج، العلامات ومعاينة السحب" else "Thickness, glow, bookmarks & scrubbing",
                             accentColor = aura.accentFlame,
                             icon = Icons.Default.LinearScale
                         )
 
                         BentoSettingsPanel {
-                            // Seekbar Style Expand/Collapse Accordion
-                            val chevronRotation by animateFloatAsState(
-                                targetValue = if (isSeekbarSkinExpanded) 180f else 0f,
-                                animationSpec = tween(220),
-                                label = "seekbar_skin_chevron_rotation"
-                            )
-
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .minimumInteractiveComponentSize()
-                                        .clickable {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            isSeekbarSkinExpanded = !isSeekbarSkinExpanded
-                                        }
-                                        .padding(horizontal = 16.dp, vertical = 14.dp)
-                                        .testTag("seekbar_skin_accordion_toggle"),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(aura.accentFlameSoft)
-                                                .border(
-                                                    1.dp,
-                                                    aura.accentFlame.copy(alpha = 0.35f),
-                                                    RoundedCornerShape(10.dp)
-                                                ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.LinearScale,
-                                                contentDescription = null,
-                                                tint = aura.accentFlame,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Column {
-                                            Text(
-                                                text = if (isArabic) "نمط شريط التمرير" else "Active Seekbar Skin",
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    color = aura.textPrimary,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 13.sp
-                                                )
-                                            )
-                                            Text(
-                                                text = if (isArabic) {
-                                                    if (isSeekbarSkinExpanded) "اضغط للطي" else "اضغط للتمديد والاختيار"
-                                                } else {
-                                                    if (isSeekbarSkinExpanded) "Tap to collapse" else "Tap to expand & select"
-                                                },
-                                                style = MaterialTheme.typography.bodySmall.copy(
-                                                    color = aura.textSecondary,
-                                                    fontSize = 10.5.sp
-                                                )
-                                            )
-                                        }
-                                    }
-
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier.glassContainer(
-                                                defaultRadiusDp = 8f,
-                                                fallbackBg = aura.accentFlameSoft,
-                                                fallbackBorder = BorderStroke(1.dp, aura.accentFlame.copy(alpha = 0.35f)),
-                                                tintColor = aura.accentFlameSoft,
-                                                accentColor = aura.accentFlame,
-                                                useBackdropCapture = false
-                                            )
-                                        ) {
-                                            Text(
-                                                text = activeSeekbarStyle.displayName,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    color = aura.accentFlame,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    fontSize = 10.sp
-                                                ),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-
-                                        Icon(
-                                            imageVector = Icons.Default.KeyboardArrowDown,
-                                            contentDescription = if (isSeekbarSkinExpanded) "Collapse" else "Expand",
-                                            tint = aura.textSecondary,
-                                            modifier = Modifier
-                                                .size(22.dp)
-                                                .rotate(chevronRotation)
-                                        )
-                                    }
-                                }
-
-                                AnimatedVisibility(
-                                    visible = isSeekbarSkinExpanded,
-                                    enter = expandVertically(
-                                        animationSpec = tween(250, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
-                                    ) + fadeIn(tween(200)),
-                                    exit = shrinkVertically(
-                                        animationSpec = tween(200, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f))
-                                    ) + fadeOut(tween(150))
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        HorizontalDivider(
-                                            thickness = 0.6.dp,
-                                            color = aura.borderSubtle.copy(alpha = 0.6f)
-                                        )
-
-                                        PlayerSeekbarStyle.entries.chunked(2).forEach { rowPair ->
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                            ) {
-                                                rowPair.forEach { style ->
-                                                    val isUnlocked = style in unlockedSeekbarStyles
-                                                    val isSelected = activeSeekbarStyle == style
-                                                    SeekbarPreviewBentoTile(
-                                                        style = style,
-                                                        isArabic = isArabic,
-                                                        isSelected = isSelected,
-                                                        isUnlocked = isUnlocked,
-                                                        onClick = {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                            if (isUnlocked) {
-                                                                onSelectSeekbarStyle(style)
-                                                            } else {
-                                                                seekbarLockNotice = if (isArabic) {
-                                                                    "افتح نمط ${style.displayName} من المتجر أو Premium أولاً"
-                                                                } else {
-                                                                    "Unlock ${style.displayName} in Store or Premium first"
-                                                                }
-                                                            }
-                                                        },
-                                                        modifier = Modifier.weight(1f)
-                                                    )
-                                                }
-                                                if (rowPair.size == 1) {
-                                                    Spacer(modifier = Modifier.weight(1f))
-                                                }
-                                            }
-                                        }
-
-                                        AnimatedVisibility(visible = seekbarLockNotice != null) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .glassContainer(
-                                                        defaultRadiusDp = 10f,
-                                                        fallbackBg = aura.accentFlameSoft,
-                                                        fallbackBorder = BorderStroke(1.dp, aura.accentFlame.copy(alpha = 0.45f)),
-                                                        tintColor = aura.accentFlameSoft,
-                                                        accentColor = aura.accentFlame,
-                                                        useBackdropCapture = false
-                                                    )
-                                            ) {
-                                                Text(
-                                                    text = seekbarLockNotice.orEmpty(),
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                        color = aura.accentFlame,
-                                                        fontWeight = FontWeight.Bold,
-                                                        fontSize = 11.sp
-                                                    ),
-                                                    textAlign = TextAlign.Center
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            BentoDivider()
-
                             // Seekbar Thickness
                             SegmentedLabelBlock(
                                 title = if (isArabic) "سُمك وارتفاع الشريط" else "Seekbar Thickness",
@@ -2605,279 +2392,6 @@ private fun AmbientGlowModesContent(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SeekbarPreviewBentoTile(
-    style: PlayerSeekbarStyle,
-    isArabic: Boolean,
-    isSelected: Boolean,
-    isUnlocked: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val aura = MaterialTheme.aura
-    val borderColor = when {
-        isSelected -> aura.accentFlame
-        !isUnlocked -> aura.borderMuted
-        else -> aura.borderSubtle
-    }
-    val containerColor = when {
-        isSelected -> aura.accentFlameSoft.copy(alpha = 0.75f)
-        !isUnlocked -> aura.surfaceSubtle.copy(alpha = 0.55f)
-        else -> aura.surfaceSubtle
-    }
-
-    Box(
-        modifier = modifier
-            .glassContainer(
-                defaultRadiusDp = 16f,
-                fallbackBg = containerColor,
-                fallbackBorder = BorderStroke(if (isSelected) 1.3.dp else 0.8.dp, borderColor),
-                tintColor = if (isSelected) aura.accentFlameSoft.copy(alpha = 0.65f) else null,
-                accentColor = if (isSelected) aura.accentFlame else null,
-                useBackdropCapture = false
-            )
-            .clip(RoundedCornerShape(resolvedCornerDp(16f).dp))
-            .clickable(onClick = onClick)
-            .testTag("seekbar_style_tile_${style.id}")
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier.glassContainer(
-                        defaultRadiusDp = 6f,
-                        fallbackBg = when {
-                            isSelected -> aura.accentFlame
-                            !isUnlocked -> aura.progressTrack
-                            else -> aura.surfaceCard
-                        },
-                        tintColor = if (isSelected) aura.accentFlame.copy(alpha = 0.45f) else null,
-                        accentColor = if (isSelected) aura.accentFlame else null,
-                        useBackdropCapture = false
-                    )
-                ) {
-                    Text(
-                        text = when {
-                            isSelected -> if (isArabic) "مفعّل" else "ACTIVE"
-                            !isUnlocked -> if (isArabic) "مقفل" else "LOCKED"
-                            else -> if (isArabic) "متاح" else "READY"
-                        },
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = if (isSelected) Color.White else aura.textSecondary,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 8.5.sp
-                        )
-                    )
-                }
-
-                if (!isUnlocked) {
-                    Icon(
-                        imageVector = Icons.Default.Lock,
-                        contentDescription = null,
-                        tint = aura.textTertiary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                } else if (isSelected) {
-                    Icon(
-                        imageVector = Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        tint = aura.accentFlame,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-            }
-
-            // Miniature Canvas Preview representing each Seekbar's signature geometry
-            SeekbarMiniCanvasPreview(
-                style = style,
-                isUnlocked = isUnlocked,
-                accentColor = if (isSelected) aura.accentFlame else aura.accentCyan,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(26.dp)
-            )
-
-            Text(
-                text = when (style) {
-                    PlayerSeekbarStyle.CLASSIC -> if (isArabic) "الكلاسيكي" else "Classic"
-                    PlayerSeekbarStyle.WAVEFORM -> if (isArabic) "الموجة الصوتية" else "Waveform"
-                    PlayerSeekbarStyle.SHOOTING_STAR -> if (isArabic) "الشهاب الليزري" else "Shooting Star"
-                    PlayerSeekbarStyle.ANGRY_SNAKE -> if (isArabic) "الأفعى الغاضبة" else "Angry Snake"
-                    PlayerSeekbarStyle.PLASMA_KATANA -> if (isArabic) "سيف البلازما" else "Plasma Katana"
-                    PlayerSeekbarStyle.QUANTUM_COLLIDER -> if (isArabic) "المصادم الكمي" else "Quantum Collider"
-                    PlayerSeekbarStyle.DOUBLE_HELIX_GENE -> if (isArabic) "الحلزون الجيني" else "Double Helix"
-                    PlayerSeekbarStyle.EVENT_HORIZON -> if (isArabic) "أفق الحدث" else "Event Horizon"
-                    PlayerSeekbarStyle.CYBER_MATRIX_CODE -> if (isArabic) "شيفرة الماتريكس" else "Cyber Matrix"
-                },
-                style = MaterialTheme.typography.labelMedium.copy(
-                    color = if (isUnlocked) aura.textPrimary else aura.textSecondary,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 12.sp
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun SeekbarMiniCanvasPreview(
-    style: PlayerSeekbarStyle,
-    isUnlocked: Boolean,
-    accentColor: Color,
-    modifier: Modifier = Modifier
-) {
-    val trackMuted = MaterialTheme.aura.progressTrack
-    Canvas(modifier = modifier) {
-        val cy = size.height / 2f
-        val pad = 4.dp.toPx()
-        val w = (size.width - pad * 2f).coerceAtLeast(1f)
-        val headX = pad + w * 0.68f
-        val tint = if (isUnlocked) accentColor else Color(0xFF64748B)
-
-        when (style) {
-            PlayerSeekbarStyle.CLASSIC -> {
-                drawLine(trackMuted, Offset(pad, cy), Offset(pad + w, cy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(tint, Offset(pad, cy), Offset(headX, cy), strokeWidth = 3.5.dp.toPx(), cap = StrokeCap.Round)
-                drawCircle(tint.copy(alpha = 0.25f), radius = 8.dp.toPx(), center = Offset(headX, cy))
-                drawCircle(Color.White, radius = 4.2.dp.toPx(), center = Offset(headX, cy))
-            }
-            PlayerSeekbarStyle.WAVEFORM -> {
-                val count = 18
-                val slot = w / count
-                for (i in 0 until count) {
-                    val cx = pad + (i + 0.5f) * slot
-                    val h = (4.dp.toPx() + 14.dp.toPx() * kotlin.math.abs(sin(i * 0.72f)))
-                    drawRoundRect(
-                        color = if (cx <= headX) tint else trackMuted,
-                        topLeft = Offset(cx - slot * 0.28f, cy - h / 2f),
-                        size = Size(slot * 0.56f, h),
-                        cornerRadius = CornerRadius(4f, 4f)
-                    )
-                }
-            }
-            PlayerSeekbarStyle.SHOOTING_STAR -> {
-                drawLine(trackMuted, Offset(pad, cy), Offset(pad + w, cy), strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(
-                    brush = Brush.horizontalGradient(listOf(Color(0xFF00F0FF), Color(0xFFFF4FD8))),
-                    start = Offset(pad, cy),
-                    end = Offset(headX, cy),
-                    strokeWidth = 3.6.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawCircle(Color(0x55FF4FD8), radius = 8.dp.toPx(), center = Offset(headX, cy))
-                drawLine(Color.White, Offset(headX - 6.dp.toPx(), cy), Offset(headX + 6.dp.toPx(), cy), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(Color.White, Offset(headX, cy - 6.dp.toPx()), Offset(headX, cy + 6.dp.toPx()), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
-            }
-            PlayerSeekbarStyle.ANGRY_SNAKE -> {
-                drawLine(trackMuted, Offset(pad, cy), Offset(pad + w, cy), strokeWidth = 2.4.dp.toPx(), cap = StrokeCap.Round)
-                val path = Path()
-                val steps = 16
-                for (i in 0..steps) {
-                    val t = i / steps.toFloat()
-                    val sx = pad + (headX - pad) * t
-                    val sy = cy + sin(t * 3.2f * PI.toFloat()) * 4.5.dp.toPx() * t
-                    if (i == 0) path.moveTo(sx, sy) else path.lineTo(sx, sy)
-                }
-                drawPath(
-                    path = path,
-                    brush = Brush.horizontalGradient(listOf(Color(0xFF10B981), Color(0xFFFF1744))),
-                    style = Stroke(width = 3.8.dp.toPx(), cap = StrokeCap.Round)
-                )
-                drawCircle(Color(0xFFFF1744), radius = 4.6.dp.toPx(), center = Offset(headX, cy))
-                drawCircle(Color(0xFFFACC15), radius = 1.6.dp.toPx(), center = Offset(headX + 1.dp.toPx(), cy - 1.dp.toPx()))
-            }
-            PlayerSeekbarStyle.PLASMA_KATANA -> {
-                drawLine(Color(0xFF060A14), Offset(pad, cy), Offset(pad + w, cy), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(Color(0x6600F2FE), Offset(pad, cy), Offset(headX, cy), strokeWidth = 6.5.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(
-                    brush = Brush.horizontalGradient(listOf(Color(0xFF3B82F6), Color(0xFF00F2FE), Color.White)),
-                    start = Offset(pad, cy),
-                    end = Offset(headX, cy),
-                    strokeWidth = 3.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawCircle(Color(0xFF00F2FE), radius = 3.6.dp.toPx(), center = Offset(headX, cy))
-            }
-            PlayerSeekbarStyle.QUANTUM_COLLIDER -> {
-                drawRoundRect(
-                    color = Color(0x33FFFFFF),
-                    topLeft = Offset(pad, cy - 4.5.dp.toPx()),
-                    size = Size(w, 9.dp.toPx()),
-                    cornerRadius = CornerRadius(12f, 12f),
-                    style = Stroke(width = 1.dp.toPx())
-                )
-                drawLine(Color(0xFF00F2FE), Offset(pad + 2.dp.toPx(), cy), Offset(headX, cy), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(Color(0xFFA855F7), Offset(headX, cy), Offset(pad + w - 2.dp.toPx(), cy), strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
-                drawCircle(Color(0x6600F2FE), radius = 7.dp.toPx(), center = Offset(headX, cy), style = Stroke(width = 1.2.dp.toPx()))
-                drawCircle(Color.White, radius = 2.8.dp.toPx(), center = Offset(headX, cy))
-            }
-            PlayerSeekbarStyle.DOUBLE_HELIX_GENE -> {
-                val pA = Path()
-                val pB = Path()
-                val steps = 18
-                for (i in 0..steps) {
-                    val t = i / steps.toFloat()
-                    val sx = pad + w * t
-                    val ang = t * 4f * PI.toFloat()
-                    val yA = cy + sin(ang) * 5.dp.toPx()
-                    val yB = cy - sin(ang) * 5.dp.toPx()
-                    if (i == 0) {
-                        pA.moveTo(sx, yA)
-                        pB.moveTo(sx, yB)
-                    } else {
-                        pA.lineTo(sx, yA)
-                        pB.lineTo(sx, yB)
-                    }
-                }
-                drawPath(pA, color = Color(0xFF00F2FE), style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round))
-                drawPath(pB, color = Color(0xFFFF2E93), style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round))
-                drawCircle(Color.White, radius = 3.2.dp.toPx(), center = Offset(headX, cy))
-            }
-            PlayerSeekbarStyle.EVENT_HORIZON -> {
-                drawLine(trackMuted, Offset(pad, cy), Offset(pad + w, cy), strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(
-                    brush = Brush.horizontalGradient(listOf(Color(0xFFA855F7), Color(0xFF00F2FE))),
-                    start = Offset(pad, cy),
-                    end = Offset(headX, cy),
-                    strokeWidth = 2.8.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawCircle(Color(0x55A855F7), radius = 8.5.dp.toPx(), center = Offset(headX, cy))
-                drawCircle(Color.Black, radius = 4.2.dp.toPx(), center = Offset(headX, cy))
-                drawCircle(Color(0xFF00F2FE), radius = 4.5.dp.toPx(), center = Offset(headX, cy), style = Stroke(width = 1.4.dp.toPx()))
-            }
-            PlayerSeekbarStyle.CYBER_MATRIX_CODE -> {
-                val count = 14
-                val slot = w / count
-                for (i in 0 until count) {
-                    val cx = pad + (i + 0.5f) * slot
-                    val c = if (cx <= headX) (if (i % 3 == 0) Color(0xFF00F2FE) else Color(0xFF10B981)) else Color(0x3310B981)
-                    if (i % 2 == 0) {
-                        drawLine(c, Offset(cx, cy - 4.dp.toPx()), Offset(cx, cy + 4.dp.toPx()), strokeWidth = 1.6.dp.toPx(), cap = StrokeCap.Round)
-                    } else {
-                        drawCircle(c, radius = 2.2.dp.toPx(), center = Offset(cx, cy), style = Stroke(width = 1.2.dp.toPx()))
-                    }
-                }
-                drawRoundRect(
-                    color = Color(0xFF00F2FE),
-                    topLeft = Offset(headX - 2.dp.toPx(), cy - 6.dp.toPx()),
-                    size = Size(4.dp.toPx(), 12.dp.toPx()),
-                    cornerRadius = CornerRadius(4f, 4f)
-                )
             }
         }
     }

@@ -7,8 +7,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 
 /**
- * Lightweight singleton bus tracking active offline video/audio player state
- * so interactive Home Mimics react smoothly to real playback activity.
+ * Lightweight singleton bus tracking active offline video/audio player state.
  */
 object MediaPlaybackActivityBus {
     private val _isVideoPlaying = MutableStateFlow(false)

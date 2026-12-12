@@ -86,7 +86,7 @@ import com.example.ui.theme.GlassAlertDialog
 import com.example.ui.theme.GlassSurface
 import com.example.ui.theme.LocalAuraPowerSave
 import com.example.ui.theme.LocalLiquidGlassConfig
-import com.example.ui.theme.PulseCyan
+import com.example.ui.theme.WatchGold
 import com.example.ui.theme.aura
 import com.example.ui.theme.glassContainer
 import com.example.ui.theme.resolvedCornerDp
@@ -132,11 +132,11 @@ private fun paletteForTier(tier: ForgeKeyTier, isDark: Boolean = true): ForgeTie
         icon = Icons.Default.VpnKey
     )
     ForgeKeyTier.DIAMOND -> ForgeTierPalette(
-        primary = if (isDark) Color(0xFF00F2FE) else Color(0xFF0284C7),
-        secondary = if (isDark) Color(0xFFA855F7) else Color(0xFF6D28D9),
-        glow = Color(0x4400F2FE),
-        cardBgTop = if (isDark) Color(0xFF101C2A) else Color(0xFFF0F9FF),
-        cardBgBottom = if (isDark) Color(0xFF121024) else Color(0xFFFFFFFF),
+        primary = if (isDark) Color(0xFFE7CA98) else Color(0xFFB57722),
+        secondary = if (isDark) Color(0xFFD99F4B) else Color(0xFF936829),
+        glow = Color(0x44E7CA98),
+        cardBgTop = if (isDark) Color(0xFF211C16) else Color(0xFFFAF4E8),
+        cardBgBottom = if (isDark) Color(0xFF14110E) else Color(0xFFFFFFFF),
         icon = Icons.Default.Diamond
     )
 }
@@ -542,14 +542,14 @@ private fun ForgeHeroFurnaceCard(
                         Icon(
                             imageVector = Icons.Default.LocalFireDepartment,
                             contentDescription = null,
-                            tint = Color(0xFF07090D),
+                            tint = Color(0xFF14110E),
                             modifier = Modifier.size(19.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (isArabic) "دخول" else "Enter",
                             style = MaterialTheme.typography.labelLarge.copy(
-                                color = Color(0xFF07090D),
+                                color = Color(0xFF14110E),
                                 fontWeight = FontWeight.Black,
                                 fontSize = 14.sp
                             )
@@ -915,7 +915,7 @@ private fun FlameShieldPortalCard(
                     .background(
                         Brush.horizontalGradient(
                             if (isAnyReady) {
-                                listOf(emeraldAccent, Color(0xFF00E5FF), goldAccent)
+                                listOf(emeraldAccent, Color(0xFFE7CA98), goldAccent)
                             } else {
                                 listOf(Color(0xFFFF5722), Color(0xFFFF9800), Color(0xFFFFD700))
                             }
@@ -928,14 +928,14 @@ private fun FlameShieldPortalCard(
                     Icon(
                         imageVector = Icons.Default.LocalFireDepartment,
                         contentDescription = null,
-                        tint = Color(0xFF07090D),
+                        tint = Color(0xFF14110E),
                         modifier = Modifier.size(19.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (isArabic) "دخول معامل درع الشعلة (2 معامل)" else "Enter Flame Shield Labs (2 Labs)",
                         style = MaterialTheme.typography.labelLarge.copy(
-                            color = Color(0xFF07090D),
+                            color = Color(0xFF14110E),
                             fontWeight = FontWeight.Black,
                             fontSize = 13.sp
                         )
@@ -1372,14 +1372,14 @@ private fun KeyWorkshopsPortalCard(
                     Icon(
                         imageVector = Icons.Default.VpnKey,
                         contentDescription = null,
-                        tint = Color(0xFF07090D),
+                        tint = Color(0xFF14110E),
                         modifier = Modifier.size(19.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (isArabic) "دخول ورشات المفاتيح (4 ورشات)" else "Enter Key Workshops (4 Workshops)",
                         style = MaterialTheme.typography.labelLarge.copy(
-                            color = Color(0xFF07090D),
+                            color = Color(0xFF14110E),
                             fontWeight = FontWeight.Black,
                             fontSize = 13.sp
                         )
@@ -1775,7 +1775,7 @@ internal fun ForgeRecipeCard(
                     if (isActive) {
                         // Hot molten glowing conduits
                         drawLine(
-                            brush = Brush.horizontalGradient(listOf(PulseCyan.copy(alpha = 0.3f), Color(0xFFFF7A1A))),
+                            brush = Brush.horizontalGradient(listOf(WatchGold.copy(alpha = 0.35f), Color(0xFFFF7A1A))),
                             start = Offset(leftStart, centerY),
                             end = Offset(leftEnd, centerY),
                             strokeWidth = 3.dp.toPx(),
@@ -2059,14 +2059,14 @@ internal fun ForgeRecipeCard(
                             Icon(
                                 imageVector = Icons.Default.CheckCircle,
                                 contentDescription = null,
-                                tint = Color(0xFF07090D),
+                                tint = Color(0xFF14110E),
                                 modifier = Modifier.size(19.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = if (isArabic) "اكتمل الصهر! استلام ${tier.nameAr} ✨" else "Complete! Claim ${tier.nameEn} ✨",
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    color = Color(0xFF07090D),
+                                    color = Color(0xFF14110E),
                                     fontWeight = FontWeight.Black,
                                     fontSize = 13.sp
                                 )
@@ -2155,7 +2155,7 @@ internal fun ForgeRecipeCard(
                             Icon(
                                 imageVector = Icons.Default.Bolt,
                                 contentDescription = null,
-                                tint = Color(0xFF07090D),
+                                tint = Color(0xFF14110E),
                                 modifier = Modifier.size(19.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -2166,7 +2166,7 @@ internal fun ForgeRecipeCard(
                                     "Ignite Workshop (${tier.durationHours}h)"
                                 },
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    color = Color(0xFF07090D),
+                                    color = Color(0xFF14110E),
                                     fontWeight = FontWeight.Black,
                                     fontSize = 13.sp
                                 )

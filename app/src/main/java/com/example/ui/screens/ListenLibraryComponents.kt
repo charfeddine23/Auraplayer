@@ -127,10 +127,6 @@ internal fun LibraryTopUtilityBar(
     modifier: Modifier = Modifier
 ) {
     val aura = MaterialTheme.aura
-    val glassConfig = LocalLiquidGlassConfig.current
-    val pillBorderBrush = Brush.linearGradient(
-        colors = listOf(aura.borderBrushStart, aura.borderBrushEnd)
-    )
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -313,7 +309,7 @@ internal fun ListeningExperienceCarousel(
                     .liquidGlassSurface(
                         config = glassConfig,
                         cornerRadiusDp = cardRadiusDp,
-                        accentColor = aura.ambientPrimary,
+                        accentColor = aura.accentCyan,
                         useBackdropCapture = false
                     )
                     .clickable(onClick = onStatsCardClick)
@@ -325,7 +321,7 @@ internal fun ListeningExperienceCarousel(
                         .background(
                             Brush.linearGradient(
                                 colors = listOf(
-                                    aura.ambientPrimary.copy(
+                                    aura.accentCyan.copy(
                                         alpha = when {
                                             glassConfig.enabled -> 0.24f
                                             aura.isDark -> 0.34f
@@ -456,7 +452,7 @@ internal fun ListeningExperienceCarousel(
                     .liquidGlassSurface(
                         config = glassConfig,
                         cornerRadiusDp = cardRadiusDp,
-                        accentColor = aura.ambientSecondary,
+                        accentColor = aura.accentViolet,
                         useBackdropCapture = false
                     )
                     .clickable(onClick = onTopSongClick)
@@ -468,7 +464,7 @@ internal fun ListeningExperienceCarousel(
                         .background(
                             Brush.linearGradient(
                                 colors = listOf(
-                                    aura.ambientSecondary.copy(
+                                    aura.accentViolet.copy(
                                         alpha = when {
                                             glassConfig.enabled -> 0.24f
                                             aura.isDark -> 0.34f
@@ -1160,16 +1156,7 @@ internal fun FloatingMiniPlayerCircleButton(
             } else {
                 LiquidGlassConfig(
                     enabled = true,
-                    cornerRadiusDp = 34f,
-                    blurIntensityDp = 14f,
-                    refractionPx = 22f,
-                    specularRim = 0.84f,
-                    tintScrim = 0.16f,
-                    accentGlow = 0.44f,
-                    edgeFalloff = 0.34f,
-                    lensZoom = 1.06f,
-                    refractionCurve = 2.2f,
-                    dispersion = 0.12f
+                    cornerRadiusDp = 34f
                 )
             }
         }
@@ -1180,7 +1167,7 @@ internal fun FloatingMiniPlayerCircleButton(
                     aura.accentCyan.copy(alpha = 0.90f),
                     Color.White.copy(alpha = 0.78f),
                     aura.accentViolet.copy(alpha = 0.85f),
-                    aura.ambientTertiary.copy(alpha = 0.85f),
+                    aura.accentGold.copy(alpha = 0.85f),
                     aura.accentCyan.copy(alpha = 0.90f)
                 )
             )
@@ -1188,8 +1175,8 @@ internal fun FloatingMiniPlayerCircleButton(
             Brush.linearGradient(
                 colors = listOf(
                     Color.White.copy(alpha = 0.65f),
-                    aura.borderBrushStart,
-                    aura.borderBrushEnd
+                    aura.accentGold.copy(alpha = 0.55f),
+                    aura.borderSubtle
                 )
             )
         }
